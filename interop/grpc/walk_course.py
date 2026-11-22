@@ -19,6 +19,11 @@ from clientkit import Session, wait_gone, wait_until
 
 WAIT_S = 10.0
 
+# The select's step as geas dump-course numbers it. The together before it
+# also rests the course WAITING, at step 3 with no wait due, while its two
+# calls run on the pool, so a walk waits for this step and its deadline
+SELECT_STEP = 5
+
 
 def _stubs():
     import order_course_pb2 as pb
@@ -34,9 +39,15 @@ def _until_course(stub, pb, iid, state):
     return wait_until(lambda: _course(stub, pb, iid), lambda c: c.state == state, WAIT_S)
 
 
+def _at_select(course, pb):
+    return (course.state == pb.COURSE_WAITING and course.step == SELECT_STEP and
+            course.wait_due_ms > 0)
+
+
 def _await_select(stub, pb, tally, iid, how):
-    course = _until_course(stub, pb, iid, pb.COURSE_WAITING)
-    tally.check(course.state == pb.COURSE_WAITING and course.wait_due_ms > 0,
+    course = wait_until(lambda: _course(stub, pb, iid),
+                        lambda c: _at_select(c, pb), WAIT_S)
+    tally.check(_at_select(course, pb),
                 f"the {how} course rests at its select with a wait due")
     p = stub.GetPartial(pb.PartialRequest(instance_id=iid))
     tally.check(p.state == pb.PARTIAL and "delivered" in list(p.pending) and

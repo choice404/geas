@@ -15,6 +15,16 @@ import { call, check, makeClient, waitReady, waitUntil } from "./kit.mjs";
 
 const WAIT_MS = 10000;
 
+// The select's step as geas dump-course numbers it. The together before it
+// also rests the course WAITING, at step 3 with no wait due, while its two
+// calls run on the pool, so the walk waits for this step and its deadline
+const SELECT_STEP = 5;
+
+function atSelect(c) {
+  // The loader leaves a zero field out, so an absent deadline reads as none
+  return c.state === "COURSE_WAITING" && c.step === SELECT_STEP && Number(c.wait_due_ms ?? 0) > 0;
+}
+
 export async function walk(addr) {
   const client = makeClient("order_course", "order_course", "OrderCourse", addr);
   await waitReady(client);
@@ -22,10 +32,8 @@ export async function walk(addr) {
     expected_hash: OrderCourseShapeHash.toString(),
   });
   const id = s.signed.instance_id;
-  let course = await waitUntil(() => getOrderCourseCourse(client, s),
-    (c) => c.state === "COURSE_WAITING", WAIT_MS);
-  check(course.state === "COURSE_WAITING" && course.wait_due_ms !== "0",
-    "the course rests at its select with a wait due");
+  let course = await waitUntil(() => getOrderCourseCourse(client, s), atSelect, WAIT_MS);
+  check(atSelect(course), "the course rests at its select with a wait due");
   let p = await call(client, "GetPartial", { instance_id: id });
   check(p.state === "PARTIAL", "the course landed its steps and waits on delivered");
 
@@ -33,7 +41,8 @@ export async function walk(addr) {
   course = await waitUntil(() => getOrderCourseCourse(client, s),
     (c) => c.state === "COURSE_FINISHED", WAIT_MS);
   check(course.state === "COURSE_FINISHED", "the course ran to its end");
-  p = await call(client, "GetPartial", { instance_id: id });
+  p = await waitUntil(() => call(client, "GetPartial", { instance_id: id }),
+    (r) => r.state === "FULFILLED", WAIT_MS);
   check(p.state === "FULFILLED", "the course fulfilled the saga");
   console.log(`[bridge_client_node] course ${id} finished, saga FULFILLED`);
   s.close();

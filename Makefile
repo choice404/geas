@@ -1289,6 +1289,32 @@ BRIDGE_SAGA := --module $(MODULE_SAGA) --handlers $(GRPC_HANDLERS)/saga.py
 BRIDGE_COURSE := --module $(MODULE_COURSE_SAGA) --handlers $(GRPC_HANDLERS)/order_course.py
 BRIDGE_CART := --module $(MODULE_CART) --handlers $(GRPC_HANDLERS)/cart.py
 
+# The ports the gates listen on, every one defined here and nowhere else.
+# They sit in one run below Linux's ephemeral range (32768 to 60999 by
+# default), so an outbound connection anywhere on the machine never holds one
+# a gate is about to bind. Each is a variable, so copies of a gate can run
+# side by side on ports of their own.
+GRPC_BRIDGE_PORT ?= 28251
+GRPC_GO_PORT ?= 28252
+GRPC_NODE_PORT ?= 28254
+GRPC_RESUME_PORT ?= 28256
+GRPC_FAILOVER_A_PORT ?= 28257
+GRPC_FAILOVER_B_PORT ?= 28258
+SUPERVISOR_WATCH_PORT ?= 28259
+GRPC_SAGA_PORT ?= 28261
+GRPC_COURSE_PORT ?= 28262
+GRPC_SAGA_GO_PORT ?= 28263
+GRPC_SAGA_NODE_PORT ?= 28264
+GRPC_EDGE_PORT ?= 28265
+GRPC_ADMISSION_PORT ?= 28266
+GRPC_BOUNDARY_PORT ?= 28267
+GRPC_HANDOFF_PORT ?= 28268
+GRPC_CART_PORT ?= 28269
+NARROW_PORT ?= 28270
+DRAIN_PORTS ?= 28271,28272,28273
+DRAIN_LIMIT_PORTS ?= 28274,28275,28276
+DRAIN_UNPARKED_PORTS ?= 28277,28278,28279
+
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
     test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch test-grpc-narrow \
@@ -1356,11 +1382,11 @@ test-grpc-bridge: $(RT_SO) $(MODULE_PAY) $(MODULE_LANG) $(call grpc_stubs,paymen
 	    echo "[test-grpc-bridge] grpcio not found, skipping (make grpc-venv)"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50251 $(BRIDGE_PAY) --module $(MODULE_LANG) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_BRIDGE_PORT) $(BRIDGE_PAY) --module $(MODULE_LANG) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	$$py $(BRIDGE_CLIENT) --port 50251 --legacy-ttl 2.0 && \
-	$$py $(BRIDGE_CLIENT) --port 50251 --lang-walk; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_BRIDGE_PORT) --legacy-ttl 2.0 && \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_BRIDGE_PORT) --lang-walk; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1407,10 +1433,10 @@ test-grpc-go: $(RT_SO) $(MODULE_PAY) $(GO_CLIENT)
 	    echo "[test-grpc-go] go or the protoc toolchain not found, skipping"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50252 $(BRIDGE_PAY) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_GO_PORT) $(BRIDGE_PAY) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	./$(GO_CLIENT) -addr 127.0.0.1:50252; \
+	./$(GO_CLIENT) -addr 127.0.0.1:$(GRPC_GO_PORT); \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1428,19 +1454,19 @@ test-grpc-resume: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	    exit 0; \
 	fi; \
 	parkdb=$$(mktemp target/ashparkgrpc_XXXXXX); \
-	$$py $(BRIDGE_SERVER) --port 50256 $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_RESUME_PORT) $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	token=$$($$py $(BRIDGE_CLIENT) --port 50256 --park-walk | tail -n 1); \
+	token=$$($$py $(BRIDGE_CLIENT) --port $(GRPC_RESUME_PORT) --park-walk | tail -n 1); \
 	if [ -z "$$token" ]; then \
 	    echo "[test-grpc-resume] the park walk failed"; \
 	    kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	    rm -f "$$parkdb"; exit 1; \
 	fi; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
-	$$py $(BRIDGE_SERVER) --port 50256 $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_RESUME_PORT) $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
 	srv=$$!; \
-	$$py $(BRIDGE_CLIENT) --port 50256 --resume-walk "$$token"; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_RESUME_PORT) --resume-walk "$$token"; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	rm -f "$$parkdb"; \
@@ -1461,21 +1487,21 @@ test-grpc-failover: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	    exit 0; \
 	fi; \
 	parkdb=$$(mktemp target/ashparkgrpc_XXXXXX); \
-	$$py $(BRIDGE_SERVER) --port 50257 $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_FAILOVER_A_PORT) $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
 	srva=$$!; \
-	$$py $(BRIDGE_SERVER) --port 50258 $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_FAILOVER_B_PORT) $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
 	srvb=$$!; \
 	trap 'kill -9 $$srva $$srvb 2>/dev/null; wait $$srva $$srvb 2>/dev/null; rm -f "$$parkdb" "$$parkdb"-journal' EXIT INT TERM; \
-	token=$$($$py $(BRIDGE_CLIENT) --port 50257 --park-walk | tail -n 1); \
+	token=$$($$py $(BRIDGE_CLIENT) --port $(GRPC_FAILOVER_A_PORT) --park-walk | tail -n 1); \
 	if [ -z "$$token" ]; then \
 	    echo "[test-grpc-failover] the park walk on replica A failed"; \
 	    exit 1; \
 	fi; \
 	kill -9 $$srva 2>/dev/null; wait $$srva 2>/dev/null; \
-	$$py $(BRIDGE_CLIENT) --port 50258 --resume-walk "$$token" || exit 1; \
-	$$py $(BRIDGE_SERVER) --port 50257 $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_FAILOVER_B_PORT) --resume-walk "$$token" || exit 1; \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_FAILOVER_A_PORT) $(BRIDGE_PAY) --park-dsn "$$parkdb" & \
 	srva=$$!; \
-	$$py $(BRIDGE_CLIENT) --port 50257 --peer-port 50258 --race-resume --rounds 8; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_FAILOVER_A_PORT) --peer-port $(GRPC_FAILOVER_B_PORT) --race-resume --rounds 8; \
 	code=$$?; \
 	if [ $$code -eq 0 ]; then echo "[test-grpc-failover] ok"; fi; \
 	exit $$code
@@ -1517,10 +1543,10 @@ test-grpc-node: $(RT_SO) $(MODULE_PAY) $(NODE_GEN)
 	    echo "[test-grpc-node] node or npm not found, skipping"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50254 $(BRIDGE_PAY) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_NODE_PORT) $(BRIDGE_PAY) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:50254; \
+	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:$(GRPC_NODE_PORT); \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1537,10 +1563,10 @@ test-grpc-saga: $(RT_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 	    echo "[test-grpc-saga] grpcio not found, skipping (make grpc-venv)"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50261 $(BRIDGE_SAGA) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_SAGA_PORT) $(BRIDGE_SAGA) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	$$py $(BRIDGE_CLIENT) --port 50261 --saga-walk; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_SAGA_PORT) --saga-walk; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1564,10 +1590,10 @@ test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 	    exit 0; \
 	fi; \
 	parkdb=$$(mktemp target/ashparkcart_XXXXXX); \
-	$$py $(BRIDGE_SERVER) --port 50269 $(BRIDGE_CART) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_CART_PORT) $(BRIDGE_CART) --park-dsn "$$parkdb" & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; rm -f "$$parkdb"' EXIT INT TERM; \
-	$$py $(BRIDGE_CLIENT) --port 50269 --cart-walk --park; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_CART_PORT) --cart-walk --park; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1584,7 +1610,6 @@ test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 # Go output and the emitted wrapper, and Node over the loader and the
 # emitted TypeScript wrapper; the Go and Node walks are left out where
 # their toolchain is absent.
-NARROW_PORT ?= 50270
 MODULE_NARROW := $(OUT)/libnarrow.geas.so
 
 test-grpc-narrow: $(RT_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
@@ -1621,10 +1646,10 @@ test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
 	    exit 0; \
 	fi; \
 	parkdb=$$(mktemp target/ashparkgrpc_XXXXXX); \
-	$$py $(BRIDGE_SERVER) --port 50262 $(BRIDGE_COURSE) --park-dsn "$$parkdb" & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_COURSE_PORT) $(BRIDGE_COURSE) --park-dsn "$$parkdb" & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; rm -f "$$parkdb"' EXIT INT TERM; \
-	$$py $(BRIDGE_CLIENT) --port 50262 --course-walk --park; \
+	$$py $(BRIDGE_CLIENT) --port $(GRPC_COURSE_PORT) --course-walk --park; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1641,11 +1666,11 @@ test-grpc-saga-go: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
 	    echo "[test-grpc-saga-go] go or the protoc toolchain not found, skipping"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50263 $(BRIDGE_SAGA) $(BRIDGE_COURSE) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_SAGA_GO_PORT) $(BRIDGE_SAGA) $(BRIDGE_COURSE) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	./$(GO_CLIENT) -addr 127.0.0.1:50263 -walk saga && \
-	./$(GO_CLIENT) -addr 127.0.0.1:50263 -walk course; \
+	./$(GO_CLIENT) -addr 127.0.0.1:$(GRPC_SAGA_GO_PORT) -walk saga && \
+	./$(GO_CLIENT) -addr 127.0.0.1:$(GRPC_SAGA_GO_PORT) -walk course; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1663,11 +1688,11 @@ test-grpc-saga-node: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(NODE_GEN)
 	    echo "[test-grpc-saga-node] node or npm not found, skipping"; \
 	    exit 0; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50264 $(BRIDGE_SAGA) $(BRIDGE_COURSE) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_SAGA_NODE_PORT) $(BRIDGE_SAGA) $(BRIDGE_COURSE) & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
-	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:50264 --walk saga && \
-	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:50264 --walk course; \
+	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:$(GRPC_SAGA_NODE_PORT) --walk saga && \
+	node $(NODE_DIR)/client.mjs --addr 127.0.0.1:$(GRPC_SAGA_NODE_PORT) --walk course; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
 	exit $$code
@@ -1696,24 +1721,24 @@ test-grpc-edge: $(RT_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option b
 	    echo "[test-grpc-edge] grpcio not found, skipping (make grpc-venv)"; \
 	    exit 0; \
 	fi; \
-	if $$py $(BRIDGE_SERVER) --port 50265 --max-workers 2 --reserve-workers 2 \
+	if $$py $(BRIDGE_SERVER) --port $(GRPC_EDGE_PORT) --max-workers 2 --reserve-workers 2 \
 	        $(BRIDGE_STALL) >/dev/null; then \
 	    echo "[test-grpc-edge] a pool with no session room started"; \
 	    exit 1; \
 	fi; \
-	$$py $(BRIDGE_SERVER) --port 50265 $(BRIDGE_STALL) \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_EDGE_PORT) $(BRIDGE_STALL) \
 	    --module $(OUT)/libnested_option.geas.so & \
 	srv=$$!; \
-	$$py $(BRIDGE_SERVER) --port 50266 --max-workers 6 --reserve-workers 2 $(BRIDGE_STALL) & \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_ADMISSION_PORT) --max-workers 6 --reserve-workers 2 $(BRIDGE_STALL) & \
 	srvb=$$!; \
-	$$py $(BRIDGE_SERVER) --port 50267 --module $(OUT)/libboundary.geas.so \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_BOUNDARY_PORT) --module $(OUT)/libboundary.geas.so \
 	    --handlers $(GRPC_HANDLERS)/boundary.py & \
 	srvc=$$!; \
 	trap 'kill $$srv $$srvb $$srvc 2>/dev/null; wait $$srv $$srvb $$srvc 2>/dev/null' EXIT INT TERM; \
-	$$py $(BRIDGE_EDGE) --port 50265 --stall-walk && \
-	$$py $(BRIDGE_EDGE) --port 50265 --nested-walk && \
-	$$py $(BRIDGE_EDGE) --port 50267 --boundary-walk && \
-	$$py $(BRIDGE_EDGE) --port 50266 --admission-walk 4; \
+	$$py $(BRIDGE_EDGE) --port $(GRPC_EDGE_PORT) --stall-walk && \
+	$$py $(BRIDGE_EDGE) --port $(GRPC_EDGE_PORT) --nested-walk && \
+	$$py $(BRIDGE_EDGE) --port $(GRPC_BOUNDARY_PORT) --boundary-walk && \
+	$$py $(BRIDGE_EDGE) --port $(GRPC_ADMISSION_PORT) --admission-walk 4; \
 	code=$$?; \
 	kill $$srv $$srvb $$srvc 2>/dev/null; wait $$srv $$srvb $$srvc 2>/dev/null; \
 	if [ $$code -eq 0 ]; then echo "[test-grpc-edge] ok"; fi; \
@@ -1731,11 +1756,11 @@ test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 	fi; \
 	parkdb=$$(mktemp target/ashparkgrpc_XXXXXX); \
 	stores=$$(mktemp -d target/ashundogrpc_XXXXXX); \
-	$$py $(BRIDGE_SERVER) --port 50268 --module $(OUT)/libhandoff.geas.so \
+	$$py $(BRIDGE_SERVER) --port $(GRPC_HANDOFF_PORT) --module $(OUT)/libhandoff.geas.so \
 	    --park-dsn "$$parkdb" & \
 	srv=$$!; \
 	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; rm -f "$$parkdb" "$$stores"/undo_*.db; rmdir "$$stores"' EXIT INT TERM; \
-	$$py $(BRIDGE_EDGE) --port 50268 --handoff-walk "$$stores"; \
+	$$py $(BRIDGE_EDGE) --port $(GRPC_HANDOFF_PORT) --handoff-walk "$$stores"; \
 	code=$$?; \
 	if [ $$code -eq 0 ]; then echo "[test-grpc-handoff] ok"; fi; \
 	exit $$code
@@ -1755,9 +1780,6 @@ test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 # test-grpc-drain-unparked drains a server with no park store, which
 # breaks its sessions and runs their remedies. Each gate takes three ports
 # of its own and a scratch directory, so copies run side by side.
-DRAIN_PORTS ?= 50271,50272,50273
-DRAIN_LIMIT_PORTS ?= 50274,50275,50276
-DRAIN_UNPARKED_PORTS ?= 50277,50278,50279
 DRAIN_DEPS := $(RT_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
     $(call grpc_stubs,drain drain_course)
 
@@ -1816,7 +1838,7 @@ test-supervisor-watch: $(RT_SO) $(MODULE_SVC)
 	$$py -m grpc_tools.protoc -I examples/supervisor \
 	    --python_out=$(GRPC_GEN) --grpc_python_out=$(GRPC_GEN) \
 	    examples/supervisor/observer.proto || exit 1; \
-	$$py examples/supervisor/test_watch.py
+	$$py examples/supervisor/test_watch.py --port $(SUPERVISOR_WATCH_PORT)
 
 # ---- install ----
 

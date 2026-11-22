@@ -14,15 +14,17 @@ Session refused with RESOURCE_EXHAUSTED, and shows the slot coming back
 once a session closes.
 """
 
+import os
+import tempfile
 import time
 from concurrent import futures
+from pathlib import Path
 
 import grpc
 
-from clientkit import Session, wait_gone
+from clientkit import Session, wait_gone, wait_until
 
 CALL_S = 15.0
-SETTLE_S = 0.3
 
 
 def _stubs():
@@ -31,10 +33,23 @@ def _stubs():
     return pb, pb_grpc
 
 
-def _hold_beside(stub, pb, iid, pool):
-    """Starts Hold on iid and answers its future once the body is running."""
+def _marks_file():
+    """A fresh empty file a hold body marks as it begins."""
+    fd, path = tempfile.mkstemp(prefix="geas_stall_marks_")
+    os.close(fd)
+    return path
+
+
+def _is_marked(path):
+    return Path(path).read_text(encoding="utf-8") != ""
+
+
+def _hold_beside(stub, pb, iid, pool, marks, tally):
+    """Starts Hold on iid and answers its future once the body marked that
+    it runs."""
     held = pool.submit(stub.Hold, pb.HoldRequest(instance_id=iid), timeout=CALL_S)
-    time.sleep(SETTLE_S)
+    is_running = wait_until(lambda: _is_marked(marks), bool, CALL_S)
+    tally.check(is_running, "the hold body began")
     return held
 
 
@@ -57,10 +72,10 @@ def _server_alive(stub, pb, tally, how):
                     f"the server answers a fresh session after {how}")
 
 
-def break_beside_hold(stub, pb, tally, pool):
-    with Session(stub, pb.SignRequest()) as session:
+def break_beside_hold(stub, pb, tally, pool, marks):
+    with Session(stub, pb.SignRequest(marks=marks)) as session:
         iid = session.instance_id
-        held = _hold_beside(stub, pb, iid, pool)
+        held = _hold_beside(stub, pb, iid, pool, marks, tally)
         broke = pool.submit(stub.Break, pb.BreakRequest(instance_id=iid), timeout=CALL_S)
         hold_out, break_out = _outcome(held), _outcome(broke)
         tally.check(hold_out == "ok ok", f"Hold beside Break returned, got {hold_out}")
@@ -73,10 +88,10 @@ def break_beside_hold(stub, pb, tally, pool):
     _server_alive(stub, pb, tally, "a Break beside a hold")
 
 
-def drop_beside_hold(stub, pb, tally, pool):
-    session = Session(stub, pb.SignRequest())
+def drop_beside_hold(stub, pb, tally, pool, marks):
+    session = Session(stub, pb.SignRequest(marks=marks))
     iid = session.instance_id
-    held = _hold_beside(stub, pb, iid, pool)
+    held = _hold_beside(stub, pb, iid, pool, marks, tally)
     session.close()
     hold_out = _outcome(held)
     tally.check(hold_out != "hung", f"Hold under a dropped stream returned, got {hold_out}")
@@ -88,9 +103,14 @@ def drop_beside_hold(stub, pb, tally, pool):
 def walk(channel, tally):
     pb, pb_grpc = _stubs()
     stub = pb_grpc.StallStub(channel)
-    with futures.ThreadPoolExecutor(max_workers=4) as pool:
-        break_beside_hold(stub, pb, tally, pool)
-        drop_beside_hold(stub, pb, tally, pool)
+    marks = [_marks_file(), _marks_file()]
+    try:
+        with futures.ThreadPoolExecutor(max_workers=4) as pool:
+            break_beside_hold(stub, pb, tally, pool, marks[0])
+            drop_beside_hold(stub, pb, tally, pool, marks[1])
+    finally:
+        for path in marks:
+            os.unlink(path)
     print("[edge_client] endings beside a hold in flight returned")
 
 

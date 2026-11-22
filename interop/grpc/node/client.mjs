@@ -39,7 +39,11 @@ function argValue(name, fallback) {
   return at >= 0 ? process.argv[at + 1] : fallback;
 }
 
-const addr = argValue("--addr", "127.0.0.1:50254");
+const addr = argValue("--addr", "");
+if (!addr) {
+  console.error("[bridge_client_node] FAIL: --addr names the bridge server, host:port");
+  process.exit(2);
+}
 const legacyTtlMs = 2000;
 
 function checkOk(reply, what) {

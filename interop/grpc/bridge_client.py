@@ -317,12 +317,13 @@ def run_other(args):
 
 def parse_args():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=50251)
+    ap.add_argument("--port", type=int, required=True,
+                    help="the bridge server's port, the gate's own")
     ap.add_argument("--legacy-ttl", type=float, default=2.0,
                     help="the idle timer the first prototype ran, kept as "
                          "the yardstick the quiet check is measured against")
-    ap.add_argument("--peer-port", type=int, default=50258,
-                    help="the second server port for --race-resume")
+    ap.add_argument("--peer-port", type=int,
+                    help="the second server port, required with --race-resume")
     ap.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS,
                     help="with --race-resume, how many tokens to race")
     ap.add_argument("--park", action="store_true",
@@ -345,7 +346,10 @@ def parse_args():
                       help="walk the language gauntlet's containers")
     mode.add_argument("--hold-session", action="store_true",
                       help="internal: open a session and hold it until killed")
-    return ap.parse_args()
+    args = ap.parse_args()
+    if args.race_resume and args.peer_port is None:
+        ap.error("--race-resume needs --peer-port")
+    return args
 
 
 def main():

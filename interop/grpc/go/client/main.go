@@ -374,8 +374,12 @@ func main() {
 	hold := flag.Bool("hold-session", false, "internal: open a session and hold it until killed")
 	legacy := flag.Duration("legacy-ttl", 2*time.Second, "the idle timer the first prototype ran, kept as the yardstick")
 	which := flag.String("walk", "payment", "the walk to run: payment, saga, course, or narrow")
-	flag.StringVar(&flagAddr, "addr", "127.0.0.1:50251", "the bridge server's address")
+	flag.StringVar(&flagAddr, "addr", "", "the bridge server's address, required, the gate's own")
 	flag.Parse()
+	if flagAddr == "" {
+		fmt.Fprintln(os.Stderr, "[bridge_client_go] FAIL: -addr names the bridge server, host:port")
+		os.Exit(2)
+	}
 
 	conn, err := grpc.NewClient(flagAddr,
 		grpc.WithTransportCredentials(insecure.NewCredentials()))

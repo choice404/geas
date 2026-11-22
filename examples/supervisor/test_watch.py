@@ -1,5 +1,7 @@
-"""Native gate for the supervisor's read-only gRPC observer."""
+"""Native gate for the supervisor's read-only gRPC observer. --port names
+the port the observer serves on, which make test-supervisor-watch passes."""
 
+import argparse
 import os
 from pathlib import Path
 import queue
@@ -18,7 +20,6 @@ SUPERVISOR = ROOT / "examples" / "supervisor" / "supervisor.py"
 WATCH = ROOT / "examples" / "supervisor" / "watch.py"
 PROTO = ROOT / "examples" / "supervisor" / "observer.proto"
 GRPC_GEN = ROOT / "target" / "grpc-gen"
-PORT = 50259
 TIMEOUT = 10
 
 
@@ -90,13 +91,13 @@ def generate_stubs():
     subprocess.run(command, check=True)
 
 
-def launch(dsn, piddir, marker):
+def launch(dsn, piddir, marker, port):
     marker_text = shlex.quote(str(marker))
     flaky = (f'flaky=sh -c "test -f {marker_text} || {{ touch {marker_text}; '
              'sleep 0.3; exit 7; }; exec sleep 30"')
     command = [sys.executable, str(SUPERVISOR), "--dsn", str(dsn),
                "--piddir", str(piddir), "--max-crashes", "2", "--poll",
-               "0.05", "--grpc", str(PORT), "--service", "steady=sleep 30",
+               "0.05", "--grpc", str(port), "--service", "steady=sleep 30",
                "--service", flaky]
     return Gate(subprocess.Popen(command, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, text=True))
@@ -109,8 +110,8 @@ def pid_from(path):
     return int(words[0])
 
 
-def watch(*args):
-    return subprocess.run([sys.executable, str(WATCH), "--port", str(PORT),
+def watch(port, *args):
+    return subprocess.run([sys.executable, str(WATCH), "--port", str(port),
                            *args], text=True, capture_output=True, timeout=TIMEOUT)
 
 
@@ -131,7 +132,15 @@ def cleanup(gate, piddir):
             pass
 
 
+def parse_port():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, required=True,
+                    help="the port the supervisor's observer serves on")
+    return ap.parse_args().port
+
+
 def main():
+    port = parse_port()
     if not grpc_ready():
         return 0
     gate = None
@@ -142,12 +151,12 @@ def main():
         marker = root / "flaky-ran"
         try:
             generate_stubs()
-            gate = launch(dsn, piddir, marker)
+            gate = launch(dsn, piddir, marker, port)
             gate.expect(lambda line: line == "[supervisor] ready steady",
                         "steady ready")
             gate.expect(lambda line: line == "[supervisor] ready flaky",
                         "flaky first ready")
-            gate.expect(lambda line: line == f"[supervisor] observing {PORT}",
+            gate.expect(lambda line: line == f"[supervisor] observing {port}",
                         "observer serving")
             gate.expect(
                 lambda line: line == "[supervisor] crashed flaky code 7 crashes 1",
@@ -157,7 +166,7 @@ def main():
                         "flaky second ready")
 
             steady_pid = pid_from(piddir / "steady.pid")
-            listed = watch("list")
+            listed = watch(port, "list")
             if listed.returncode != 0:
                 raise AssertionError(f"watch list failed: {listed.stderr!r}")
             rows = listed.stdout.splitlines()
@@ -168,7 +177,7 @@ def main():
                        for row in rows):
                 raise AssertionError(f"flaky list row missing: {rows!r}")
 
-            detail = watch("get", "steady")
+            detail = watch(port, "get", "steady")
             if detail.returncode != 0:
                 raise AssertionError(f"watch get failed: {detail.stderr!r}")
             lines = detail.stdout.splitlines()
@@ -178,7 +187,7 @@ def main():
                                   "pending: finish,crashes", "broken:"]):
                 raise AssertionError(f"steady detail mismatch: {lines!r}")
 
-            missing = watch("get", "nosuch")
+            missing = watch(port, "get", "nosuch")
             if missing.returncode != 3 or "unknown service nosuch" not in missing.stderr:
                 raise AssertionError(f"unknown service mismatch: {missing!r}")
 

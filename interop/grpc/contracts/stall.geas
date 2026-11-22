@@ -3,9 +3,12 @@
 // returns only once a cancel request reaches it, so a Break, a dropped
 // stream, or a server stopping beside a hold in flight all have to ask the
 // body to stop before they wait for it. ping answers at once, the unary call
-// a full server must still have a worker for.
+// a full server must still have a worker for. marks names a file the hold
+// body appends a line to as it begins, so a walk meets it once it runs.
 
 contract Stall [version: 1] {
+    vow marks: String = ""
+
     pledge hold() -> Result<Bool, Int>
 
     pledge ping() -> Result<Bool, Int> {

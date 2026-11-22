@@ -4,7 +4,9 @@ its own servers up through the Server class it is handed.
 Every Drain session signs with a ledger file of its own, which the supplied
 remedy for open appends a line to each time it runs, and every DrainCourse
 session a ledger for the remedy for prepare, so a walk counts remedy runs
-per session by counting lines.
+per session by counting lines. The bodies also mark the file beside each
+ledger as they begin, and a walk signals a server only once every body it
+means the drain to meet has marked its start.
 """
 
 import json
@@ -19,10 +21,8 @@ from handover import FollowedSession, follow
 
 WAIT_S = 15.0
 
-# How long a call sent before the signal gets to be in flight when it lands
-IN_FLIGHT_S = 0.4
-
-# The delay the running course's first step takes, longer than IN_FLIGHT_S
+# The delay the running course's first step takes, long enough that the
+# signal lands inside it once every other call has marked its start
 COURSE_STEP_MS = 2500
 
 # The body that outlasts the incomplete walk's drain limit
@@ -41,6 +41,30 @@ def ledger_lines(path):
     if not Path(path).exists():
         return []
     return Path(path).read_text(encoding="utf-8").splitlines()
+
+
+def wait_marked(w, marks):
+    """Polls the marks file of each named session until it carries the line
+    asked of it, so every body the signal must meet is under way."""
+    for name, what in marks.items():
+        path = w.ledger(name) + ".marks"
+        is_marked = wait_until(lambda: what in ledger_lines(path), bool, WAIT_S)
+        w.check(is_marked, f"{name} began {what} before the signal")
+
+
+def wait_draining(w, server, session):
+    """Polls a read on a live session until the server refuses it
+    UNAVAILABLE, the sign its drain has begun."""
+    stub = w.drain_stub(server)
+
+    def refused():
+        try:
+            w.partial(stub, w.pb, session)
+        except grpc.RpcError as e:
+            return e.code() == grpc.StatusCode.UNAVAILABLE
+        return False
+
+    w.check(wait_until(refused, bool, WAIT_S), f"server {server.name} began its drain")
 
 
 class Walk:
@@ -102,9 +126,9 @@ def handover(server_class, ports, scratch, tally):
 def _handover_walk(w, a, b, c):
     held = _sessions_on_a(w, a)
     calls = _calls_in_flight(w, a, held)
-    time.sleep(IN_FLIGHT_S)
+    wait_marked(w, {"body": "slow", "retry": "flaky busy", "pass": "undo", "runs": "prepare"})
     a.terminate()
-    time.sleep(0.1)
+    wait_draining(w, a, held["idle"])
     _refused_while_draining(w, a, held)
     _calls_answered(w, calls)
     code = a.wait_exit()
@@ -317,7 +341,7 @@ def _incomplete_walk(w, a, b):
                                                      ms=STUCK_MS))
     retry = w.pool.submit(stub.Patient, w.pb.PatientRequest(
         instance_id=waiting.instance_id, n=0))
-    time.sleep(IN_FLIGHT_S)
+    wait_marked(w, {"stuck": "slow", "waiting": "patient busy"})
     started = time.monotonic()
     a.terminate()
     code = a.wait_exit()
