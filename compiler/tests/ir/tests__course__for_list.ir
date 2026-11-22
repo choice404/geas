@@ -1,0 +1,63 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0x05e9f060b9b12b4e
+    shape contract Flow;pledge visit:(I)->V;course;
+    course hash 0x69f8786c703179e1
+    pledge row 0 visit(value: Int) -> Unit loose
+      mangled __geas_ash_4Flow_5visit_38a3aab7fdf5db00_v1
+      signature (I)->V hash 0x38a3aab7fdf5db00
+      abstract
+    members
+      visit pledge 0 loose
+    requirements default
+      atom 0 visit fulfilled sub -1 row 0
+      atom 1 visit broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_UNIT []
+      node 2 GEAS_TY_LIST [0]
+      item [0] -> 1
+      vows []
+      course slots [2, 2, 0, 0, 0, 1]
+    course 57 167
+    Course "Flow" {
+        hash: 0x69f8786c703179e1,
+        entry: 0,
+        slots: [
+            Slot(0) "values": List<Int> (local),
+            Slot(1) "$hidden1": List<Int> (collection),
+            Slot(2) "$hidden2": Int (position),
+            Slot(3) "value": Int (local),
+            Slot(4) "$hidden4": Int (temporary),
+            Slot(5) "$hidden5": Unit (temporary),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 0,
+                arguments: [Slot(4)],
+                result: Slot(5),
+                question: false,
+            },
+        ],
+        statements: [
+            Store Slot(0) = List([Int(1), Int(2), Int(3)]),
+            Store Slot(1) = Slot(0),
+            Store Slot(2) = Int(0),
+            Label(0):
+            ForNext(collection: Slot(1), position: Slot(2), variable: Slot(3), body: Label(1), done: Label(2)),
+            Label(1):
+            Store Slot(4) = Slot(3),
+            Resume 1,
+            Evaluate Slot(5),
+            Jump Label(0),
+            Label(2):
+            Return,
+        ],
+    },

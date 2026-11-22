@@ -11,6 +11,7 @@
 #include "amendshape.hpp"
 #include "check.hpp"
 #include "emittext.hpp"
+#include "irbuild.hpp"
 #include "quote.hpp"
 
 namespace geas {
@@ -68,11 +69,11 @@ bool writeWhole(const std::string& path, std::string_view text) {
 }
 
 // Whether a declaration's span sits inside the root file, the first file loaded
-bool isInRootFile(const Program& program, const ContractDecl& contract) {
-    if (program.files.empty()) {
+bool isInRootFile(const IRSource& source, const IRContract& contract) {
+    if (source.files.empty()) {
         return false;
     }
-    const LoadedFile& root = program.files.front();
+    const IRSourceFile& root = source.files.front();
     return contract.lo >= root.base && contract.lo <= root.base + root.length;
 }
 
@@ -97,23 +98,18 @@ std::expected<RecordAction, std::string> actionFor(const RecordEntry& entry, boo
 
 // Every public contract of the root file, its recorded text, and what
 // recording it comes to
-std::expected<std::vector<RecordEntry>, std::string> planRecord(const CheckedProgram& checked,
+std::expected<std::vector<RecordEntry>, std::string> planRecord(const ModuleIR& ir,
                                                                 std::string_view path,
                                                                 bool isForced) {
     const std::string directory = directoryOfPath(path);
     std::vector<RecordEntry> entries;
-    for (const ContractShape& contract : checked.contracts) {
-        if (contract.decl->isInternal || !isInRootFile(checked.program, *contract.decl)) {
+    for (const IRContract& contract : ir.contracts) {
+        if (contract.isInternal || !isInRootFile(ir.source, contract)) {
             continue;
         }
-        const auto course = checked.tables.courses.find(contract.decl);
-        const std::uint64_t courseHash =
-            course == checked.tables.courses.end() ? 0 : course->second.courseHash;
-        RecordEntry entry{contract.decl->name, contract.version,
-                          recordedShapePath(directory, contract.decl->name, contract.version),
-                          renderRecordedShape(
-                              recordShape(contract, checked.sigs, checked.types, courseHash)),
-                          RecordAction::Write};
+        RecordEntry entry{contract.name, contract.version,
+                          recordedShapePath(directory, contract.name, contract.version),
+                          renderRecordedShape(contract.recorded), RecordAction::Write};
         const auto action = actionFor(entry, isForced);
         if (!action) {
             return std::unexpected(action.error());
@@ -162,14 +158,15 @@ int writeEntries(const std::vector<RecordEntry>& entries) {
 }  // namespace
 
 int runRecord(std::string_view path, bool isForced) {
-    const auto checked = checkProgram(path);
+    auto checked = checkProgram(path);
     if (!checked) {
         for (const std::string& fault : checked.error()) {
             report(fault);
         }
         return exitFailure;
     }
-    const auto entries = planRecord(*checked, path, isForced);
+    const ModuleIR ir = buildIR(std::move(*checked));
+    const auto entries = planRecord(ir, path, isForced);
     if (!entries) {
         report(entries.error());
         return exitFailure;

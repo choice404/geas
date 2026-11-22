@@ -1,0 +1,149 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0x98eed9d9c4283b99
+    shape contract Flow;pledge flag:()->O(B);pledge value:(I)->O(I);course;
+    course hash 0xeccbdc0b16079735
+    pledge row 0 flag() -> Option<Bool> loose
+      mangled __geas_ash_4Flow_4flag_a69749ba617797cf_v1
+      signature ()->O(B) hash 0xa69749ba617797cf
+      abstract
+    pledge row 1 value(input: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5value_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    members
+      flag pledge 0 loose
+      value pledge 1 loose
+    requirements default
+      atom 0 flag fulfilled sub -1 row 0
+      atom 1 value fulfilled sub -1 row 1
+      atom 2 flag broken sub -1 row 0
+      atom 3 value broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_OPTION [1]
+      node 1 GEAS_TY_BOOL []
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_OPTION [2]
+      item [] -> 0
+      item [2] -> 3
+      vows []
+      course slots [0, 3, 0, 3, 3, 3, 2, 2, 2, 3, 3, 2]
+    course 98 432
+    Course "Flow" {
+        hash: 0xeccbdc0b16079735,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Option<Bool> (temporary),
+            Slot(1) "$hidden1": Option<Int> (temporary),
+            Slot(2) "$hidden2": Option<Bool> (temporary),
+            Slot(3) "$hidden3": Option<Int> (temporary),
+            Slot(4) "$hidden4": Option<Int> (temporary),
+            Slot(5) "$hidden5": Option<Int> (temporary),
+            Slot(6) "$hidden6": Int (temporary),
+            Slot(7) "number": Int (local),
+            Slot(8) "$hidden8": Int (temporary),
+            Slot(9) "$hidden9": Option<Int> (temporary),
+            Slot(10) "$hidden10": Option<Int> (temporary),
+            Slot(11) "chosen": Int (local),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 0,
+                arguments: [],
+                result: Slot(0),
+                question: true,
+            },
+            Step 2 call {
+                pledge: 1,
+                arguments: [Int(1)],
+                result: Slot(1),
+                question: true,
+            },
+            Step 3 call {
+                pledge: 0,
+                arguments: [],
+                result: Slot(2),
+                question: true,
+            },
+            Step 4 call {
+                pledge: 1,
+                arguments: [Int(2)],
+                result: Slot(3),
+                question: true,
+            },
+            Step 5 call {
+                pledge: 1,
+                arguments: [Int(3)],
+                result: Slot(4),
+                question: true,
+            },
+            Step 6 call {
+                pledge: 1,
+                arguments: [Int(4)],
+                result: Slot(5),
+                question: false,
+            },
+            Step 7 call {
+                pledge: 1,
+                arguments: [Slot(8)],
+                result: Slot(9),
+                question: true,
+            },
+            Step 8 sleep {
+                arguments: [Duration(1000)],
+                result: None,
+                question: false,
+            },
+            Step 9 call {
+                pledge: 1,
+                arguments: [Int(0)],
+                result: Slot(10),
+                question: true,
+            },
+        ],
+        statements: [
+            Resume 1,
+            Branch Question(Slot(0)) ? Label(0) : Label(1),
+            Label(0):
+            Resume 2,
+            Evaluate Question(Slot(1)),
+            Jump Label(2),
+            Label(1):
+            Resume 3,
+            Branch Question(Slot(2)) ? Label(3) : Label(4),
+            Label(3):
+            Resume 4,
+            Evaluate Question(Slot(3)),
+            Jump Label(5),
+            Label(4):
+            Resume 5,
+            Evaluate Question(Slot(4)),
+            Label(5):
+            Label(2):
+            Resume 6,
+            Match Slot(5) {
+                Some(number) -> Label(7) [number -> Slot(7)],
+                None -> Label(8) [],
+            },
+            Label(7):
+            Store Slot(8) = Slot(7),
+            Resume 7,
+            Store Slot(6) = Question(Slot(9)),
+            Jump Label(6),
+            Label(8):
+            Resume 8,
+            Resume 9,
+            Store Slot(6) = Question(Slot(10)),
+            Jump Label(6),
+            Label(6):
+            Store Slot(11) = Slot(6),
+            Return,
+        ],
+    },

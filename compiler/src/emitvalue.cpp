@@ -141,7 +141,7 @@ void CEmitter::adoptFieldArray(std::string_view value, std::string_view array, s
 // A record literal. The slots fill in declaration order, each value lowered
 // against its declared field type
 CValue CEmitter::genRecord(const Expr& expr, const RecordLiteral& record) {
-    const RecordSig* sig = lookup_.sigs().record(record.name);
+    const IRRecord* sig = lookup_.ir().record(record.name);
     if (sig == nullptr) {
         unsupportedAt(expr, joined("the record literal '", record.name, "' in a pledge body"));
         return badValue();
@@ -180,7 +180,7 @@ CValue CEmitter::genVariant(const Expr& expr, std::string_view name,
         unsupportedAt(expr, joined("the constructor '", name, "' in a pledge body"));
         return badValue();
     }
-    const std::vector<FieldSig>& fields = variant->sig->fields;
+    const std::vector<FieldSig>& fields = variant->variant->fields;
     const std::string array = fields.empty() ? std::string{} : genFieldArray(fields.size());
     for (std::size_t i = 0; !fields.empty() && i < args.size(); ++i) {
         const bool hasSlot = i < fields.size();
@@ -195,7 +195,7 @@ CValue CEmitter::genVariant(const Expr& expr, std::string_view name,
     if (!fields.empty()) {
         adoptFieldArray(value, array, fields.size());
     }
-    return CValue{std::move(value), types().named(variant->sig->owner)};
+    return CValue{std::move(value), types().named(variant->sum->name)};
 }
 
 // A member read: a record field lifts out of its slot by declaration index,
@@ -207,7 +207,7 @@ CValue CEmitter::genMember(const Expr& expr, const MemberExpr& member) {
     }
     const CValue base = genExpr(member.base, TyId{});
     std::optional<FieldSlot> field;
-    if (lookup_.namedKind(base.type) == GlobalKind::Record) {
+    if (lookup_.namedKind(base.type) == IRGlobalKind::Record) {
         field = lookup_.fieldOf(types().nameOf(base.type), member.name);
     }
     if (field) {
@@ -217,8 +217,8 @@ CValue CEmitter::genMember(const Expr& expr, const MemberExpr& member) {
         return copyOut(CValue{std::move(value), field->type});
     }
     if (kindOf(base.type) == TyKind::Contract) {
-        const ContractDecl* contract = lookup_.contractOf(base.type);
-        if (lookup_.resolved().findPledge(contract, member.name) != nullptr) {
+        const IRContract* contract = lookup_.contractOf(base.type);
+        if (contract != nullptr && contract->pledgeNamed(member.name) != nullptr) {
             return genInstancePledgeValue(expr, member, base);
         }
         return genInstanceVow(expr, member, base);
@@ -230,10 +230,9 @@ CValue CEmitter::genMember(const Expr& expr, const MemberExpr& member) {
 // A vow read through an instance: geas_vow_ref borrows the locked value,
 // and the read deep copies it home so the value survives the callee's break
 CValue CEmitter::genInstanceVow(const Expr& expr, const MemberExpr& member, const CValue& base) {
-    const ContractDecl* contract = lookup_.contractOf(base.type);
-    const MemberEntry* entry =
-        contract == nullptr ? nullptr : lookup_.resolved().member(contract, member.name);
-    if (entry == nullptr || entry->kind() != MemberKind::Vow) {
+    const IRContract* contract = lookup_.contractOf(base.type);
+    const IRMember* entry = contract == nullptr ? nullptr : contract->member(member.name);
+    if (entry == nullptr || entry->kind != IRMemberKind::Vow || entry->index < 0) {
         unsupportedAt(expr, joined("member access '.", member.name, "' on this instance"));
         return badValue();
     }
@@ -246,7 +245,7 @@ CValue CEmitter::genInstanceVow(const Expr& expr, const MemberExpr& member, cons
     line(
         joined("GeasStatus ", status, " = geas_value_deep_copy(cc, ", borrowed, ", &", home, ");"));
     returnUnlessOk(status);
-    return CValue{std::move(home), lookup_.vowType(*entry->vow())};
+    return CValue{std::move(home), contract->vows[static_cast<std::size_t>(entry->index)].type};
 }
 
 // A map index read: geas_map_get borrows the value slot on a hit, and the

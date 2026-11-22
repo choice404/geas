@@ -1,0 +1,69 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Failure
+    tag 0 Bad
+  globals
+    Bad variant 0 tag 0 package 0
+    Failure sum 0 package 0
+    Main contract 0 package 0
+    PartialResult record 0 package 0
+  contract Main version 1 package 0
+    shape hash 0x999a08f81701d140
+    shape contract Main;pledge run:(L(S))->R(I,NFailure);pledge step:()->O(I);course;type Failure=Bad;
+    course hash 0x0b7c11b5b9ecbc9e
+    layout Failure =Bad
+    pledge row 0 run(args: List<String>) -> Result<Int, Failure> loose
+      mangled __geas_ash_4Main_3run_9f39bfb78af39036_v1
+      signature (L(S))->R(I,NFailure) hash 0x9f39bfb78af39036
+      body
+        return
+          wrap Ok : Result<Int, Failure>
+            int 0 : Int
+    pledge row 1 step() -> Option<Int> loose
+      mangled __geas_ash_4Main_4step_a6bca9ba6197572c_v1
+      signature ()->O(I) hash 0xa6bca9ba6197572c
+      abstract
+    members
+      run pledge 0 loose
+      step pledge 1 loose
+    requirements default
+      atom 0 run fulfilled sub -1 row 0
+      atom 1 step fulfilled sub -1 row 1
+      atom 2 run broken sub -1 row 0
+      atom 3 step broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_LIST [1]
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_RESULT [3, 4]
+      node 3 GEAS_TY_INT []
+      node 4 GEAS_TY_SUM Failure []
+        variant Bad []
+      node 5 GEAS_TY_OPTION [3]
+      item [0] -> 2
+      item [] -> 5
+      vows []
+      course slots [5]
+    course 340 370
+    Course "Main" {
+        hash: 0x0b7c11b5b9ecbc9e,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Option<Int> (temporary),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 1,
+                arguments: [],
+                result: Slot(0),
+                question: true,
+            },
+        ],
+        statements: [
+            Resume 1,
+            Evaluate Question(Slot(0)),
+            Return,
+        ],
+    },

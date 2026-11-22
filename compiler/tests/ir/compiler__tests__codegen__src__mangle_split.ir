@@ -1,0 +1,56 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    A contract 0 package 0
+    A_b contract 1 package 0
+    PartialResult record 0 package 0
+  contract A version 1 package 0
+    shape hash 0x628673927231133f
+    shape contract A;pledge b_c:(I)->O(I);
+    pledge row 0 b_c(x: Int) -> Option<Int> loose
+      mangled __geas_ash_1A_3b_c_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      body
+        return
+          wrap Some : Option<Int>
+            name x : Int [local]
+    members
+      b_c pledge 0 loose
+    requirements default
+      atom 0 b_c fulfilled sub -1 row 0
+      atom 1 b_c broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_OPTION [0]
+      item [0] -> 1
+      vows []
+      course slots []
+  contract A_b version 1 package 0
+    shape hash 0xe9c8a8dba4f1cd69
+    shape contract A_b;pledge c:(I)->O(I);
+    pledge row 0 c(x: Int) -> Option<Int> loose
+      mangled __geas_ash_3A_b_1c_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      body
+        return
+          wrap Some : Option<Int>
+            binary add : Int
+              name x : Int [local]
+              int 1 : Int
+    members
+      c pledge 0 loose
+    requirements default
+      atom 0 c fulfilled sub -1 row 0
+      atom 1 c broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_OPTION [0]
+      item [0] -> 1
+      vows []
+      course slots []

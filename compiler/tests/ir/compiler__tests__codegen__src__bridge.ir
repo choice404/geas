@@ -1,0 +1,267 @@
+module
+  record 0 Item { id: Int, tags: List<String>, note: Option<String>, kind: Option<Kind>, extra: Option<Item2> }
+  record 1 Item2 { weight: Float, codes: Map<Int, String> }
+  record 2 Crates { id: Int, label: String }
+  record 3 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Kind
+    tag 0 Small
+    tag 1 Large
+  sum 1 Problem
+    tag 0 Missing(what: String, where: List<Int>)
+    tag 1 Denied
+    tag 2 Broken(code: Int)
+  sum 2 StoreError
+    tag 0 StoreDecode
+    tag 1 StoreShape
+  globals
+    Broken variant 1 tag 2 package 0
+    Crates record 2 package 0
+    Denied variant 1 tag 1 package 0
+    Depot contract 2 package 0
+    Empty contract 3 package 0
+    Hidden contract 1 package 0
+    Item record 0 package 0
+    Item2 record 1 package 0
+    Kind sum 0 package 0
+    Large variant 0 tag 1 package 0
+    Missing variant 1 tag 0 package 0
+    PartialResult record 3 package 0
+    Problem sum 1 package 0
+    Shop contract 0 package 0
+    Small variant 0 tag 0 package 0
+    StoreDecode variant 2 tag 0 package 1
+    StoreError sum 2 package 1
+    StoreShape variant 2 tag 1 package 1
+  contract Shop version 2 package 0
+    shape hash 0xdc887e059ba35a81
+    shape contract Shop;vow city:S;vow open:B;vow rate:F;pledge sign:(S)->R(V,NProblem);pledge list_items:(I,L(NKind))->R(L(NItem),NProblem);pledge find_item:(I,O(S))->O(NItem);pledge pay:(F,T(I,S))->R(T(I,B),NProblem);pledge refund:(I)->R(M(S,I),S);pledge audit:(M(S,B))->R(O(L(I)),NKind);sub Checkout:pay,refund;sub #1:audit;requirements fulfill=((Checkout&sign)&!find_item),partial=(Checkout|list_items),break=(!Checkout&!sign);type Item{id:I,tags:L(S),note:O(S),kind:O(NKind),extra:O(NItem2)};type Item2{weight:F,codes:M(I,S)};type Kind=Small|Large;type Problem=Missing(what:S,where:L(I))|Denied|Broken(code:I);
+    layout Item {id:I,tags:L(S),note:O(S),kind:O(NKind),extra:O(NItem2)}
+    layout Item2 {weight:F,codes:M(I,S)}
+    layout Kind =Small|Large
+    layout Problem =Missing(what:S,where:L(I))|Denied|Broken(code:I)
+    attr version = int 2 builtin
+    vow 0 city: String
+    vow 1 open: Bool default
+      bool true : Bool
+    vow 2 rate: Float default
+      float 0.25 : Float
+    pledge row 0 sign(who: String) -> Result<Unit, Problem> loose
+      mangled __geas_ash_4Shop_4sign_c822fb00278baa59_v2
+      signature (S)->R(V,NProblem) hash 0xc822fb00278baa59
+      body
+        return
+          wrap Ok : Result<Unit, Problem>
+            call : Unit [clause call]
+              name nothing : ?
+    pledge row 1 list_items(limit: Int, kinds: List<Kind>) -> Result<List<Item>, Problem> loose
+      mangled __geas_ash_4Shop_10list_items_89af7d4b8d3a0721_v2
+      signature (I,L(NKind))->R(L(NItem),NProblem) hash 0x89af7d4b8d3a0721
+      body
+        return
+          wrap Err : Result<List<Item>, Problem>
+            name Denied : Problem [variant value]
+    pledge row 2 find_item(id: Int, hint: Option<String>) -> Option<Item> loose
+      mangled __geas_ash_4Shop_9find_item_edad313480ba2fe9_v2
+      signature (I,O(S))->O(NItem) hash 0xedad313480ba2fe9
+      body
+        return
+          none : Option<Item>
+    pledge row 3 pay(amount: Float, memo: Tuple<Int, String>) -> Result<Tuple<Int, Bool>, Problem> sub 0
+      mangled __geas_ash_4Shop_3pay_8fafa4e6d97895ff_v2
+      signature (F,T(I,S))->R(T(I,B),NProblem) hash 0x8fafa4e6d97895ff
+      body
+        return
+          wrap Ok : Result<Tuple<Int, Bool>, Problem>
+            tuple : Tuple<Int, Bool>
+              int 1 : Int
+              bool true : Bool
+    pledge row 4 refund(id: Int) -> Result<Map<String, Int>, String> sub 0
+      mangled __geas_ash_4Shop_6refund_fa3987b4e3a846c8_v2
+      signature (I)->R(M(S,I),S) hash 0xfa3987b4e3a846c8
+      body
+        return
+          wrap Err : Result<Map<String, Int>, String>
+            string "no" : String
+    pledge row 5 audit(flags: Map<String, Bool>) -> Result<Option<List<Int>>, Kind> sub 1
+      mangled __geas_ash_4Shop_5audit_9c369369f22429c5_v2
+      signature (M(S,B))->R(O(L(I)),NKind) hash 0x9c369369f22429c5
+      body
+        return
+          wrap Ok : Result<Option<List<Int>>, Kind>
+            none : Option<List<Int>>
+    sub 0 Checkout
+    sub 1 (anonymous)
+    clause nothing() -> Unit
+      body
+        let ignored
+          int 0 : Int
+    members
+      Checkout subcontract 0 loose
+      audit pledge 5
+      city vow 0 loose
+      find_item pledge 2 loose
+      list_items pledge 1 loose
+      nothing clause 0 loose
+      open vow 1 loose
+      rate vow 2 loose
+      sign pledge 0 loose
+    requirements written
+      atom 0 Checkout fulfilled sub 0 row -1
+      atom 1 sign fulfilled sub -1 row 0
+      atom 2 find_item fulfilled sub -1 row 2
+      atom 3 list_items fulfilled sub -1 row 1
+      fulfill atom 0 atom 1 and atom 2 not and
+      partial atom 0 atom 3 or
+      break atom 0 not atom 1 not and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_BOOL []
+      node 2 GEAS_TY_FLOAT []
+      node 3 GEAS_TY_RESULT [4, 5]
+      node 4 GEAS_TY_UNIT []
+      node 5 GEAS_TY_SUM Problem []
+        variant Missing [0, 6]
+        variant Denied []
+        variant Broken [7]
+      node 6 GEAS_TY_LIST [7]
+      node 7 GEAS_TY_INT []
+      node 8 GEAS_TY_LIST [9]
+      node 9 GEAS_TY_SUM Kind []
+        variant Small []
+        variant Large []
+      node 10 GEAS_TY_RESULT [11, 5]
+      node 11 GEAS_TY_LIST [12]
+      node 12 GEAS_TY_RECORD Item [7, 13, 14, 15, 16]
+      node 13 GEAS_TY_LIST [0]
+      node 14 GEAS_TY_OPTION [0]
+      node 15 GEAS_TY_OPTION [9]
+      node 16 GEAS_TY_OPTION [17]
+      node 17 GEAS_TY_RECORD Item2 [2, 18]
+      node 18 GEAS_TY_MAP [7, 0]
+      node 19 GEAS_TY_OPTION [12]
+      node 20 GEAS_TY_TUPLE [7, 0]
+      node 21 GEAS_TY_RESULT [22, 5]
+      node 22 GEAS_TY_TUPLE [7, 1]
+      node 23 GEAS_TY_RESULT [24, 0]
+      node 24 GEAS_TY_MAP [0, 7]
+      node 25 GEAS_TY_MAP [0, 1]
+      node 26 GEAS_TY_RESULT [27, 9]
+      node 27 GEAS_TY_OPTION [6]
+      item [0] -> 3
+      item [7, 8] -> 10
+      item [7, 14] -> 19
+      item [2, 20] -> 21
+      item [7] -> 23
+      item [25] -> 26
+      vows [0, 1, 2]
+      course slots []
+  contract Hidden version 1 internal package 0
+    shape hash 0x5e25ea566f28835d
+    shape contract Hidden;pledge peek:(I)->R(I,I);
+    pledge row 0 peek(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_6Hidden_4peek_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name x : Int [local]
+    members
+      peek pledge 0 loose
+    requirements default
+      atom 0 peek fulfilled sub -1 row 0
+      atom 1 peek broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 0]
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Depot version 1 package 0
+    shape hash 0x52671c50f69e7a52
+    shape contract Depot;vow dsn:S;pledge stock:(NItem)->R(U,NProblem);pledge out:(I)->R(I,I);pledge wait:(I)->R(I,I);schema Crates:id:I,label:S;sub Move:transactional:out;sub Idle:wait;type Item{id:I,tags:L(S),note:O(S),kind:O(NKind),extra:O(NItem2)};type Item2{weight:F,codes:M(I,S)};type Kind=Small|Large;type Problem=Missing(what:S,where:L(I))|Denied|Broken(code:I);
+    layout Item {id:I,tags:L(S),note:O(S),kind:O(NKind),extra:O(NItem2)}
+    layout Item2 {weight:F,codes:M(I,S)}
+    layout Kind =Small|Large
+    layout Problem =Missing(what:S,where:L(I))|Denied|Broken(code:I)
+    vow 0 dsn: String default
+      string "file:target/depot.db" : String
+    pledge row 0 stock(item: Item) -> Result<UInt, Problem> loose
+      mangled __geas_ash_5Depot_5stock_9fbbd9928e8bcf05_v1
+      signature (NItem)->R(U,NProblem) hash 0x9fbbd9928e8bcf05
+      body
+        return
+          wrap Ok : Result<UInt, Problem>
+            int 1 : UInt
+    pledge row 1 out(n: Int) -> Result<Int, Int> sub 0
+      mangled __geas_ash_5Depot_3out_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name n : Int [local]
+    pledge row 2 wait(n: Int) -> Result<Int, Int> sub 1
+      mangled __geas_ash_5Depot_4wait_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name n : Int [local]
+    sub 0 Move transactional
+    sub 1 Idle
+    schema Crates row record 2
+    members
+      Idle subcontract 1 loose
+      Move subcontract 0 loose
+      dsn vow 0 loose
+      stock pledge 0 loose
+    requirements default
+      atom 0 Move fulfilled sub 0 row -1
+      atom 1 Idle fulfilled sub 1 row -1
+      atom 2 stock fulfilled sub -1 row 0
+      atom 3 Move broken sub 0 row -1
+      atom 4 Idle broken sub 1 row -1
+      atom 5 stock broken sub -1 row 0
+      fulfill atom 0 atom 1 and atom 2 and
+      partial atom 0 atom 1 or
+      break atom 3 atom 4 and atom 5 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RECORD Item [2, 3, 4, 5, 7]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_LIST [0]
+      node 4 GEAS_TY_OPTION [0]
+      node 5 GEAS_TY_OPTION [6]
+      node 6 GEAS_TY_SUM Kind []
+        variant Small []
+        variant Large []
+      node 7 GEAS_TY_OPTION [8]
+      node 8 GEAS_TY_RECORD Item2 [9, 10]
+      node 9 GEAS_TY_FLOAT []
+      node 10 GEAS_TY_MAP [2, 0]
+      node 11 GEAS_TY_RESULT [12, 13]
+      node 12 GEAS_TY_UINT []
+      node 13 GEAS_TY_SUM Problem []
+        variant Missing [0, 14]
+        variant Denied []
+        variant Broken [2]
+      node 14 GEAS_TY_LIST [2]
+      node 15 GEAS_TY_RESULT [2, 2]
+      item [1] -> 11
+      item [2] -> 15
+      item [2] -> 15
+      vows [0]
+      course slots []
+  contract Empty version 1 package 0
+    shape hash 0x384acf1ebbc740eb
+    shape contract Empty;
+    members
+    requirements default
+      fulfill
+      partial
+      break
+    types
+      vows []
+      course slots []

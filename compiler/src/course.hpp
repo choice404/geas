@@ -5,14 +5,15 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
-#include "ast.hpp"
+#include "bodyarena.hpp"
+#include "expruse.hpp"
 #include "types.hpp"
 
 namespace geas {
 
-enum class ExprUse : std::uint8_t;
 struct CheckedProgram;
 
 using CourseSlotId = NodeId<struct CourseSlotTag>;
@@ -114,7 +115,7 @@ using CourseInstruction = std::variant<CourseStore, CourseAssign, CourseCheckTar
 struct LoweredCourse {
     // Expression and pattern ids address this arena, never the original AST
     // Literal patterns point to copied literals in the same expression arena
-    Ast ast;
+    BodyArena ast;
     std::vector<TyId> exprTypes;
     std::vector<ExprUse> exprUses;
     std::vector<CourseSlotId> exprSlots;
@@ -130,13 +131,6 @@ struct LoweredCourse {
  * @returns {std::expected<void, std::string>} - success or an unparkable hidden value diagnostic
  */
 std::expected<void, std::string> lowerCourses(CheckedProgram& checked);
-
-/**
- * Prints slots, source ordered resume steps, and lowered instructions
- * @params checked - the program containing the lowered courses
- * @returns {std::string} - a deterministic indented listing with a trailing newline
- */
-std::string dumpCourses(const CheckedProgram& checked);
 
 // courseHash is FNV-1a 64 of the canonical text of the lowered course, see
 // CourseDumpMode in coursedumper.hpp, then the layout segments of every

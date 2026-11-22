@@ -16,7 +16,7 @@ namespace geas {
 
 void CEmitter::genBlock(BlockId id) {
     pushScope();
-    for (const StmtId stmt : ast().block(id).stmts) {
+    for (const StmtId stmt : bodies().block(id).stmts) {
         genStmt(stmt);
     }
     popScope();
@@ -27,11 +27,11 @@ void CEmitter::genBlock(BlockId id) {
 // Returns that value's checked type, unset when the block ends any other
 // way and dest keeps what it held
 TyId CEmitter::genBlockInto(BlockId id, TyId want, std::string_view dest) {
-    const std::vector<StmtId>& stmts = ast().block(id).stmts;
+    const std::vector<StmtId>& stmts = bodies().block(id).stmts;
     pushScope();
     TyId type;
     for (std::size_t i = 0; i < stmts.size(); ++i) {
-        const auto* last = std::get_if<ExprStmt>(&ast().stmt(stmts[i]));
+        const auto* last = std::get_if<ExprStmt>(&bodies().stmt(stmts[i]));
         if (i + 1 != stmts.size() || last == nullptr) {
             genStmt(stmts[i]);
             continue;
@@ -45,7 +45,7 @@ TyId CEmitter::genBlockInto(BlockId id, TyId want, std::string_view dest) {
 }
 
 void CEmitter::genStmt(StmtId id) {
-    const Stmt& stmt = ast().stmt(id);
+    const Stmt& stmt = bodies().stmt(id);
     std::visit(Overloaded{
                    [&](const LetStmt& s) { genLet(s); },
                    [&](const AssignStmt& s) { genAssign(s); },
@@ -65,8 +65,7 @@ void CEmitter::genStmt(StmtId id) {
 void CEmitter::genLet(const LetStmt& let) {
     TyId annotation;
     if (let.type) {
-        const Expr& value = ast().expr(let.value);
-        annotation = lowering_.lower(*let.type, value.lo, value.hi);
+        annotation = lookup_.ir().annotation(*let.type);
     }
     const CValue value = genExpr(let.value, annotation);
     // Value semantics: a composite initializer is deep copied so the binding

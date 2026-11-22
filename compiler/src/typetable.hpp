@@ -31,74 +31,31 @@
 #include <string_view>
 #include <vector>
 
-#include "emitlookup.hpp"
-#include "shape.hpp"
+#include "contracttypes.hpp"
+#include "irlookup.hpp"
 
 namespace geas {
 
-// The index a slot carries when its type has no spelling in the table, the
-// GEAS_NO_TYPE of the ABI, and the return of every signal
-inline constexpr std::uint32_t noTypeIndex = 0xFFFFFFFFu;
-
-// One variant of a sum: its name and the table index of each payload field
-struct TypeTableVariant {
-    std::string name;
-    std::vector<std::uint32_t> fields;
-};
-
-// One node of the table. tag is the GeasTypeTag spelling, name the record or
-// sum name and empty otherwise, variants filled for a sum alone
-struct TypeTableNode {
-    std::string_view tag;
-    std::vector<std::uint32_t> kids;
-    std::string name;
-    std::vector<TypeTableVariant> variants;
-};
-
-// The parameter indices and the return index of one item
-struct TypeTableItem {
-    std::vector<std::uint32_t> params;
-    std::uint32_t ret = noTypeIndex;
-};
-
-// The whole table of one contract. items lists the pledges then the
-// signals, the pledges table's order; remedies holds the 0 or 1 parameter
-// the remedy thunk is handed and the remedy's return; courseSlots holds one
-// index per slot of the course frame, empty for a contract with no course
-struct ContractTypes {
-    std::vector<TypeTableNode> nodes;
-    std::vector<TypeTableItem> items;
-    std::vector<std::uint32_t> vows;
-    std::vector<TypeTableItem> remedies;
-    std::vector<std::uint32_t> courseSlots;
-};
-
-/**
- * Whether a remedy is handed its target's Ok value: it declared the
- * parameter and the target answers a Result whose Ok carries a value.
- * @params lookup - the program lookups, remedy - the remedy
- * @returns {bool} - true when the remedy thunk takes one argument
- */
-bool remedyTakesValue(const EmitLookup& lookup, const RemedyShape& remedy);
-
 /**
  * Builds the type table of one contract. A contract instance or pledge type
- * reached at the boundary is a build fault recorded through the lookup.
- * @params lookup - the program lookups, shape - the contract
+ * reached at the boundary is a build fault recorded through the lookup. The
+ * IR builder runs it once per contract and keeps the table in the IR.
+ * @params lookup - the IR lookups, contract - the contract
  * @returns {ContractTypes} - the table, every index in range or noTypeIndex
  */
-ContractTypes buildContractTypes(const EmitLookup& lookup, const ContractShape& shape);
+ContractTypes buildContractTypes(const IRLookup& lookup, const IRContract& contract);
 
 /**
  * The debug listing behind geas dump-types: for every contract that is not
  * internal, each node of its type table with its index, tag, name, kids, and
  * variants, then the parameter and return indices of every pledge, signal,
- * and remedy and the index of every vow.
- * @params checked - a checked program
+ * and remedy and the index of every vow, each read off the table the IR
+ * carries.
+ * @params ir - the contract IR
  * @returns {std::expected<std::string, std::vector<Diagnostic>>} - the listing, or the build
  * faults a table met
  */
-std::expected<std::string, std::vector<Diagnostic>> dumpTypes(CheckedProgram& checked);
+std::expected<std::string, std::vector<Diagnostic>> dumpTypes(const ModuleIR& ir);
 
 /**
  * The short name of a node's tag, its GeasTypeTag spelling without the

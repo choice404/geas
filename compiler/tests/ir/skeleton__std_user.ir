@@ -1,0 +1,1071 @@
+module
+  record 0 GeasMathRatio { num: Int, den: Int }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 GeasMathError
+    tag 0 DomainError
+    tag 1 Overflowed
+  sum 1 CommonError
+    tag 0 NotFound
+    tag 1 Invalid
+    tag 2 Exhausted
+  globals
+    CommonError sum 1 package 1
+    Comparable provisional -1 package 1
+    DomainError variant 0 tag 0 package 1
+    Exhausted variant 1 tag 2 package 1
+    GeasMathError sum 0 package 1
+    GeasMathRatio record 0 package 1
+    IntGate contract 0 package 0
+    Invalid variant 1 tag 1 package 1
+    ListOps contract 3 package 1
+    Loggable provisional -1 package 1
+    MathOps contract 2 package 1
+    NotFound variant 1 tag 0 package 1
+    Overflowed variant 0 tag 1 package 1
+    PartialResult record 1 package 0
+    Serializable provisional -1 package 1
+    StdUser contract 1 package 0
+  contract IntGate version 1 package 0
+    shape hash 0xf442daee47750a14
+    shape contract IntGate;pledge double_pos:(I)->R(I,I);
+    pledge row 0 double_pos(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_7IntGate_10double_pos_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        if
+          binary gt : Bool
+            name n : Int [local]
+            int 1000 : Int
+          then
+            return
+              wrap Err : Result<Int, Int>
+                name n : Int [local]
+        return
+          wrap Ok : Result<Int, Int>
+            binary mul : Int
+              name n : Int [local]
+              int 2 : Int
+    members
+      double_pos pledge 0 loose
+    requirements default
+      atom 0 double_pos fulfilled sub -1 row 0
+      atom 1 double_pos broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 0]
+      item [0] -> 1
+      vows []
+      course slots []
+  contract StdUser version 1 package 0
+    shape hash 0x38c56172b5eea80a
+    shape contract StdUser;pledge sort3:(I,I,I)->R(L(I),I);pledge check_positive:(I)->R(I,NCommonError);pledge describe:(I)->R(S,NCommonError);pledge compute:(I)->R(I,I);type CommonError=NotFound|Invalid|Exhausted;
+    layout CommonError =NotFound|Invalid|Exhausted
+    pledge row 0 sort3(a: Int, b: Int, c: Int) -> Result<List<Int>, Int> loose
+      mangled __geas_ash_7StdUser_5sort3_68cf0dfa38373bbc_v1
+      signature (I,I,I)->R(L(I),I) hash 0x68cf0dfa38373bbc
+      body
+        let mut xs
+          list : List<Int>
+            name a : Int [local]
+            name b : Int [local]
+            name c : Int [local]
+        if
+          binary gt : Bool
+            call : Int [clause call]
+              name compare : ?
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 0 : Int
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 1 : Int
+            int 0 : Int
+          then
+            let t
+              index : Int
+                name xs : List<Int> [local]
+                int 0 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 0 : Int
+              index : Int
+                name xs : List<Int> [local]
+                int 1 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 1 : Int
+              name t : Int [local]
+        if
+          binary gt : Bool
+            call : Int [clause call]
+              name compare : ?
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 1 : Int
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 2 : Int
+            int 0 : Int
+          then
+            let t
+              index : Int
+                name xs : List<Int> [local]
+                int 1 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 1 : Int
+              index : Int
+                name xs : List<Int> [local]
+                int 2 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 2 : Int
+              name t : Int [local]
+        if
+          binary gt : Bool
+            call : Int [clause call]
+              name compare : ?
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 0 : Int
+              arg
+                index : Int
+                  name xs : List<Int> [local]
+                  int 1 : Int
+            int 0 : Int
+          then
+            let t
+              index : Int
+                name xs : List<Int> [local]
+                int 0 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 0 : Int
+              index : Int
+                name xs : List<Int> [local]
+                int 1 : Int
+            assign
+              index : ?
+                name xs : List<Int> [local]
+                int 1 : Int
+              name t : Int [local]
+        return
+          wrap Ok : Result<List<Int>, Int>
+            name xs : List<Int> [local]
+    pledge row 1 check_positive(n: Int) -> Result<Int, CommonError> loose
+      mangled __geas_ash_7StdUser_14check_positive_e48419e7eb8dd411_v1
+      signature (I)->R(I,NCommonError) hash 0xe48419e7eb8dd411
+      body
+        if
+          binary lt : Bool
+            name n : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Int, CommonError>
+                name Invalid : CommonError [variant value]
+        return
+          wrap Ok : Result<Int, CommonError>
+            name n : Int [local]
+    pledge row 2 describe(n: Int) -> Result<String, CommonError> loose
+      mangled __geas_ash_7StdUser_8describe_bbf075dd95f7a80f_v1
+      signature (I)->R(S,NCommonError) hash 0xbbf075dd95f7a80f
+      body
+        if
+          binary lt : Bool
+            call : Int [clause call]
+              name compare : ?
+              arg
+                name n : Int [local]
+              arg
+                int 0 : Int
+            int 0 : Int
+          then
+            return
+              wrap Ok : Result<String, CommonError>
+                call : String [clause call]
+                  name log_line : ?
+                  arg
+                    string "negative" : String
+        return
+          wrap Ok : Result<String, CommonError>
+            call : String [clause call]
+              name log_line : ?
+              arg
+                string "non-negative" : String
+    pledge row 3 compute(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_7StdUser_7compute_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        let ops
+          call : MathOps [sign call]
+            member .sign : ?
+              name MathOps : ?
+            arg epsilon
+              float 0.5 : Float
+        let r
+          call : Result<Int, GeasMathError> [instance pledge call]
+            member .abs : ?
+              name ops : MathOps [local]
+            arg
+              name x : Int [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name ops : MathOps [local]
+        expr
+          match : Unit
+            name r : Result<Int, GeasMathError> [local]
+            arm
+              pattern Ok : Result<Int, GeasMathError>
+                pattern bind v : Int
+              block
+                let gate
+                  call : IntGate [sign call]
+                    member .sign : ?
+                      name IntGate : ?
+                let d
+                  question : Int
+                    call : Result<Int, Int> [instance pledge call]
+                      member .double_pos : ?
+                        name gate : IntGate [local]
+                      arg
+                        name v : Int [local]
+                expr
+                  call : Unit [instance builtin call]
+                    member .break : ?
+                      name gate : IntGate [local]
+                return
+                  wrap Ok : Result<Int, Int>
+                    name d : Int [local]
+            arm
+              pattern Err : Result<Int, GeasMathError>
+                pattern _ : GeasMathError
+              block
+                return
+                  wrap Err : Result<Int, Int>
+                    unary neg : Int
+                      int 1 : Int
+    clause compare(a: Int, b: Int) -> Int
+      body
+        if
+          binary lt : Bool
+            name a : Int [local]
+            name b : Int [local]
+          then
+            return
+              unary neg : Int
+                int 1 : Int
+        if
+          binary gt : Bool
+            name a : Int [local]
+            name b : Int [local]
+          then
+            return
+              int 1 : Int
+        return
+          int 0 : Int
+    clause log_line(msg: String) -> String
+      body
+        return
+          binary add : String
+            string "[stduser] " : String
+            name msg : String [local]
+    members
+      check_positive pledge 1 loose
+      compare clause 0 loose
+      compute pledge 3 loose
+      describe pledge 2 loose
+      log_line clause 1 loose
+      sort3 pledge 0 loose
+    requirements default
+      atom 0 sort3 fulfilled sub -1 row 0
+      atom 1 check_positive fulfilled sub -1 row 1
+      atom 2 describe fulfilled sub -1 row 2
+      atom 3 compute fulfilled sub -1 row 3
+      atom 4 sort3 broken sub -1 row 0
+      atom 5 check_positive broken sub -1 row 1
+      atom 6 describe broken sub -1 row 2
+      atom 7 compute broken sub -1 row 3
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial
+      break atom 4 atom 5 and atom 6 and atom 7 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [2, 0]
+      node 2 GEAS_TY_LIST [0]
+      node 3 GEAS_TY_RESULT [0, 4]
+      node 4 GEAS_TY_SUM CommonError []
+        variant NotFound []
+        variant Invalid []
+        variant Exhausted []
+      node 5 GEAS_TY_RESULT [6, 4]
+      node 6 GEAS_TY_STRING []
+      node 7 GEAS_TY_RESULT [0, 0]
+      item [0, 0, 0] -> 1
+      item [0] -> 3
+      item [0] -> 5
+      item [0] -> 7
+      vows []
+      course slots []
+  contract MathOps version 1 package 1
+    shape hash 0xd4c2a79230a9be2b
+    shape contract MathOps;vow epsilon:F;pledge abs:(I)->R(I,NGeasMathError);pledge sign:(I)->R(I,NGeasMathError);pledge min:(I,I)->R(I,NGeasMathError);pledge max:(I,I)->R(I,NGeasMathError);pledge clamp:(I,I,I)->R(I,NGeasMathError);pledge pow_int:(I,I)->R(I,NGeasMathError);pledge abs_f:(F)->R(F,NGeasMathError);pledge sign_f:(F)->R(F,NGeasMathError);pledge min_f:(F,F)->R(F,NGeasMathError);pledge max_f:(F,F)->R(F,NGeasMathError);pledge clamp_f:(F,F,F)->R(F,NGeasMathError);pledge approx_eq:(F,F)->R(B,NGeasMathError);type GeasMathError=DomainError|Overflowed;
+    layout GeasMathError =DomainError|Overflowed
+    vow 0 epsilon: Float default
+      float 0.000001 : Float
+    pledge row 0 abs(n: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_3abs_a318ec0a4d8f64bd_v1
+      signature (I)->R(I,NGeasMathError) hash 0xa318ec0a4d8f64bd
+      body
+        if
+          binary eq : Bool
+            name n : Int [local]
+            call : Int [clause call]
+              name int_min : ?
+          then
+            return
+              wrap Err : Result<Int, GeasMathError>
+                name Overflowed : GeasMathError [variant value]
+        if
+          binary lt : Bool
+            name n : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                unary neg : Int
+                  name n : Int [local]
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            name n : Int [local]
+    pledge row 1 sign(n: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_4sign_a318ec0a4d8f64bd_v1
+      signature (I)->R(I,NGeasMathError) hash 0xa318ec0a4d8f64bd
+      body
+        if
+          binary lt : Bool
+            name n : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                unary neg : Int
+                  int 1 : Int
+        if
+          binary gt : Bool
+            name n : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                int 1 : Int
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            int 0 : Int
+    pledge row 2 min(a: Int, b: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_3min_5f090dc695f53dde_v1
+      signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
+      body
+        if
+          binary lt : Bool
+            name a : Int [local]
+            name b : Int [local]
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                name a : Int [local]
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            name b : Int [local]
+    pledge row 3 max(a: Int, b: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_3max_5f090dc695f53dde_v1
+      signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
+      body
+        if
+          binary gt : Bool
+            name a : Int [local]
+            name b : Int [local]
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                name a : Int [local]
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            name b : Int [local]
+    pledge row 4 clamp(x: Int, lo: Int, hi: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_5clamp_9ed89d6d7f975e6d_v1
+      signature (I,I,I)->R(I,NGeasMathError) hash 0x9ed89d6d7f975e6d
+      body
+        if
+          binary gt : Bool
+            name lo : Int [local]
+            name hi : Int [local]
+          then
+            return
+              wrap Err : Result<Int, GeasMathError>
+                name DomainError : GeasMathError [variant value]
+        if
+          binary lt : Bool
+            name x : Int [local]
+            name lo : Int [local]
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                name lo : Int [local]
+        if
+          binary gt : Bool
+            name x : Int [local]
+            name hi : Int [local]
+          then
+            return
+              wrap Ok : Result<Int, GeasMathError>
+                name hi : Int [local]
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            name x : Int [local]
+    pledge row 5 pow_int(base: Int, exp: Int) -> Result<Int, GeasMathError> loose
+      mangled __geas_ash_7MathOps_7pow_int_5f090dc695f53dde_v1
+      signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
+      body
+        if
+          binary lt : Bool
+            name exp : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Int, GeasMathError>
+                name DomainError : GeasMathError [variant value]
+        let mut acc
+          int 1 : Int
+        let mut i
+          int 0 : Int
+        while
+          binary lt : Bool
+            name i : Int [local]
+            name exp : Int [local]
+          do
+            if
+              call : Bool [clause call]
+                name mul_overflows : ?
+                arg
+                  name acc : Int [local]
+                arg
+                  name base : Int [local]
+              then
+                return
+                  wrap Err : Result<Int, GeasMathError>
+                    name Overflowed : GeasMathError [variant value]
+            assign
+              name acc : Int [local]
+              binary mul : Int
+                name acc : Int [local]
+                name base : Int [local]
+            assign
+              name i : Int [local]
+              binary add : Int
+                name i : Int [local]
+                int 1 : Int
+        return
+          wrap Ok : Result<Int, GeasMathError>
+            name acc : Int [local]
+    pledge row 6 abs_f(x: Float) -> Result<Float, GeasMathError> loose
+      mangled __geas_ash_7MathOps_5abs_f_bbe6048dc2677789_v1
+      signature (F)->R(F,NGeasMathError) hash 0xbbe6048dc2677789
+      body
+        return
+          wrap Ok : Result<Float, GeasMathError>
+            call : Float [clause call]
+              name abs_float : ?
+              arg
+                name x : Float [local]
+    pledge row 7 sign_f(x: Float) -> Result<Float, GeasMathError> loose
+      mangled __geas_ash_7MathOps_6sign_f_bbe6048dc2677789_v1
+      signature (F)->R(F,NGeasMathError) hash 0xbbe6048dc2677789
+      body
+        if
+          binary lt : Bool
+            name x : Float [local]
+            float 0.0 : Float
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                unary neg : Float
+                  float 1.0 : Float
+        if
+          binary gt : Bool
+            name x : Float [local]
+            float 0.0 : Float
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                float 1.0 : Float
+        return
+          wrap Ok : Result<Float, GeasMathError>
+            float 0.0 : Float
+    pledge row 8 min_f(a: Float, b: Float) -> Result<Float, GeasMathError> loose
+      mangled __geas_ash_7MathOps_5min_f_5e73eefa4d11d063_v1
+      signature (F,F)->R(F,NGeasMathError) hash 0x5e73eefa4d11d063
+      body
+        if
+          binary lt : Bool
+            name a : Float [local]
+            name b : Float [local]
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                name a : Float [local]
+        return
+          wrap Ok : Result<Float, GeasMathError>
+            name b : Float [local]
+    pledge row 9 max_f(a: Float, b: Float) -> Result<Float, GeasMathError> loose
+      mangled __geas_ash_7MathOps_5max_f_5e73eefa4d11d063_v1
+      signature (F,F)->R(F,NGeasMathError) hash 0x5e73eefa4d11d063
+      body
+        if
+          binary gt : Bool
+            name a : Float [local]
+            name b : Float [local]
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                name a : Float [local]
+        return
+          wrap Ok : Result<Float, GeasMathError>
+            name b : Float [local]
+    pledge row 10 clamp_f(x: Float, lo: Float, hi: Float) -> Result<Float, GeasMathError> loose
+      mangled __geas_ash_7MathOps_7clamp_f_3233404172772e69_v1
+      signature (F,F,F)->R(F,NGeasMathError) hash 0x3233404172772e69
+      body
+        if
+          binary gt : Bool
+            name lo : Float [local]
+            name hi : Float [local]
+          then
+            return
+              wrap Err : Result<Float, GeasMathError>
+                name DomainError : GeasMathError [variant value]
+        if
+          binary lt : Bool
+            name x : Float [local]
+            name lo : Float [local]
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                name lo : Float [local]
+        if
+          binary gt : Bool
+            name x : Float [local]
+            name hi : Float [local]
+          then
+            return
+              wrap Ok : Result<Float, GeasMathError>
+                name hi : Float [local]
+        return
+          wrap Ok : Result<Float, GeasMathError>
+            name x : Float [local]
+    pledge row 11 approx_eq(a: Float, b: Float) -> Result<Bool, GeasMathError> loose
+      mangled __geas_ash_7MathOps_9approx_eq_2955f1214d42da9f_v1
+      signature (F,F)->R(B,NGeasMathError) hash 0x2955f1214d42da9f
+      body
+        return
+          wrap Ok : Result<Bool, GeasMathError>
+            binary le : Bool
+              call : Float [clause call]
+                name abs_float : ?
+                arg
+                  binary sub : Float
+                    name a : Float [local]
+                    name b : Float [local]
+              name epsilon : Float [vow]
+    clause int_max() -> Int
+      body
+        return
+          int 9223372036854775807 : Int
+    clause int_min() -> Int
+      body
+        return
+          binary sub : Int
+            unary neg : Int
+              int 9223372036854775807 : Int
+            int 1 : Int
+    clause mul_overflows(a: Int, b: Int) -> Bool
+      body
+        if
+          binary or : Bool
+            binary eq : Bool
+              name a : Int [local]
+              int 0 : Int
+            binary eq : Bool
+              name b : Int [local]
+              int 0 : Int
+          then
+            return
+              bool false : Bool
+        if
+          binary gt : Bool
+            name a : Int [local]
+            int 0 : Int
+          then
+            if
+              binary gt : Bool
+                name b : Int [local]
+                int 0 : Int
+              then
+                return
+                  binary gt : Bool
+                    name a : Int [local]
+                    binary div : Int
+                      call : Int [clause call]
+                        name int_max : ?
+                      name b : Int [local]
+            return
+              binary lt : Bool
+                name b : Int [local]
+                binary div : Int
+                  call : Int [clause call]
+                    name int_min : ?
+                  name a : Int [local]
+        if
+          binary gt : Bool
+            name b : Int [local]
+            int 0 : Int
+          then
+            return
+              binary lt : Bool
+                name a : Int [local]
+                binary div : Int
+                  call : Int [clause call]
+                    name int_min : ?
+                  name b : Int [local]
+        return
+          binary lt : Bool
+            name b : Int [local]
+            binary div : Int
+              call : Int [clause call]
+                name int_max : ?
+              name a : Int [local]
+    clause abs_float(x: Float) -> Float
+      body
+        if
+          binary lt : Bool
+            name x : Float [local]
+            float 0.0 : Float
+          then
+            return
+              unary neg : Float
+                name x : Float [local]
+        return
+          name x : Float [local]
+    members
+      abs pledge 0 loose
+      abs_f pledge 6 loose
+      abs_float clause 3 loose
+      approx_eq pledge 11 loose
+      clamp pledge 4 loose
+      clamp_f pledge 10 loose
+      epsilon vow 0 loose
+      int_max clause 0 loose
+      int_min clause 1 loose
+      max pledge 3 loose
+      max_f pledge 9 loose
+      min pledge 2 loose
+      min_f pledge 8 loose
+      mul_overflows clause 2 loose
+      pow_int pledge 5 loose
+      sign pledge 1 loose
+      sign_f pledge 7 loose
+    requirements default
+      atom 0 abs fulfilled sub -1 row 0
+      atom 1 sign fulfilled sub -1 row 1
+      atom 2 min fulfilled sub -1 row 2
+      atom 3 max fulfilled sub -1 row 3
+      atom 4 clamp fulfilled sub -1 row 4
+      atom 5 pow_int fulfilled sub -1 row 5
+      atom 6 abs_f fulfilled sub -1 row 6
+      atom 7 sign_f fulfilled sub -1 row 7
+      atom 8 min_f fulfilled sub -1 row 8
+      atom 9 max_f fulfilled sub -1 row 9
+      atom 10 clamp_f fulfilled sub -1 row 10
+      atom 11 approx_eq fulfilled sub -1 row 11
+      atom 12 abs broken sub -1 row 0
+      atom 13 sign broken sub -1 row 1
+      atom 14 min broken sub -1 row 2
+      atom 15 max broken sub -1 row 3
+      atom 16 clamp broken sub -1 row 4
+      atom 17 pow_int broken sub -1 row 5
+      atom 18 abs_f broken sub -1 row 6
+      atom 19 sign_f broken sub -1 row 7
+      atom 20 min_f broken sub -1 row 8
+      atom 21 max_f broken sub -1 row 9
+      atom 22 clamp_f broken sub -1 row 10
+      atom 23 approx_eq broken sub -1 row 11
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and atom 8 and atom 9 and atom 10 and atom 11 and
+      partial
+      break atom 12 atom 13 and atom 14 and atom 15 and atom 16 and atom 17 and atom 18 and atom 19 and atom 20 and atom 21 and atom 22 and atom 23 and
+    types
+      node 0 GEAS_TY_FLOAT []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 3]
+      node 3 GEAS_TY_SUM GeasMathError []
+        variant DomainError []
+        variant Overflowed []
+      node 4 GEAS_TY_RESULT [0, 3]
+      node 5 GEAS_TY_RESULT [6, 3]
+      node 6 GEAS_TY_BOOL []
+      item [1] -> 2
+      item [1] -> 2
+      item [1, 1] -> 2
+      item [1, 1] -> 2
+      item [1, 1, 1] -> 2
+      item [1, 1] -> 2
+      item [0] -> 4
+      item [0] -> 4
+      item [0, 0] -> 4
+      item [0, 0] -> 4
+      item [0, 0, 0] -> 4
+      item [0, 0] -> 5
+      vows [0]
+      course slots []
+  contract ListOps version 1 package 1
+    shape hash 0x8929b04c369b38ea
+    shape contract ListOps;pledge sum:(L(I))->R(I,NCommonError);pledge product:(L(I))->R(I,NCommonError);pledge min_of:(L(I))->O(I);pledge max_of:(L(I))->O(I);pledge contains:(L(I),I)->R(B,NCommonError);pledge count_of:(L(I),I)->R(I,NCommonError);pledge index_of:(L(I),I)->O(I);pledge all_eq:(L(I),I)->R(B,NCommonError);type CommonError=NotFound|Invalid|Exhausted;
+    layout CommonError =NotFound|Invalid|Exhausted
+    pledge row 0 sum(xs: List<Int>) -> Result<Int, CommonError> loose
+      mangled __geas_ash_7ListOps_3sum_03dd8f77689df9be_v1
+      signature (L(I))->R(I,NCommonError) hash 0x03dd8f77689df9be
+      body
+        let mut total
+          int 0 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                name x : Int [local]
+        return
+          wrap Ok : Result<Int, CommonError>
+            name total : Int [local]
+    pledge row 1 product(xs: List<Int>) -> Result<Int, CommonError> loose
+      mangled __geas_ash_7ListOps_7product_03dd8f77689df9be_v1
+      signature (L(I))->R(I,NCommonError) hash 0x03dd8f77689df9be
+      body
+        let mut acc
+          int 1 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              call : Bool [clause call]
+                name list_mul_overflows : ?
+                arg
+                  name acc : Int [local]
+                arg
+                  name x : Int [local]
+              then
+                return
+                  wrap Err : Result<Int, CommonError>
+                    name Invalid : CommonError [variant value]
+            assign
+              name acc : Int [local]
+              binary mul : Int
+                name acc : Int [local]
+                name x : Int [local]
+        return
+          wrap Ok : Result<Int, CommonError>
+            name acc : Int [local]
+    pledge row 2 min_of(xs: List<Int>) -> Option<Int> loose
+      mangled __geas_ash_7ListOps_6min_of_a4953c25fab4fe16_v1
+      signature (L(I))->O(I) hash 0xa4953c25fab4fe16
+      body
+        let mut found
+          bool false : Bool
+        let mut best
+          int 0 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              unary not : Bool
+                name found : Bool [local]
+              then
+                assign
+                  name best : Int [local]
+                  name x : Int [local]
+                assign
+                  name found : Bool [local]
+                  bool true : Bool
+              else
+                if
+                  binary lt : Bool
+                    name x : Int [local]
+                    name best : Int [local]
+                  then
+                    assign
+                      name best : Int [local]
+                      name x : Int [local]
+        if
+          unary not : Bool
+            name found : Bool [local]
+          then
+            return
+              none : Option<Int>
+        return
+          wrap Some : Option<Int>
+            name best : Int [local]
+    pledge row 3 max_of(xs: List<Int>) -> Option<Int> loose
+      mangled __geas_ash_7ListOps_6max_of_a4953c25fab4fe16_v1
+      signature (L(I))->O(I) hash 0xa4953c25fab4fe16
+      body
+        let mut found
+          bool false : Bool
+        let mut best
+          int 0 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              unary not : Bool
+                name found : Bool [local]
+              then
+                assign
+                  name best : Int [local]
+                  name x : Int [local]
+                assign
+                  name found : Bool [local]
+                  bool true : Bool
+              else
+                if
+                  binary gt : Bool
+                    name x : Int [local]
+                    name best : Int [local]
+                  then
+                    assign
+                      name best : Int [local]
+                      name x : Int [local]
+        if
+          unary not : Bool
+            name found : Bool [local]
+          then
+            return
+              none : Option<Int>
+        return
+          wrap Some : Option<Int>
+            name best : Int [local]
+    pledge row 4 contains(xs: List<Int>, want: Int) -> Result<Bool, CommonError> loose
+      mangled __geas_ash_7ListOps_8contains_5b6985d7961e0de8_v1
+      signature (L(I),I)->R(B,NCommonError) hash 0x5b6985d7961e0de8
+      body
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              binary eq : Bool
+                name x : Int [local]
+                name want : Int [local]
+              then
+                return
+                  wrap Ok : Result<Bool, CommonError>
+                    bool true : Bool
+        return
+          wrap Ok : Result<Bool, CommonError>
+            bool false : Bool
+    pledge row 5 count_of(xs: List<Int>, want: Int) -> Result<Int, CommonError> loose
+      mangled __geas_ash_7ListOps_8count_of_12a3a603b2cf5d65_v1
+      signature (L(I),I)->R(I,NCommonError) hash 0x12a3a603b2cf5d65
+      body
+        let mut n
+          int 0 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              binary eq : Bool
+                name x : Int [local]
+                name want : Int [local]
+              then
+                assign
+                  name n : Int [local]
+                  binary add : Int
+                    name n : Int [local]
+                    int 1 : Int
+        return
+          wrap Ok : Result<Int, CommonError>
+            name n : Int [local]
+    pledge row 6 index_of(xs: List<Int>, want: Int) -> Option<Int> loose
+      mangled __geas_ash_7ListOps_8index_of_18ac3672ca25b51f_v1
+      signature (L(I),I)->O(I) hash 0x18ac3672ca25b51f
+      body
+        let mut i
+          int 0 : Int
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              binary eq : Bool
+                name x : Int [local]
+                name want : Int [local]
+              then
+                return
+                  wrap Some : Option<Int>
+                    name i : Int [local]
+            assign
+              name i : Int [local]
+              binary add : Int
+                name i : Int [local]
+                int 1 : Int
+        return
+          none : Option<Int>
+    pledge row 7 all_eq(xs: List<Int>, want: Int) -> Result<Bool, CommonError> loose
+      mangled __geas_ash_7ListOps_6all_eq_5b6985d7961e0de8_v1
+      signature (L(I),I)->R(B,NCommonError) hash 0x5b6985d7961e0de8
+      body
+        for x
+          name xs : List<Int> [local]
+          do
+            if
+              binary ne : Bool
+                name x : Int [local]
+                name want : Int [local]
+              then
+                return
+                  wrap Ok : Result<Bool, CommonError>
+                    bool false : Bool
+        return
+          wrap Ok : Result<Bool, CommonError>
+            bool true : Bool
+    clause list_int_max() -> Int
+      body
+        return
+          int 9223372036854775807 : Int
+    clause list_int_min() -> Int
+      body
+        return
+          binary sub : Int
+            unary neg : Int
+              int 9223372036854775807 : Int
+            int 1 : Int
+    clause list_mul_overflows(a: Int, b: Int) -> Bool
+      body
+        if
+          binary or : Bool
+            binary eq : Bool
+              name a : Int [local]
+              int 0 : Int
+            binary eq : Bool
+              name b : Int [local]
+              int 0 : Int
+          then
+            return
+              bool false : Bool
+        if
+          binary gt : Bool
+            name a : Int [local]
+            int 0 : Int
+          then
+            if
+              binary gt : Bool
+                name b : Int [local]
+                int 0 : Int
+              then
+                return
+                  binary gt : Bool
+                    name a : Int [local]
+                    binary div : Int
+                      call : Int [clause call]
+                        name list_int_max : ?
+                      name b : Int [local]
+            return
+              binary lt : Bool
+                name b : Int [local]
+                binary div : Int
+                  call : Int [clause call]
+                    name list_int_min : ?
+                  name a : Int [local]
+        if
+          binary gt : Bool
+            name b : Int [local]
+            int 0 : Int
+          then
+            return
+              binary lt : Bool
+                name a : Int [local]
+                binary div : Int
+                  call : Int [clause call]
+                    name list_int_min : ?
+                  name b : Int [local]
+        return
+          binary lt : Bool
+            name b : Int [local]
+            binary div : Int
+              call : Int [clause call]
+                name list_int_max : ?
+              name a : Int [local]
+    members
+      all_eq pledge 7 loose
+      contains pledge 4 loose
+      count_of pledge 5 loose
+      index_of pledge 6 loose
+      list_int_max clause 0 loose
+      list_int_min clause 1 loose
+      list_mul_overflows clause 2 loose
+      max_of pledge 3 loose
+      min_of pledge 2 loose
+      product pledge 1 loose
+      sum pledge 0 loose
+    requirements default
+      atom 0 sum fulfilled sub -1 row 0
+      atom 1 product fulfilled sub -1 row 1
+      atom 2 min_of fulfilled sub -1 row 2
+      atom 3 max_of fulfilled sub -1 row 3
+      atom 4 contains fulfilled sub -1 row 4
+      atom 5 count_of fulfilled sub -1 row 5
+      atom 6 index_of fulfilled sub -1 row 6
+      atom 7 all_eq fulfilled sub -1 row 7
+      atom 8 sum broken sub -1 row 0
+      atom 9 product broken sub -1 row 1
+      atom 10 min_of broken sub -1 row 2
+      atom 11 max_of broken sub -1 row 3
+      atom 12 contains broken sub -1 row 4
+      atom 13 count_of broken sub -1 row 5
+      atom 14 index_of broken sub -1 row 6
+      atom 15 all_eq broken sub -1 row 7
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and
+      partial
+      break atom 8 atom 9 and atom 10 and atom 11 and atom 12 and atom 13 and atom 14 and atom 15 and
+    types
+      node 0 GEAS_TY_LIST [1]
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 3]
+      node 3 GEAS_TY_SUM CommonError []
+        variant NotFound []
+        variant Invalid []
+        variant Exhausted []
+      node 4 GEAS_TY_OPTION [1]
+      node 5 GEAS_TY_RESULT [6, 3]
+      node 6 GEAS_TY_BOOL []
+      item [0] -> 2
+      item [0] -> 2
+      item [0] -> 4
+      item [0] -> 4
+      item [0, 1] -> 5
+      item [0, 1] -> 2
+      item [0, 1] -> 4
+      item [0, 1] -> 5
+      vows []
+      course slots []

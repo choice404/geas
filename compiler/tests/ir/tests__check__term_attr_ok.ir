@@ -1,0 +1,30 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    PartialResult record 0 package 0
+    Saga contract 0 package 0
+  contract Saga version 2 package 0
+    shape hash 0xf07b4b97ee4e14dd
+    shape contract Saga;pledge ship:()->V;term 604800000;
+    term 604800000ms
+    attr version = int 2 builtin
+    attr term = duration 604800000ms builtin
+    pledge row 0 ship() -> Unit loose
+      mangled __geas_ash_4Saga_4ship_0e2ba22315b89a85_v2
+      signature ()->V hash 0x0e2ba22315b89a85
+      attr abi = string "c" builtin
+      attr symbol = string "ship_it" builtin
+      abstract
+    members
+      ship pledge 0 loose
+    requirements default
+      atom 0 ship fulfilled sub -1 row 0
+      atom 1 ship broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_UNIT []
+      item [] -> 0
+      vows []
+      course slots []

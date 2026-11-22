@@ -46,8 +46,8 @@ void CEmitter::genCourseResume(const CourseResume& resume) {
 // Whether a lowered index names a row of the descriptor's pledges table of
 // the expected kind: a pledge before every signal, a signal after them all
 bool CEmitter::checkMember(std::uint32_t member, bool isSignal, std::string_view what) {
-    const std::size_t pledges = shape_->pledges.size();
-    const std::size_t rows = pledges + shape_->signals.size();
+    const std::size_t pledges = contract_->pledges.size();
+    const std::size_t rows = pledges + contract_->signals.size();
     const bool isInRange = isSignal ? member >= pledges && member < rows : member < pledges;
     if (!isInRange) {
         lookup_.fault(spanLo_, spanHi_,
@@ -60,7 +60,7 @@ bool CEmitter::checkMember(std::uint32_t member, bool isSignal, std::string_view
 // The argument array of one pledge call, each argument a slot or a constant
 // typed by the pledge's parameter, NULL for a pledge that takes none
 std::string CEmitter::genCourseArgs(std::uint32_t pledge, const std::vector<ExprId>& arguments) {
-    const CallableSig sig = lookup_.pledgeSig(*shape_->pledges[pledge].decl);
+    const CallableSig& sig = contract_->pledges[pledge].sig;
     std::vector<CValue> values;
     for (std::size_t i = 0; i < arguments.size(); ++i) {
         values.push_back(genExpr(arguments[i], i < sig.params.size() ? sig.params[i] : TyId{}));
@@ -84,7 +84,7 @@ void CEmitter::genCourseCall(const CourseStep& step) {
     if (!checkMember(pledge, false, "call")) {
         return;
     }
-    line(joined("/* call ", shape_->pledges[pledge].decl->name, " */"));
+    line(joined("/* call ", contract_->pledges[pledge].name, " */"));
     const std::string array = genCourseArgs(pledge, step.arguments);
     const std::string result = newValue();
     const std::string status = freshName();
@@ -100,8 +100,8 @@ void CEmitter::genCourseAwait(const CourseStep& step) {
     if (!checkMember(signal, true, "await")) {
         return;
     }
-    const SignalDecl& decl = *shape_->signals[signal - shape_->pledges.size()].decl;
-    line(joined("/* await ", decl.name, " */"));
+    const IRSignal& awaited = contract_->signals[signal - contract_->pledges.size()];
+    line(joined("/* await ", awaited.name, " */"));
     const std::string ready = genReadyFlag();
     const std::string result = newValue();
     const std::string status = freshName();

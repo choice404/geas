@@ -1,0 +1,476 @@
+module
+  record 0 Address { street: String, zip: UInt }
+  record 1 Customer { name: String, address: Address, tags: List<String>, nick: Option<String> }
+  record 2 Category { title: String, children: List<Category> }
+  record 3 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Shape
+    tag 0 Dot
+    tag 1 Circle(radius: Float)
+    tag 2 Group(parts: List<Shape>, label: String)
+  sum 1 ShipError
+    tag 0 Missing
+    tag 1 Refused(code: Int, note: String)
+  globals
+    Address record 0 package 0
+    Boundary contract 0 package 0
+    BoundaryCourse contract 1 package 0
+    Category record 2 package 0
+    Circle variant 0 tag 1 package 0
+    Customer record 1 package 0
+    Dot variant 0 tag 0 package 0
+    Group variant 0 tag 2 package 0
+    Missing variant 1 tag 0 package 0
+    PartialResult record 3 package 0
+    Refused variant 1 tag 1 package 0
+    Shape sum 0 package 0
+    ShipError sum 1 package 0
+  contract Boundary version 1 package 0
+    shape hash 0x24ff355787b77a80
+    shape contract Boundary;vow label:S;vow live:B;vow limit:I;vow seed:X;vow grace:D;pledge greet:(NCustomer)->R(S,NShipError);pledge measure:(NShape)->R(F,NShipError);pledge tally:(M(S,I),T(I,S))->R(I,S);pledge census:(NCategory)->R(I,S);pledge stamp:(X,D,B,M(C,I))->R(I,S);pledge pick:(O(I),I)->R(I,S);pledge note:(I,S)->R(I,S);pledge lookup:(NCustomer,D)->R(NAddress,NShipError);pledge find:(S)->O(NAddress);signal arrived:(NCustomer,M(I,L(I)))->V;signal shaped:(NShape)->V;remedy unlookup:lookup:(NAddress)->R(V,NShipError);type Address{street:S,zip:U};type Category{title:S,children:L(NCategory)};type Customer{name:S,address:NAddress,tags:L(S),nick:O(S)};type Shape=Dot|Circle(radius:F)|Group(parts:L(NShape),label:S);type ShipError=Missing|Refused(code:I,note:S);
+    layout Address {street:S,zip:U}
+    layout Category {title:S,children:L(NCategory)}
+    layout Customer {name:S,address:NAddress,tags:L(S),nick:O(S)}
+    layout Shape =Dot|Circle(radius:F)|Group(parts:L(NShape),label:S)
+    layout ShipError =Missing|Refused(code:I,note:S)
+    attr version = int 1 builtin
+    vow 0 label: String default
+      string "boundary" : String
+    vow 1 live: Bool default
+      bool true : Bool
+    vow 2 limit: Int default
+      int 100 : Int
+    vow 3 seed: Bytes
+    vow 4 grace: Duration default
+      duration 30000ms : Duration
+    pledge row 0 greet(customer: Customer) -> Result<String, ShipError> loose
+      mangled __geas_ash_8Boundary_5greet_78b3efb59ab079a8_v1
+      signature (NCustomer)->R(S,NShipError) hash 0x78b3efb59ab079a8
+      body
+        if
+          binary eq : Bool
+            member .street : String [record field]
+              member .address : Address [record field]
+                name customer : Customer [local]
+            string "" : String
+          then
+            return
+              wrap Err : Result<String, ShipError>
+                name Missing : ShipError [variant value]
+        let mut first
+          string "untagged" : String
+        for tag
+          member .tags : List<String> [record field]
+            name customer : Customer [local]
+          do
+            assign
+              name first : String [local]
+              name tag : String [local]
+            break
+        let called
+          match : String
+            member .nick : Option<String> [record field]
+              name customer : Customer [local]
+            arm
+              pattern Some : Option<String>
+                pattern bind nick : String
+              name nick : String [local]
+            arm
+              pattern None : Option<String>
+              member .name : String [record field]
+                name customer : Customer [local]
+        return
+          wrap Ok : Result<String, ShipError>
+            binary add : String
+              binary add : String
+                binary add : String
+                  binary add : String
+                    name called : String [local]
+                    string "@" : String
+                  member .street : String [record field]
+                    member .address : Address [record field]
+                      name customer : Customer [local]
+                string "#" : String
+              name first : String [local]
+    pledge row 1 measure(shape: Shape) -> Result<Float, ShipError> loose
+      mangled __geas_ash_8Boundary_7measure_52f869b0190c8e41_v1
+      signature (NShape)->R(F,NShipError) hash 0x52f869b0190c8e41
+      body
+        return
+          wrap Ok : Result<Float, ShipError>
+            call : Float [clause call]
+              name area : ?
+              arg
+                name shape : Shape [local]
+    pledge row 2 tally(scores: Map<String, Int>, pair: Tuple<Int, String>) -> Result<Int, String> loose
+      mangled __geas_ash_8Boundary_5tally_42b718cf90705453_v1
+      signature (M(S,I),T(I,S))->R(I,S) hash 0x42b718cf90705453
+      body
+        let mut total
+          int 0 : Int
+        for key
+          name scores : Map<String, Int> [local]
+          do
+            expr
+              match : Unit
+                index : Option<Int>
+                  name scores : Map<String, Int> [local]
+                  name key : String [local]
+                arm
+                  pattern Some : Option<Int>
+                    pattern bind score : Int
+                  block
+                    assign
+                      name total : Int [local]
+                      binary add : Int
+                        name total : Int [local]
+                        name score : Int [local]
+                arm
+                  pattern None : Option<Int>
+                  block
+                    return
+                      wrap Err : Result<Int, String>
+                        name key : String [local]
+        if
+          binary eq : Bool
+            name pair : Tuple<Int, String> [local]
+            tuple : Tuple<Int, String>
+              int 1 : Int
+              string "one" : String
+          then
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                int 1 : Int
+        return
+          wrap Ok : Result<Int, String>
+            name total : Int [local]
+    pledge row 3 census(root: Category) -> Result<Int, String> loose
+      mangled __geas_ash_8Boundary_6census_d03f20aa672e93d6_v1
+      signature (NCategory)->R(I,S) hash 0xd03f20aa672e93d6
+      body
+        return
+          wrap Ok : Result<Int, String>
+            call : Int [clause call]
+              name count : ?
+              arg
+                name root : Category [local]
+    pledge row 4 stamp(data: Bytes, wait: Duration, flag: Bool, marks: Map<Char, Int>) -> Result<Int, String> loose
+      mangled __geas_ash_8Boundary_5stamp_eafad7bfac151a7c_v1
+      signature (X,D,B,M(C,I))->R(I,S) hash 0xeafad7bfac151a7c
+      body
+        if
+          unary not : Bool
+            name flag : Bool [local]
+          then
+            return
+              wrap Err : Result<Int, String>
+                string "refused" : String
+        let mut total
+          binary add : Int
+            call : Int [len call]
+              name len : ?
+              arg
+                name data : Bytes [local]
+            call : Int [len call]
+              name len : ?
+              arg
+                name marks : Map<Char, Int> [local]
+        for letter
+          name marks : Map<Char, Int> [local]
+          do
+            if
+              binary eq : Bool
+                name letter : Char [local]
+                char 120 : Char
+              then
+                return
+                  wrap Err : Result<Int, String>
+                    string "x" : String
+        if
+          binary gt : Bool
+            name wait : Duration [local]
+            name grace : Duration [vow]
+          then
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                int 1 : Int
+        return
+          wrap Ok : Result<Int, String>
+            name total : Int [local]
+    pledge row 5 pick(maybe: Option<Int>, floor: Int) -> Result<Int, String> loose
+      mangled __geas_ash_8Boundary_4pick_4a44439912552240_v1
+      signature (O(I),I)->R(I,S) hash 0x4a44439912552240
+      body
+        let extra
+          match : Int
+            name maybe : Option<Int> [local]
+            arm
+              pattern Some : Option<Int>
+                pattern bind n : Int
+              name n : Int [local]
+            arm
+              pattern None : Option<Int>
+              int 0 : Int
+        if
+          binary gt : Bool
+            binary add : Int
+              name extra : Int [local]
+              name floor : Int [local]
+            name limit : Int [vow]
+          then
+            return
+              wrap Err : Result<Int, String>
+                string "past the limit" : String
+        return
+          wrap Ok : Result<Int, String>
+            binary add : Int
+              name extra : Int [local]
+              name floor : Int [local]
+    pledge row 6 note(count: Int, text: String) -> Result<Int, String> loose
+      mangled __geas_ash_8Boundary_4note_9cfefb9c55a5961e_v1
+      signature (I,S)->R(I,S) hash 0x9cfefb9c55a5961e
+      body
+        if
+          binary eq : Bool
+            name text : String [local]
+            string "" : String
+          then
+            return
+              wrap Err : Result<Int, String>
+                string "empty" : String
+        return
+          wrap Ok : Result<Int, String>
+            binary add : Int
+              name count : Int [local]
+              int 1 : Int
+    pledge row 7 lookup(customer: Customer, wait: Duration) -> Result<Address, ShipError> loose
+      mangled __geas_ash_8Boundary_6lookup_11f3ae6deda39bb5_v1
+      signature (NCustomer,D)->R(NAddress,NShipError) hash 0x11f3ae6deda39bb5
+      abstract
+    pledge row 8 find(name: String) -> Option<Address> loose
+      mangled __geas_ash_8Boundary_4find_2d9e1a75b235da5b_v1
+      signature (S)->O(NAddress) hash 0x2d9e1a75b235da5b
+      abstract
+    signal row 9 arrived(customer: Customer, codes: Map<Int, List<Int>>) -> Unit loose
+    signal row 10 shaped(shape: Shape) -> Unit loose
+    remedy 0 unlookup(address: Address) -> Result<Unit, ShipError> for lookup row 7 takes value
+      mangled __geas_ash_8Boundary_8unlookup_9f6ab0731d067e25_v1
+      signature (NAddress)->R(V,NShipError) hash 0x9f6ab0731d067e25
+      abstract
+    clause area(shape: Shape) -> Float
+      body
+        return
+          match : Float
+            name shape : Shape [local]
+            arm
+              pattern bind Dot : Shape
+              float 0.0 : Float
+            arm
+              pattern variant Circle : Shape
+                pattern bind radius : Float
+              binary mul : Float
+                binary mul : Float
+                  name radius : Float [local]
+                  name radius : Float [local]
+                float 3.0 : Float
+            arm
+              pattern variant Group : Shape
+                pattern bind parts : List<Shape>
+                pattern bind label : String
+              block
+                let mut sum
+                  float 0.0 : Float
+                for part
+                  name parts : List<Shape> [local]
+                  do
+                    assign
+                      name sum : Float [local]
+                      binary add : Float
+                        name sum : Float [local]
+                        call : Float [clause call]
+                          name area : ?
+                          arg
+                            name part : Shape [local]
+                if
+                  binary eq : Bool
+                    name label : String [local]
+                    string "none" : String
+                  then
+                    return
+                      float 0.0 : Float
+                expr
+                  name sum : Float [local]
+    clause count(node: Category) -> Int
+      body
+        let mut total
+          int 1 : Int
+        for child
+          member .children : List<Category> [record field]
+            name node : Category [local]
+          do
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                call : Int [clause call]
+                  name count : ?
+                  arg
+                    name child : Category [local]
+        return
+          name total : Int [local]
+    members
+      area clause 0 loose
+      arrived signal 0 loose
+      census pledge 3 loose
+      count clause 1 loose
+      find pledge 8 loose
+      grace vow 4 loose
+      greet pledge 0 loose
+      label vow 0 loose
+      limit vow 2 loose
+      live vow 1 loose
+      lookup pledge 7 loose
+      measure pledge 1 loose
+      note pledge 6 loose
+      pick pledge 5 loose
+      seed vow 3 loose
+      shaped signal 1 loose
+      stamp pledge 4 loose
+      tally pledge 2 loose
+      unlookup remedy 0 loose
+    requirements default
+      atom 0 greet fulfilled sub -1 row 0
+      atom 1 measure fulfilled sub -1 row 1
+      atom 2 tally fulfilled sub -1 row 2
+      atom 3 census fulfilled sub -1 row 3
+      atom 4 stamp fulfilled sub -1 row 4
+      atom 5 pick fulfilled sub -1 row 5
+      atom 6 note fulfilled sub -1 row 6
+      atom 7 lookup fulfilled sub -1 row 7
+      atom 8 find fulfilled sub -1 row 8
+      atom 9 arrived fulfilled sub -1 row 9
+      atom 10 shaped fulfilled sub -1 row 10
+      atom 11 greet broken sub -1 row 0
+      atom 12 measure broken sub -1 row 1
+      atom 13 tally broken sub -1 row 2
+      atom 14 census broken sub -1 row 3
+      atom 15 stamp broken sub -1 row 4
+      atom 16 pick broken sub -1 row 5
+      atom 17 note broken sub -1 row 6
+      atom 18 lookup broken sub -1 row 7
+      atom 19 find broken sub -1 row 8
+      atom 20 arrived broken sub -1 row 9
+      atom 21 shaped broken sub -1 row 10
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and atom 8 and atom 9 and atom 10 and
+      partial
+      break atom 11 atom 12 and atom 13 and atom 14 and atom 15 and atom 16 and atom 17 and atom 18 and atom 19 and atom 20 and atom 21 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_BOOL []
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_BYTES []
+      node 4 GEAS_TY_RECORD Customer [0, 5, 7, 8]
+      node 5 GEAS_TY_RECORD Address [0, 6]
+      node 6 GEAS_TY_UINT []
+      node 7 GEAS_TY_LIST [0]
+      node 8 GEAS_TY_OPTION [0]
+      node 9 GEAS_TY_RESULT [0, 10]
+      node 10 GEAS_TY_SUM ShipError []
+        variant Missing []
+        variant Refused [2, 0]
+      node 11 GEAS_TY_SUM Shape []
+        variant Dot []
+        variant Circle [12]
+        variant Group [13, 0]
+      node 12 GEAS_TY_FLOAT []
+      node 13 GEAS_TY_LIST [11]
+      node 14 GEAS_TY_RESULT [12, 10]
+      node 15 GEAS_TY_MAP [0, 2]
+      node 16 GEAS_TY_TUPLE [2, 0]
+      node 17 GEAS_TY_RESULT [2, 0]
+      node 18 GEAS_TY_RECORD Category [0, 19]
+      node 19 GEAS_TY_LIST [18]
+      node 20 GEAS_TY_MAP [21, 2]
+      node 21 GEAS_TY_CHAR []
+      node 22 GEAS_TY_OPTION [2]
+      node 23 GEAS_TY_RESULT [5, 10]
+      node 24 GEAS_TY_OPTION [5]
+      node 25 GEAS_TY_MAP [2, 26]
+      node 26 GEAS_TY_LIST [2]
+      node 27 GEAS_TY_RESULT [28, 10]
+      node 28 GEAS_TY_UNIT []
+      item [4] -> 9
+      item [11] -> 14
+      item [15, 16] -> 17
+      item [18] -> 17
+      item [3, 2, 1, 20] -> 17
+      item [22, 2] -> 17
+      item [2, 0] -> 17
+      item [4, 2] -> 23
+      item [0] -> 24
+      item [4, 25] -> none
+      item [11] -> none
+      vows [0, 1, 2, 3, 2]
+      remedy [5] -> 27
+      course slots []
+  contract BoundaryCourse version 1 package 0
+    shape hash 0x94be4c35e3eac0a7
+    shape contract BoundaryCourse;vow id:I;pledge fetch:(I)->R(NAddress,NShipError);course;type Address{street:S,zip:U};type ShipError=Missing|Refused(code:I,note:S);
+    course hash 0x4f5dcba5f49c7ed4
+    layout Address {street:S,zip:U}
+    layout ShipError =Missing|Refused(code:I,note:S)
+    attr version = int 1 builtin
+    vow 0 id: Int default
+      int 1 : Int
+    pledge row 0 fetch(id: Int) -> Result<Address, ShipError> loose
+      mangled __geas_ash_14BoundaryCourse_5fetch_5e54fb757a079400_v1
+      signature (I)->R(NAddress,NShipError) hash 0x5e54fb757a079400
+      abstract
+    members
+      fetch pledge 0 loose
+      id vow 0 loose
+    requirements default
+      atom 0 fetch fulfilled sub -1 row 0
+      atom 1 fetch broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [2, 5]
+      node 2 GEAS_TY_RECORD Address [3, 4]
+      node 3 GEAS_TY_STRING []
+      node 4 GEAS_TY_UINT []
+      node 5 GEAS_TY_SUM ShipError []
+        variant Missing []
+        variant Refused [0, 3]
+      item [0] -> 1
+      vows [0]
+      course slots [0, 1, 2]
+    course 5427 5474
+    Course "BoundaryCourse" {
+        hash: 0x4f5dcba5f49c7ed4,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Int (temporary),
+            Slot(1) "$hidden1": Result<Address, ShipError> (temporary),
+            Slot(2) "address": Address (local),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 0,
+                arguments: [Slot(0)],
+                result: Slot(1),
+                question: true,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Ident("id"),
+            Resume 1,
+            Store Slot(2) = Question(Slot(1)),
+            Return,
+        ],
+    },

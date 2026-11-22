@@ -85,7 +85,7 @@ std::string ProtoEmitter::ensureRecord(std::string_view name, std::int64_t lo, s
     if (isSeen(record)) {
         return record;
     }
-    const RecordSig* sig = lookup_.sigs().record(record);
+    const IRRecord* sig = lookup_.ir().record(record);
     if (sig == nullptr) {
         lookup_.unsupported(lo, hi, joined("an undeclared record on the gRPC surface: ", record));
         return "";
@@ -107,7 +107,7 @@ std::string ProtoEmitter::ensureRecord(std::string_view name, std::int64_t lo, s
 
 // Every arm bare: the sum crosses as an enum numbered in declared arm
 // order, the ABI's own tag space
-void ProtoEmitter::emitPlainSum(const SumDecl& sum) {
+void ProtoEmitter::emitPlainSum(const IRSum& sum) {
     top(joined("// The declared sum ", sum.name, ": every arm is bare, so it crosses as an"));
     top("// enum whose numbering is the declared arm order, the ABI's own tag space.");
     top(joined("enum ", sum.name, " {"));
@@ -122,19 +122,16 @@ void ProtoEmitter::emitPlainSum(const SumDecl& sum) {
 
 // One payload message per arm of a sum that carries fields. Returns whether
 // every arm's fields were bridged
-bool ProtoEmitter::emitArmMessages(const SumDecl& sum, std::int64_t lo, std::int64_t hi) {
+bool ProtoEmitter::emitArmMessages(const IRSum& sum, std::int64_t lo, std::int64_t hi) {
     bool isOk = true;
-    for (const Variant& variant : sum.variants) {
+    for (const IRVariant& variant : sum.variants) {
         const std::string message = joined(sum.name, variant.name);
         if (isSeen(message)) {
             continue;
         }
         seen_.push_back(message);
-        const VariantSig* sig = lookup_.sigs().variant(variant.name);
         std::vector<std::string> lines;
-        if (sig != nullptr) {
-            isOk = buildFieldLines(sig->fields, lo, hi, lines) && isOk;
-        }
+        isOk = buildFieldLines(variant.fields, lo, hi, lines) && isOk;
         top(joined("message ", message, lines.empty() ? " {}" : " {"));
         for (const std::string& text : lines) {
             top(text);
@@ -150,12 +147,12 @@ bool ProtoEmitter::emitArmMessages(const SumDecl& sum, std::int64_t lo, std::int
 // A declared sum, emitted once per file. An arm with fields makes the sum a
 // message whose oneof carries one message per arm, the payload messages
 // first, the oneof numbered in the same arm order
-std::string ProtoEmitter::ensureSum(const SumDecl& sum, std::int64_t lo, std::int64_t hi) {
+std::string ProtoEmitter::ensureSum(const IRSum& sum, std::int64_t lo, std::int64_t hi) {
     if (isSeen(sum.name)) {
         return sum.name;
     }
     bool isPlain = true;
-    for (const Variant& variant : sum.variants) {
+    for (const IRVariant& variant : sum.variants) {
         isPlain = isPlain && variant.fields.empty();
     }
     seen_.push_back(sum.name);

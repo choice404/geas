@@ -1,0 +1,79 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    PartialResult record 0 package 0
+    Saga contract 0 package 0
+  contract Saga version 3 package 0
+    shape hash 0xfff7b85fcfdf5202
+    shape contract Saga;vow dsn:S;vow region:S;vow grace:D;pledge capture:()->V;pledge ship:()->V;signal delivered:()->V;sub Payment:capture;
+    attr version = int 3 builtin
+    vow 0 dsn: String
+    vow 1 region: String default
+      string "eu" : String
+    vow 2 grace: Duration default
+      duration 3600000ms : Duration
+    pledge row 0 capture() -> Unit sub 0
+      mangled __geas_ash_4Saga_7capture_0e2ba22315b89a85_v3
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    pledge row 1 ship() -> Unit loose
+      mangled __geas_ash_4Saga_4ship_0e2ba22315b89a85_v3
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    signal row 2 delivered() -> Unit loose
+    sub 0 Payment
+    members
+      Payment subcontract 0 loose
+      delivered signal 0 loose
+      dsn vow 0 loose
+      grace vow 2 loose
+      region vow 1 loose
+      ship pledge 1 loose
+    requirements default
+      atom 0 Payment fulfilled sub 0 row -1
+      atom 1 ship fulfilled sub -1 row 1
+      atom 2 delivered fulfilled sub -1 row 2
+      atom 3 Payment broken sub 0 row -1
+      atom 4 ship broken sub -1 row 1
+      atom 5 delivered broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial atom 0
+      break atom 3 atom 4 and atom 5 and
+    amends 1 from shape hash 0x4d7c37624831d212
+      vow map [-1, -1, 2]
+      item map [0, 1, -1]
+      sub map [0]
+      remedy map []
+      latch row 2 pending
+      prior vow store_url: String
+      prior vow url: String
+      prior vow grace: Duration
+      vow 0
+        member .store_url : String [prior vow]
+          name prior : ? [prior instance]
+      vow 1
+        string "us" : String
+      vow 2
+        binary add : Duration
+          member .grace : Duration [prior vow]
+            name prior : ? [prior instance]
+          duration 1800000ms : Duration
+    amends 2 from shape hash 0xe6a7fd0f54bb9891
+      vow map [0, 1, 2]
+      item map [2]
+      sub map []
+      remedy map []
+      latch row 1 broken
+      latch row 0 fulfilled
+      prior vow dsn: String
+      prior vow region: String
+      prior vow grace: Duration
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_UNIT []
+      item [] -> 2
+      item [] -> 2
+      item [] -> none
+      vows [0, 0, 1]
+      course slots []

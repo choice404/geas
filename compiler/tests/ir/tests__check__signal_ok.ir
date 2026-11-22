@@ -1,0 +1,105 @@
+module
+  record 0 Item { sku: String }
+  record 1 Receipt { id: String }
+  record 2 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PayError
+    tag 0 Declined(reason: String)
+    tag 1 Timeout
+    tag 2 Gateway(code: Int)
+  globals
+    Declined variant 0 tag 0 package 0
+    Gateway variant 0 tag 2 package 0
+    Host contract 1 package 0
+    Item record 0 package 0
+    PartialResult record 2 package 0
+    PayError sum 0 package 0
+    Receipt record 1 package 0
+    Shop contract 0 package 0
+    Timeout variant 0 tag 1 package 0
+  contract Shop version 1 package 0
+    shape hash 0x18d8d5324cf3ac1f
+    shape contract Shop;pledge ship:()->V;pledge thank:()->V;signal delivered:(S,I)->V;signal cancelled:()->V;signal rated:(I)->V;terms pledge thank:after=rated;terms signal delivered:after=ship,within=1209600000;sub Feedback:thank,rated;requirements fulfill=(ship&delivered),partial=-,break=(cancelled&!delivered);
+    pledge row 0 ship() -> Unit loose
+      mangled __geas_ash_4Shop_4ship_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    pledge row 1 thank() -> Unit sub 0
+      mangled __geas_ash_4Shop_5thank_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      after row 4
+      abstract
+    signal row 2 delivered(sku: String, count: Int) -> Unit loose
+      within 1209600000ms
+      after row 0
+    signal row 3 cancelled() -> Unit loose
+    signal row 4 rated(stars: Int) -> Unit sub 0
+    sub 0 Feedback
+    members
+      Feedback subcontract 0 loose
+      cancelled signal 1 loose
+      delivered signal 0 loose
+      ship pledge 0 loose
+    requirements written
+      atom 0 ship fulfilled sub -1 row 0
+      atom 1 delivered fulfilled sub -1 row 2
+      atom 2 cancelled fulfilled sub -1 row 3
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 1 not and
+    types
+      node 0 GEAS_TY_UNIT []
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_INT []
+      item [] -> 0
+      item [] -> 0
+      item [1, 2] -> none
+      item [] -> none
+      item [2] -> none
+      vows []
+      course slots []
+  contract Host version 1 package 0
+    shape hash 0x9e5ee12dbee9c97d
+    shape contract Host;pledge run:()->V;
+    pledge row 0 run() -> Unit loose
+      mangled __geas_ash_4Host_3run_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      body
+        let shop
+          call : Shop [sign call]
+            member .sign : ?
+              name Shop : ?
+        expr
+          call : Unit [instance pledge call]
+            member .ship : ?
+              name shop : Shop [local]
+        expr
+          call : Unit [instance signal call]
+            member .delivered : ?
+              name shop : Shop [local]
+            arg
+              string "sku" : String
+            arg
+              int 2 : Int
+        expr
+          call : Unit [instance signal call]
+            member .rated : ?
+              name shop : Shop [local]
+            arg
+              int 5 : Int
+        let nothing: Unit
+          call : Unit [instance signal call]
+            member .cancelled : ?
+              name shop : Shop [local]
+    members
+      run pledge 0 loose
+    requirements default
+      atom 0 run fulfilled sub -1 row 0
+      atom 1 run broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_UNIT []
+      item [] -> 0
+      vows []
+      course slots []

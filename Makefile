@@ -354,7 +354,7 @@ $(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
 
 # ---- make check, every test once ----
 
-FRONT_GATES := test-golden test-codegen
+FRONT_GATES := test-golden test-codegen test-ir
 LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-bin \
     test-header test-proto test-determinism test-requirements test-python
 RUNTIME_GATES := test-runtime test-wire test-thread test-future test-process test-dusk
@@ -390,6 +390,11 @@ test-golden: $(GEAS) $(RT_SO)
 
 test-codegen: $(GEAS)
 	GEAS=$(GEAS_ABS) compiler/tests/run_codegen.sh
+
+# The dump-ir goldens, each program dumped twice and held to itself, see
+# compiler/tests/run_ir.sh
+test-ir: $(GEAS)
+	GEAS=$(GEAS_ABS) compiler/tests/run_ir.sh
 
 smoke: $(RT_SO) $(MODULE) $(HOST)
 	./$(HOST)
@@ -1842,7 +1847,7 @@ uninstall:
 clean:
 	rm -rf target
 
-.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan \
+.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
     install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \

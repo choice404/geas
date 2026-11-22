@@ -58,12 +58,12 @@ std::optional<CValue> CEmitter::genNamedCall(const Expr& expr, const CallExpr& c
     if (callee.name == "bytes" || callee.name == "text" || callee.name == "byte_list") {
         return genBytesConversion(call, callee.name);
     }
-    const MemberEntry* member = lookup_.resolved().member(shape_->decl, callee.name);
-    if (member != nullptr && member->kind() == MemberKind::Clause) {
-        return genClauseCall(*member->clause(), call);
+    const IRMember* member = contract_->member(callee.name);
+    if (member != nullptr && member->kind == IRMemberKind::Clause && member->index >= 0) {
+        return genClauseCall(contract_->clauses[static_cast<std::size_t>(member->index)], call);
     }
-    const GlobalEntry* global = lookup_.resolved().global(callee.name);
-    if (global != nullptr && global->kind == GlobalKind::Variant) {
+    const IRGlobal* global = lookup_.ir().global(callee.name);
+    if (global != nullptr && global->kind == IRGlobalKind::Variant) {
         return genVariant(expr, callee.name, call.args);
     }
     return std::nullopt;
@@ -77,17 +77,18 @@ std::optional<CValue> CEmitter::genStaticCall(const Expr& expr, const CallExpr& 
     if (base == nullptr || lookupLocal(base->name) != nullptr) {
         return std::nullopt;
     }
-    const GlobalEntry* global = lookup_.resolved().global(base->name);
+    const IRGlobal* global = lookup_.ir().global(base->name);
     if (global == nullptr && base->name == "Process") {
         return genProcessCall(call);
     }
-    if (global == nullptr || global->kind != GlobalKind::Contract) {
+    if (global == nullptr || global->kind != IRGlobalKind::Contract) {
         if (base->name == "Store") {
             return genStoreOp(expr, call, callee.name);
         }
         return std::nullopt;
     }
-    const ContractDecl* contract = contractAt(ast(), global->declIndex);
+    const IRContract* contract =
+        global->index < 0 ? nullptr : &lookup_.ir().contracts[static_cast<std::size_t>(global->index)];
     if (contract != nullptr && callee.name == "sign") {
         return genSign(expr, call, *contract);
     }
@@ -112,8 +113,9 @@ CValue CEmitter::genInstanceCall(const Expr& expr, const CallExpr& call, const M
     if (callee.name == "partial") {
         return genPartialCall(base);
     }
-    const ContractDecl* contract = lookup_.contractOf(base.type);
-    if (const SignalDecl* signal = lookup_.resolved().findSignal(contract, callee.name)) {
+    const IRContract* contract = lookup_.contractOf(base.type);
+    const IRSignal* signal = contract == nullptr ? nullptr : contract->signalNamed(callee.name);
+    if (signal != nullptr) {
         return genSignalCall(call, *signal, base);
     }
     return genPledgeCall(expr, call, callee, base);
@@ -192,13 +194,13 @@ CValue CEmitter::genProcessCall(const CallExpr& call) {
 // clause function runs in the thunk's exit convention: a status that is not
 // GEAS_OK exits the enclosing body with it and the value arrives through
 // the out slot
-CValue CEmitter::genClauseCall(const ClauseDecl& clause, const CallExpr& call) {
-    const CallableSig sig = lookup_.clauseSig(clause);
+CValue CEmitter::genClauseCall(const IRClause& clause, const CallExpr& call) {
+    const CallableSig& sig = clause.sig;
     const std::vector<CValue> values = genArgs(sig.params, call.args);
     const std::string array = genValueArray(values);
     std::string result = newValue();
     const std::string status = freshName();
-    line(joined("GeasStatus ", status, " = ", clauseFunctionName(shape_->decl->name, clause.name),
+    line(joined("GeasStatus ", status, " = ", clauseFunctionName(contract_->name, clause.name),
                 "(cc, ", array, ", &", result, ");"));
     returnUnlessOk(status);
     return CValue{std::move(result), sig.ret.isSet() ? sig.ret : unknown()};
@@ -207,7 +209,7 @@ CValue CEmitter::genClauseCall(const ClauseDecl& clause, const CallExpr& call) {
 // The named vow overrides of a sign call as one GeasVowBinding array, each
 // value lowered against its vow's checked type. Returns the array's name,
 // NULL when the call overrides nothing
-std::string CEmitter::genVowBindings(const CallExpr& call, const ContractDecl& contract) {
+std::string CEmitter::genVowBindings(const CallExpr& call, const IRContract& contract) {
     if (call.args.empty()) {
         return "NULL";
     }
@@ -215,10 +217,12 @@ std::string CEmitter::genVowBindings(const CallExpr& call, const ContractDecl& c
     line(joined("GeasVowBinding ", array, "[", countOf(call.args.size()), "];"));
     for (std::size_t i = 0; i < call.args.size(); ++i) {
         const std::string label = call.args[i].label.value_or("");
-        const MemberEntry* member = lookup_.resolved().member(&contract, label);
-        const bool isVow = member != nullptr && member->kind() == MemberKind::Vow;
-        const CValue value =
-            genExpr(call.args[i].value, isVow ? lookup_.vowType(*member->vow()) : TyId{});
+        const IRMember* member = contract.member(label);
+        const bool isVow =
+            member != nullptr && member->kind == IRMemberKind::Vow && member->index >= 0;
+        const TyId type =
+            isVow ? contract.vows[static_cast<std::size_t>(member->index)].type : TyId{};
+        const CValue value = genExpr(call.args[i].value, type);
         const std::string slot = joined(array, "[", countOf(i), "]");
         line(joined(slot, ".name = \"", label, "\";"));
         line(joined(slot, ".value = ", value.name, ";"));
@@ -227,7 +231,7 @@ std::string CEmitter::genVowBindings(const CallExpr& call, const ContractDecl& c
 }
 
 // The instance handle a sign or a resume answers with
-CValue CEmitter::genInstanceHandle(std::string_view instance, const ContractDecl& contract) {
+CValue CEmitter::genInstanceHandle(std::string_view instance, const IRContract& contract) {
     std::string value = newValue();
     setTag(value, "GEAS_TY_INSTANCE");
     line(joined(value, ".as.box = ", instance, ";"));
@@ -239,7 +243,7 @@ CValue CEmitter::genInstanceHandle(std::string_view instance, const ContractDecl
 // descriptor was emitted from this same checked tree, so the name alone
 // identifies it. An internal contract emits no descriptor and cannot be
 // signed by name, so signing one from a body is a build error
-CValue CEmitter::genSign(const Expr& expr, const CallExpr& call, const ContractDecl& contract) {
+CValue CEmitter::genSign(const Expr& expr, const CallExpr& call, const IRContract& contract) {
     if (contract.isInternal) {
         unsupportedAt(
             expr, joined("signing the internal contract '", contract.name, "' in a pledge body"));
@@ -258,7 +262,7 @@ CValue CEmitter::genSign(const Expr& expr, const CallExpr& call, const ContractD
 
 // Contract.resume(dsn, key): the parked row stood back up on this runtime,
 // the resumed instance the value the way sign's instance is
-CValue CEmitter::genResume(const Expr& expr, const CallExpr& call, const ContractDecl& contract) {
+CValue CEmitter::genResume(const Expr& expr, const CallExpr& call, const IRContract& contract) {
     if (contract.isInternal) {
         unsupportedAt(
             expr, joined("resuming the internal contract '", contract.name, "' in a pledge body"));
@@ -282,14 +286,14 @@ CValue CEmitter::genResume(const Expr& expr, const CallExpr& call, const Contrac
 // once, so it outlives the callee's break
 CValue CEmitter::genPledgeCall(const Expr& expr, const CallExpr& call, const MemberExpr& callee,
                                const CValue& base) {
-    const ContractDecl* contract = lookup_.contractOf(base.type);
-    const PledgeDecl* pledge = lookup_.resolved().findPledge(contract, callee.name);
+    const IRContract* contract = lookup_.contractOf(base.type);
+    const IRPledge* pledge = contract == nullptr ? nullptr : contract->pledgeNamed(callee.name);
     if (contract == nullptr || pledge == nullptr) {
         unsupportedAt(expr,
                       joined("the call '", callee.name, "' on this instance in a pledge body"));
         return badValue();
     }
-    const CallableSig sig = lookup_.pledgeSig(*pledge);
+    const CallableSig& sig = pledge->sig;
     const std::vector<CValue> values = genArgs(sig.params, call.args);
     const std::string array = genValueArray(values);
     const std::string result = newValue();

@@ -1,0 +1,249 @@
+module
+  record 0 R0 { a: R1, b: R1 }
+  record 1 R1 { a: R2, b: R2 }
+  record 2 R2 { a: R3, b: R3 }
+  record 3 R3 { a: R4, b: R4 }
+  record 4 R4 { a: R5, b: R5 }
+  record 5 R5 { a: R6, b: R6 }
+  record 6 R6 { a: R7, b: R7 }
+  record 7 R7 { a: R8, b: R8 }
+  record 8 R8 { a: R9, b: R9 }
+  record 9 R9 { a: R10, b: R10 }
+  record 10 R10 { a: R11, b: R11 }
+  record 11 R11 { a: R12, b: R12 }
+  record 12 R12 { a: R13, b: R13 }
+  record 13 R13 { z: Int }
+  record 14 K0 { next: K1 }
+  record 15 K1 { next: K2 }
+  record 16 K2 { next: K3 }
+  record 17 K3 { next: K4 }
+  record 18 K4 { next: K5 }
+  record 19 K5 { next: K6 }
+  record 20 K6 { next: K7 }
+  record 21 K7 { next: K8 }
+  record 22 K8 { next: K9 }
+  record 23 K9 { next: K10 }
+  record 24 K10 { next: K11 }
+  record 25 K11 { next: K12 }
+  record 26 K12 { next: K13 }
+  record 27 K13 { next: K14 }
+  record 28 K14 { next: K15 }
+  record 29 K15 { next: K16 }
+  record 30 K16 { next: K17 }
+  record 31 K17 { next: K18 }
+  record 32 K18 { next: K19 }
+  record 33 K19 { next: K20 }
+  record 34 K20 { z: Int }
+  record 35 Loop { next: Loop }
+  record 36 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Pick
+    tag 0 Wide(w: R0)
+    tag 1 Narrow(k: K0)
+  globals
+    K0 record 14 package 0
+    K1 record 15 package 0
+    K10 record 24 package 0
+    K11 record 25 package 0
+    K12 record 26 package 0
+    K13 record 27 package 0
+    K14 record 28 package 0
+    K15 record 29 package 0
+    K16 record 30 package 0
+    K17 record 31 package 0
+    K18 record 32 package 0
+    K19 record 33 package 0
+    K2 record 16 package 0
+    K20 record 34 package 0
+    K3 record 17 package 0
+    K4 record 18 package 0
+    K5 record 19 package 0
+    K6 record 20 package 0
+    K7 record 21 package 0
+    K8 record 22 package 0
+    K9 record 23 package 0
+    Loop record 35 package 0
+    Narrow variant 0 tag 1 package 0
+    PartialResult record 36 package 0
+    Pick sum 0 package 0
+    R0 record 0 package 0
+    R1 record 1 package 0
+    R10 record 10 package 0
+    R11 record 11 package 0
+    R12 record 12 package 0
+    R13 record 13 package 0
+    R2 record 2 package 0
+    R3 record 3 package 0
+    R4 record 4 package 0
+    R5 record 5 package 0
+    R6 record 6 package 0
+    R7 record 7 package 0
+    R8 record 8 package 0
+    R9 record 9 package 0
+    Slots contract 0 package 0
+    Wide variant 0 tag 0 package 0
+  contract Slots version 1 package 0
+    shape hash 0x73a93f51ab5b280c
+    shape contract Slots;signal wide:(NR0)->V;signal endless:(NLoop)->V;signal picked:(NPick)->V;signal armed:(R(NK0,NR0))->V;course;type K0{next:NK1};type K1{next:NK2};type K10{next:NK11};type K11{next:NK12};type K12{next:NK13};type K13{next:NK14};type K14{next:NK15};type K15{next:NK16};type K16{next:NK17};type K17{next:NK18};type K18{next:NK19};type K19{next:NK20};type K2{next:NK3};type K20{z:I};type K3{next:NK4};type K4{next:NK5};type K5{next:NK6};type K6{next:NK7};type K7{next:NK8};type K8{next:NK9};type K9{next:NK10};type Loop{next:NLoop};type Pick=Wide(w:NR0)|Narrow(k:NK0);type R0{a:NR1,b:NR1};type R1{a:NR2,b:NR2};type R10{a:NR11,b:NR11};type R11{a:NR12,b:NR12};type R12{a:NR13,b:NR13};type R13{z:I};type R2{a:NR3,b:NR3};type R3{a:NR4,b:NR4};type R4{a:NR5,b:NR5};type R5{a:NR6,b:NR6};type R6{a:NR7,b:NR7};type R7{a:NR8,b:NR8};type R8{a:NR9,b:NR9};type R9{a:NR10,b:NR10};
+    course hash 0x0c1ab3e9dc1a2b76
+    layout K0 {next:NK1}
+    layout K1 {next:NK2}
+    layout K10 {next:NK11}
+    layout K11 {next:NK12}
+    layout K12 {next:NK13}
+    layout K13 {next:NK14}
+    layout K14 {next:NK15}
+    layout K15 {next:NK16}
+    layout K16 {next:NK17}
+    layout K17 {next:NK18}
+    layout K18 {next:NK19}
+    layout K19 {next:NK20}
+    layout K2 {next:NK3}
+    layout K20 {z:I}
+    layout K3 {next:NK4}
+    layout K4 {next:NK5}
+    layout K5 {next:NK6}
+    layout K6 {next:NK7}
+    layout K7 {next:NK8}
+    layout K8 {next:NK9}
+    layout K9 {next:NK10}
+    layout Loop {next:NLoop}
+    layout Pick =Wide(w:NR0)|Narrow(k:NK0)
+    layout R0 {a:NR1,b:NR1}
+    layout R1 {a:NR2,b:NR2}
+    layout R10 {a:NR11,b:NR11}
+    layout R11 {a:NR12,b:NR12}
+    layout R12 {a:NR13,b:NR13}
+    layout R13 {z:I}
+    layout R2 {a:NR3,b:NR3}
+    layout R3 {a:NR4,b:NR4}
+    layout R4 {a:NR5,b:NR5}
+    layout R5 {a:NR6,b:NR6}
+    layout R6 {a:NR7,b:NR7}
+    layout R7 {a:NR8,b:NR8}
+    layout R8 {a:NR9,b:NR9}
+    layout R9 {a:NR10,b:NR10}
+    signal row 0 wide(v: R0) -> Unit loose
+    signal row 1 endless(v: Loop) -> Unit loose
+    signal row 2 picked(v: Pick) -> Unit loose
+    signal row 3 armed(v: Result<K0, R0>) -> Unit loose
+    members
+      armed signal 3 loose
+      endless signal 1 loose
+      picked signal 2 loose
+      wide signal 0 loose
+    requirements default
+      atom 0 wide fulfilled sub -1 row 0
+      atom 1 endless fulfilled sub -1 row 1
+      atom 2 picked fulfilled sub -1 row 2
+      atom 3 armed fulfilled sub -1 row 3
+      atom 4 wide broken sub -1 row 0
+      atom 5 endless broken sub -1 row 1
+      atom 6 picked broken sub -1 row 2
+      atom 7 armed broken sub -1 row 3
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial
+      break atom 4 atom 5 and atom 6 and atom 7 and
+    types
+      node 0 GEAS_TY_RECORD R0 [1, 1]
+      node 1 GEAS_TY_RECORD R1 [2, 2]
+      node 2 GEAS_TY_RECORD R2 [3, 3]
+      node 3 GEAS_TY_RECORD R3 [4, 4]
+      node 4 GEAS_TY_RECORD R4 [5, 5]
+      node 5 GEAS_TY_RECORD R5 [6, 6]
+      node 6 GEAS_TY_RECORD R6 [7, 7]
+      node 7 GEAS_TY_RECORD R7 [8, 8]
+      node 8 GEAS_TY_RECORD R8 [9, 9]
+      node 9 GEAS_TY_RECORD R9 [10, 10]
+      node 10 GEAS_TY_RECORD R10 [11, 11]
+      node 11 GEAS_TY_RECORD R11 [12, 12]
+      node 12 GEAS_TY_RECORD R12 [13, 13]
+      node 13 GEAS_TY_RECORD R13 [14]
+      node 14 GEAS_TY_INT []
+      node 15 GEAS_TY_RECORD Loop [15]
+      node 16 GEAS_TY_SUM Pick []
+        variant Wide [0]
+        variant Narrow [17]
+      node 17 GEAS_TY_RECORD K0 [18]
+      node 18 GEAS_TY_RECORD K1 [19]
+      node 19 GEAS_TY_RECORD K2 [20]
+      node 20 GEAS_TY_RECORD K3 [21]
+      node 21 GEAS_TY_RECORD K4 [22]
+      node 22 GEAS_TY_RECORD K5 [23]
+      node 23 GEAS_TY_RECORD K6 [24]
+      node 24 GEAS_TY_RECORD K7 [25]
+      node 25 GEAS_TY_RECORD K8 [26]
+      node 26 GEAS_TY_RECORD K9 [27]
+      node 27 GEAS_TY_RECORD K10 [28]
+      node 28 GEAS_TY_RECORD K11 [29]
+      node 29 GEAS_TY_RECORD K12 [30]
+      node 30 GEAS_TY_RECORD K13 [31]
+      node 31 GEAS_TY_RECORD K14 [32]
+      node 32 GEAS_TY_RECORD K15 [33]
+      node 33 GEAS_TY_RECORD K16 [34]
+      node 34 GEAS_TY_RECORD K17 [35]
+      node 35 GEAS_TY_RECORD K18 [36]
+      node 36 GEAS_TY_RECORD K19 [37]
+      node 37 GEAS_TY_RECORD K20 [14]
+      node 38 GEAS_TY_RESULT [17, 0]
+      item [0] -> none
+      item [15] -> none
+      item [16] -> none
+      item [38] -> none
+      vows []
+      course slots [none, none, none, none, none, none, none, none]
+    course 1780 1908
+    Course "Slots" {
+        hash: 0x0c1ab3e9dc1a2b76,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": R0 (temporary),
+            Slot(1) "w": R0 (local),
+            Slot(2) "$hidden2": Loop (temporary),
+            Slot(3) "e": Loop (local),
+            Slot(4) "$hidden4": Pick (temporary),
+            Slot(5) "p": Pick (local),
+            Slot(6) "$hidden6": Result<K0, R0> (temporary),
+            Slot(7) "a": Result<K0, R0> (local),
+        ],
+        steps: [
+            Step 1 await {
+                signal: 0,
+                arguments: [],
+                result: Slot(0),
+                question: false,
+                within: None,
+            },
+            Step 2 await {
+                signal: 1,
+                arguments: [],
+                result: Slot(2),
+                question: false,
+                within: None,
+            },
+            Step 3 await {
+                signal: 2,
+                arguments: [],
+                result: Slot(4),
+                question: false,
+                within: None,
+            },
+            Step 4 await {
+                signal: 3,
+                arguments: [],
+                result: Slot(6),
+                question: false,
+                within: None,
+            },
+        ],
+        statements: [
+            Resume 1,
+            Store Slot(1) = Slot(0),
+            Resume 2,
+            Store Slot(3) = Slot(2),
+            Resume 3,
+            Store Slot(5) = Slot(4),
+            Resume 4,
+            Store Slot(7) = Slot(6),
+            Return,
+        ],
+    },

@@ -30,7 +30,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "emitlookup.hpp"
+#include "irlookup.hpp"
 
 namespace geas {
 
@@ -62,9 +62,9 @@ class SmallestValues {
 public:
     /**
      * Settles the height and node count of every record and sum the roots reach.
-     * @params lookup - the program lookups, roots - the slot types to measure
+     * @params lookup - the IR lookups, roots - the slot types to measure
      */
-    SmallestValues(const EmitLookup& lookup, const std::vector<TyId>& roots);
+    SmallestValues(const IRLookup& lookup, const std::vector<TyId>& roots);
 
     /**
      * The measures of one type's smallest value.
@@ -84,11 +84,9 @@ private:
     std::uint64_t declaredNodes(TyId type) const;
     std::uint64_t deepestField(const std::vector<FieldSig>& fields) const;
     std::uint64_t fieldNodes(const std::vector<FieldSig>& fields) const;
-    const std::vector<FieldSig>* leastVariant(const SumDecl& sum) const;
-    const RecordSig* recordOf(TyId type) const;
-    const std::vector<FieldSig>* payloadOf(const Variant& variant, const SumDecl& sum) const;
+    const std::vector<FieldSig>* leastVariant(const IRSum& sum) const;
 
-    const EmitLookup& lookup_;
+    const IRLookup& lookup_;
     std::unordered_map<std::string, std::size_t> indices_;
     std::vector<TyId> declared_;
     std::vector<std::uint64_t> heights_;

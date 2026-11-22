@@ -36,9 +36,9 @@ std::optional<StoreOp> CEmitter::openStoreOp(const Expr& expr, const CallExpr& c
     const auto* schemaName =
         call.args.empty() ? nullptr : std::get_if<Identifier>(&arena().expr(call.args[0].value).kind);
     std::size_t index = 0;
-    const std::vector<const SchemaDecl*>& schemas = shape_->schemas;
+    const std::vector<IRSchema>& schemas = contract_->schemas;
     while (index < schemas.size() &&
-           (schemaName == nullptr || schemas[index]->name != schemaName->name)) {
+           (schemaName == nullptr || schemas[index].name != schemaName->name)) {
         ++index;
     }
     if (index == schemas.size()) {
@@ -48,12 +48,12 @@ std::optional<StoreOp> CEmitter::openStoreOp(const Expr& expr, const CallExpr& c
     StoreOp op{};
     op.expr = &expr;
     op.call = &call;
-    op.row = lookup_.sigs().record(schemas[index]->name);
-    op.rowType = types().named(schemas[index]->name);
+    op.row = lookup_.ir().record(schemas[index].name);
+    op.rowType = types().named(schemas[index].name);
     op.errorType = types().named("StoreError");
     const bool hasKey = op.row != nullptr && !op.row->fields.empty();
     op.keyType = hasKey ? op.row->fields[0].type : unknown();
-    op.schemaRef = joined("&", contractStem(shape_->decl->name), "_schemas[",
+    op.schemaRef = joined("&", contractStem(contract_->name), "_schemas[",
                           decimal(static_cast<std::int64_t>(index)), "]");
     op.out = newValue();
     op.status = freshName();

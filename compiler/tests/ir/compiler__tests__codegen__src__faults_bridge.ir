@@ -1,0 +1,90 @@
+module
+  record 0 Raw { b: Byte, c: Char }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    PartialResult record 1 package 0
+    Raw record 0 package 0
+    Wire contract 0 package 0
+  contract Wire version 1 package 0
+    shape hash 0xe0c419e405ebe282
+    shape contract Wire;vow level:Y;vow who:S;pledge session:(I)->R(I,I);pledge get_partial:(I)->R(I,I);pledge raw:(NRaw)->R(NRaw,C);pledge bytes:(L(Y),M(C,I))->O(T(I,Y));pledge plain:(I)->V;type Raw{b:Y,c:C};
+    layout Raw {b:Y,c:C}
+    attr version = float 1.5 builtin
+    vow 0 level: Byte default
+      int 3 : Byte
+    vow 1 who: String
+    pledge row 0 session(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Wire_7session_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name x : Int [local]
+    pledge row 1 get_partial(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Wire_11get_partial_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name x : Int [local]
+    pledge row 2 raw(r: Raw) -> Result<Raw, Char> loose
+      mangled __geas_ash_4Wire_3raw_6b11505540ee2f31_v1
+      signature (NRaw)->R(NRaw,C) hash 0x6b11505540ee2f31
+      body
+        return
+          wrap Ok : Result<Raw, Char>
+            name r : Raw [local]
+    pledge row 3 bytes(xs: List<Byte>, m: Map<Char, Int>) -> Option<Tuple<Int, Byte>> loose
+      mangled __geas_ash_4Wire_5bytes_959d876ce837a6d4_v1
+      signature (L(Y),M(C,I))->O(T(I,Y)) hash 0x959d876ce837a6d4
+      body
+        return
+          none : Option<Tuple<Int, Byte>>
+    pledge row 4 plain(x: Int) -> Unit loose
+      mangled __geas_ash_4Wire_5plain_38a3aab7fdf5db00_v1
+      signature (I)->V hash 0x38a3aab7fdf5db00
+      body
+        let y
+          name x : Int [local]
+    members
+      bytes pledge 3 loose
+      get_partial pledge 1 loose
+      level vow 0 loose
+      plain pledge 4 loose
+      raw pledge 2 loose
+      session pledge 0 loose
+      who vow 1 loose
+    requirements default
+      atom 0 session fulfilled sub -1 row 0
+      atom 1 get_partial fulfilled sub -1 row 1
+      atom 2 raw fulfilled sub -1 row 2
+      atom 3 bytes fulfilled sub -1 row 3
+      atom 4 plain fulfilled sub -1 row 4
+      atom 5 session broken sub -1 row 0
+      atom 6 get_partial broken sub -1 row 1
+      atom 7 raw broken sub -1 row 2
+      atom 8 bytes broken sub -1 row 3
+      atom 9 plain broken sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and
+      partial
+      break atom 5 atom 6 and atom 7 and atom 8 and atom 9 and
+    types
+      node 0 GEAS_TY_BYTE []
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_RESULT [2, 2]
+      node 4 GEAS_TY_RECORD Raw [0, 5]
+      node 5 GEAS_TY_CHAR []
+      node 6 GEAS_TY_RESULT [4, 5]
+      node 7 GEAS_TY_LIST [0]
+      node 8 GEAS_TY_MAP [5, 2]
+      node 9 GEAS_TY_OPTION [10]
+      node 10 GEAS_TY_TUPLE [2, 0]
+      node 11 GEAS_TY_UNIT []
+      item [2] -> 3
+      item [2] -> 3
+      item [4] -> 6
+      item [7, 8] -> 9
+      item [2] -> 11
+      vows [0, 1]
+      course slots []

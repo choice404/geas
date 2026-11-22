@@ -1,0 +1,92 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Floats contract 0 package 0
+    PartialResult record 0 package 0
+  contract Floats version 1 package 0
+    shape hash 0x6daecf0b3d26e446
+    shape contract Floats;vow wide:F;vow tiny:F;vow round:F;pledge sum:()->R(F,S);pledge pick:(F)->R(I,S);
+    attr scale = float 1_000.5
+    vow 0 wide: Float default
+      float 1_000.5 : Float
+    vow 1 tiny: Float default
+      unary neg : Float
+        float 0.1 : Float
+    vow 2 round: Float default
+      float 1.0e3 : Float
+    pledge row 0 sum() -> Result<Float, String> loose
+      mangled __geas_ash_6Floats_3sum_ba5f9c58aacecb45_v1
+      signature ()->R(F,S) hash 0xba5f9c58aacecb45
+      body
+        return
+          wrap Ok : Result<Float, String>
+            binary add : Float
+              binary add : Float
+                binary sub : Float
+                  binary add : Float
+                    binary add : Float
+                      binary add : Float
+                        binary add : Float
+                          float 1_000.5 : Float
+                          float 1.0e3 : Float
+                        float 0.1 : Float
+                      name wide : Float [vow]
+                    name round : Float [vow]
+                  name tiny : Float [vow]
+                float 2.5e-3 : Float
+              float 12_345.678_9 : Float
+    pledge row 1 pick(x: Float) -> Result<Int, String> loose
+      mangled __geas_ash_6Floats_4pick_bdc8090688fec3be_v1
+      signature (F)->R(I,S) hash 0xbdc8090688fec3be
+      body
+        return
+          wrap Ok : Result<Int, String>
+            call : Int [clause call]
+              name bucket : ?
+              arg
+                name x : Float [local]
+    clause bucket(x: Float) -> Int
+      body
+        return
+          match : Int
+            name x : Float [local]
+            arm
+              pattern literal : Float
+                float 1_000.5 : Float
+              int 1 : Int
+            arm
+              pattern literal : Float
+                float 1.0e3 : Float
+              int 2 : Int
+            arm
+              pattern literal : Float
+                float 0.1 : Float
+              int 3 : Int
+            arm
+              pattern _ : Float
+              int 0 : Int
+    members
+      bucket clause 0 loose
+      pick pledge 1 loose
+      round vow 2 loose
+      sum pledge 0 loose
+      tiny vow 1 loose
+      wide vow 0 loose
+    requirements default
+      atom 0 sum fulfilled sub -1 row 0
+      atom 1 pick fulfilled sub -1 row 1
+      atom 2 sum broken sub -1 row 0
+      atom 3 pick broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_FLOAT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      node 3 GEAS_TY_RESULT [4, 2]
+      node 4 GEAS_TY_INT []
+      item [] -> 1
+      item [0] -> 3
+      vows [0, 0, 0]
+      course slots []

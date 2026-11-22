@@ -89,7 +89,14 @@ add_executable(geas
     src/layoutcode.cpp
     src/check.cpp
     src/emittext.cpp
-    src/emitlookup.cpp
+    src/ir.cpp
+    src/irbuild.cpp
+    src/irbuildcontract.cpp
+    src/irbuildreq.cpp
+    src/irlookup.cpp
+    src/irdump.cpp
+    src/irdumpdesc.cpp
+    src/irdumpbody.cpp
     src/emitc.cpp
     src/emitconst.cpp
     src/emitunread.cpp

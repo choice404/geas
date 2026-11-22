@@ -35,7 +35,7 @@ void CEmitter::genWorkflowStmt(const Stmt&) {
 // Option<T>(v) is Some(v), Result<T, E>(r) is r itself, and Tuple<A, B>(a, b)
 // is the tuple literal, each typed by the annotation rather than the values
 CValue CEmitter::genGenericNew(const Expr& expr, const GenericNewExpr& ctor) {
-    const TyId type = lowering_.lower(ctor.type, expr.lo, expr.hi);
+    const TyId type = lookup_.ir().annotation(ctor.type);
     const TyNode node = nodeOf(type);
     std::vector<ExprId> values;
     for (const Argument& arg : ctor.args) {
@@ -64,9 +64,9 @@ CValue CEmitter::genGenericNew(const Expr& expr, const GenericNewExpr& ctor) {
 // instance.signal(args): the event delivered into the callee instance, Unit
 // as the value, and a refusal, a signal not yet eligible or already lapsed,
 // a contract no longer live, faulting the body like any lifecycle call
-CValue CEmitter::genSignalCall(const CallExpr& call, const SignalDecl& signal,
+CValue CEmitter::genSignalCall(const CallExpr& call, const IRSignal& signal,
                                const CValue& base) {
-    const CallableSig sig = lookup_.signalSig(signal);
+    const CallableSig& sig = signal.sig;
     const std::vector<CValue> values = genArgs(sig.params, call.args);
     const std::string array = genValueArray(values);
     const std::string status = freshName();

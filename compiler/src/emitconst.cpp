@@ -62,7 +62,7 @@ std::string CEmitter::constBoxed(std::string_view stem, ExprId inner, TyId inner
 
 // A record literal's slots in declaration order
 std::string CEmitter::constRecord(std::string_view stem, const RecordLiteral& record) {
-    const RecordSig* sig = lookup_.sigs().record(record.name);
+    const IRRecord* sig = lookup_.ir().record(record.name);
     std::vector<std::string> slots;
     for (std::size_t i = 0; sig != nullptr && i < sig->fields.size(); ++i) {
         const FieldSig& field = sig->fields[i];
@@ -83,7 +83,7 @@ std::string CEmitter::constVariant(std::string_view stem, std::string_view name,
     if (!variant) {
         return "{ .ty = GEAS_TY_SUM, .tag = 0, .as = { .i = 0 } }";
     }
-    const std::vector<FieldSig>& fields = variant->sig->fields;
+    const std::vector<FieldSig>& fields = variant->variant->fields;
     std::vector<std::string> slots;
     for (std::size_t i = 0; i < args.size() && i < fields.size(); ++i) {
         slots.push_back(constValueText(stem, args[i].value, fields[i].type));
@@ -155,13 +155,13 @@ std::string CEmitter::constGeneric(std::string_view stem, const GenericNewExpr& 
 // A composite constant by its expression form; a scalar literal goes
 // through the descriptor's scalar spelling
 std::string CEmitter::constValueText(std::string_view stem, ExprId id, TyId type) {
-    const Expr& expr = ast().expr(id);
+    const Expr& expr = bodies().expr(id);
     const ExprKind& kind = expr.kind;
     if (const auto* record = std::get_if<RecordLiteral>(&kind)) {
         return constRecord(stem, *record);
     }
     if (const auto* call = std::get_if<CallExpr>(&kind)) {
-        const auto* callee = std::get_if<Identifier>(&ast().expr(call->callee).kind);
+        const auto* callee = std::get_if<Identifier>(&bodies().expr(call->callee).kind);
         return constVariant(stem, callee == nullptr ? std::string_view{} : callee->name,
                             call->args);
     }
@@ -181,7 +181,7 @@ std::string CEmitter::constValueText(std::string_view stem, ExprId id, TyId type
         return constTuple(stem, tuple->elements, type);
     }
     if (const auto* ctor = std::get_if<GenericNewExpr>(&kind)) {
-        return constGeneric(stem, *ctor, lowering_.lower(ctor->type, expr.lo, expr.hi));
+        return constGeneric(stem, *ctor, lookup_.ir().annotation(ctor->type));
     }
     return constLeafText(expr, type);
 }
@@ -192,7 +192,7 @@ std::string CEmitter::constLeafText(const Expr& expr, TyId type) {
         return "{ .ty = GEAS_TY_OPTION, .tag = 0, .as = { .box = NULL } }";
     }
     if (const auto* ctor = std::get_if<MapNewExpr>(&expr.kind)) {
-        const TyNode node = nodeOf(lowering_.lower(ctor->type, expr.lo, expr.hi));
+        const TyNode node = nodeOf(lookup_.ir().annotation(ctor->type));
         const std::string_view key = node.args.empty() ? "GEAS_TY_UNIT" : lookup_.tagOf(node.args[0]);
         return slotsText("GEAS_TY_MAP", 0, {}, 0, key);
     }

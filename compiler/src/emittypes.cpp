@@ -35,11 +35,10 @@ std::string indexList(const std::vector<std::uint32_t>& indices) {
     return out + " }";
 }
 
-bool hasTypedItems(const ContractShape& shape, const CheckTables& tables) {
-    const auto course = tables.courses.find(shape.decl);
-    const bool hasSlots = course != tables.courses.end() && !course->second.slots.empty();
-    return !shape.pledges.empty() || !shape.signals.empty() || !shape.vows.empty() ||
-           !shape.remedies.empty() || hasSlots;
+bool hasTypedItems(const IRContract& contract) {
+    const bool hasSlots = contract.course && !contract.course->lowered.slots.empty();
+    return !contract.pledges.empty() || !contract.signals.empty() || !contract.vows.empty() ||
+           !contract.remedies.empty() || hasSlots;
 }
 
 }  // namespace
@@ -168,16 +167,21 @@ std::string CEmitter::emitVowTypes(std::string_view symbol, const std::vector<st
 
 /**
  * Emits the type table of one contract and every array it points at.
- * @params shape - the contract
+ * @params contract - the contract
  * @returns {std::string} - the descriptor lines naming the tables, ntypes 0 alone for a contract
  * with no pledge, signal, vow, remedy, or course slot
  */
-std::string CEmitter::emitTypeTables(const ContractShape& shape) {
-    if (!hasTypedItems(shape, lookup_.tables())) {
+std::string CEmitter::emitTypeTables(const IRContract& contract) {
+    if (!hasTypedItems(contract)) {
         return "    .ntypes = 0,";
     }
-    const ContractTypes types = buildContractTypes(lookup_, shape);
-    const std::string stem = contractStem(shape.decl->name);
+    // The table the IR builder built, and the faults it met building it,
+    // reported here where the table lands
+    for (const Diagnostic& fault : contract.typeFaults) {
+        lookup_.fault(fault.lo, fault.hi, fault.message);
+    }
+    const ContractTypes& types = contract.types;
+    const std::string stem = contractStem(contract.name);
     const std::string nodes = emitTypeNodes(stem, types);
     const std::string items = emitItemTypes(joined(stem, "_item"), types.items);
     const std::string vows = emitVowTypes(joined(stem, "_vow_types"), types.vows);

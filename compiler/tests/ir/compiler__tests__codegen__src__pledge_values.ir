@@ -1,0 +1,229 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 StepError
+    tag 0 Busy
+    tag 1 Failed(reason: String)
+  globals
+    Busy variant 0 tag 0 package 0
+    Failed variant 0 tag 1 package 0
+    PartialResult record 0 package 0
+    StepError sum 0 package 0
+    Steps contract 0 package 0
+    Values contract 1 package 0
+  contract Steps version 1 package 0
+    shape hash 0x8aaf3db711516a09
+    shape contract Steps;pledge add:(I)->R(I,NStepError);pledge twice:(I)->R(I,NStepError);pledge note:()->O(I);type StepError=Busy|Failed(reason:S);
+    layout StepError =Busy|Failed(reason:S)
+    pledge row 0 add(x: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_5Steps_3add_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      body
+        return
+          wrap Ok : Result<Int, StepError>
+            binary add : Int
+              name x : Int [local]
+              int 1 : Int
+    pledge row 1 twice(x: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_5Steps_5twice_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      body
+        return
+          wrap Ok : Result<Int, StepError>
+            binary mul : Int
+              name x : Int [local]
+              int 2 : Int
+    pledge row 2 note() -> Option<Int> loose
+      mangled __geas_ash_5Steps_4note_a6bca9ba6197572c_v1
+      signature ()->O(I) hash 0xa6bca9ba6197572c
+      body
+        return
+          new Option<Int> : Option<Int>
+            arg
+              int 1 : Int
+    members
+      add pledge 0 loose
+      note pledge 2 loose
+      twice pledge 1 loose
+    requirements default
+      atom 0 add fulfilled sub -1 row 0
+      atom 1 twice fulfilled sub -1 row 1
+      atom 2 note fulfilled sub -1 row 2
+      atom 3 add broken sub -1 row 0
+      atom 4 twice broken sub -1 row 1
+      atom 5 note broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial
+      break atom 3 atom 4 and atom 5 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM StepError []
+        variant Busy []
+        variant Failed [3]
+      node 3 GEAS_TY_STRING []
+      node 4 GEAS_TY_OPTION [0]
+      item [0] -> 1
+      item [0] -> 1
+      item [] -> 4
+      vows []
+      course slots []
+  contract Values version 1 package 0
+    shape hash 0x00922903617b0258
+    shape contract Values;pledge run:(I)->R(I,NStepError);type StepError=Busy|Failed(reason:S);
+    layout StepError =Busy|Failed(reason:S)
+    pledge row 0 run(n: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_6Values_3run_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      body
+        let s
+          call : Steps [sign call]
+            member .sign : ?
+              name Steps : ?
+        let other
+          call : Steps [sign call]
+            member .sign : ?
+              name Steps : ?
+        let all
+          new List<pledge(Int) -> Result<Int, StepError>> : List<pledge(Int) -> Result<Int, StepError>>
+            arg
+              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name s : Steps [local]
+            arg
+              member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name s : Steps [local]
+            arg
+              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name other : Steps [local]
+        let mut total
+          int 0 : Int
+        for step
+          name all : List<pledge(Int) -> Result<Int, StepError>> [local]
+          do
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                question : Int
+                  call : Result<Int, StepError> [pledge value call]
+                    name step : pledge(Int) -> Result<Int, StepError> [local]
+                    arg
+                      name n : Int [local]
+        let picked
+          call : pledge(Int) -> Result<Int, StepError> [clause call]
+            name choose : ?
+            arg
+              name s : Steps [local]
+            arg
+              name n : Int [local]
+        let maybe
+          new Option<pledge(Int) -> Result<Int, StepError>> : Option<pledge(Int) -> Result<Int, StepError>>
+            arg
+              name picked : pledge(Int) -> Result<Int, StepError> [local]
+        let extra
+          match : Int
+            name maybe : Option<pledge(Int) -> Result<Int, StepError>> [local]
+            arm
+              pattern Some : Option<pledge(Int) -> Result<Int, StepError>>
+                pattern bind step : pledge(Int) -> Result<Int, StepError>
+              question : Int
+                call : Result<Int, StepError> [pledge value call]
+                  name step : pledge(Int) -> Result<Int, StepError> [local]
+                  arg
+                    int 1 : Int
+            arm
+              pattern None : Option<pledge(Int) -> Result<Int, StepError>>
+              int 0 : Int
+        let pair
+          new Tuple<pledge(Int) -> Result<Int, StepError>, Int> : Tuple<pledge(Int) -> Result<Int, StepError>, Int>
+            arg
+              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name s : Steps [local]
+            arg
+              int 4 : Int
+        let mut table
+          map new Map<String, pledge(Int) -> Result<Int, StepError>> : Map<String, pledge(Int) -> Result<Int, StepError>>
+        assign
+          index : ?
+            name table : Map<String, pledge(Int) -> Result<Int, StepError>> [local]
+            string "other" : String
+          member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+            name other : Steps [local]
+        let found
+          match : Int
+            index : Option<pledge(Int) -> Result<Int, StepError>>
+              name table : Map<String, pledge(Int) -> Result<Int, StepError>> [local]
+              string "other" : String
+            arm
+              pattern Some : Option<pledge(Int) -> Result<Int, StepError>>
+                pattern bind step : pledge(Int) -> Result<Int, StepError>
+              question : Int
+                call : Result<Int, StepError> [pledge value call]
+                  name step : pledge(Int) -> Result<Int, StepError> [local]
+                  arg
+                    int 2 : Int
+            arm
+              pattern None : Option<pledge(Int) -> Result<Int, StepError>>
+              int 0 : Int
+        let note
+          member .note : pledge() -> Option<Int> [instance pledge value]
+            name s : Steps [local]
+        let seen
+          match : Int
+            call : Option<Int> [pledge value call]
+              name note : pledge() -> Option<Int> [local]
+            arm
+              pattern Some : Option<Int>
+                pattern bind v : Int
+              name v : Int [local]
+            arm
+              pattern None : Option<Int>
+              int 0 : Int
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name s : Steps [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name other : Steps [local]
+        return
+          wrap Ok : Result<Int, StepError>
+            binary add : Int
+              binary add : Int
+                binary add : Int
+                  name total : Int [local]
+                  name extra : Int [local]
+                name found : Int [local]
+              name seen : Int [local]
+    clause choose(s: Steps, n: Int) -> pledge(Int) -> Result<Int, StepError>
+      body
+        if
+          binary gt : Bool
+            name n : Int [local]
+            int 3 : Int
+          then
+            return
+              member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name s : Steps [local]
+        return
+          member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+            name s : Steps [local]
+    members
+      choose clause 0 loose
+      run pledge 0 loose
+    requirements default
+      atom 0 run fulfilled sub -1 row 0
+      atom 1 run broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM StepError []
+        variant Busy []
+        variant Failed [3]
+      node 3 GEAS_TY_STRING []
+      item [0] -> 1
+      vows []
+      course slots []

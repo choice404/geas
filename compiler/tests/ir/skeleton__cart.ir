@@ -1,0 +1,513 @@
+module
+  record 0 Line { sku: String, qty: Int }
+  record 1 Basket { owner: String, lines: List<Line>, coupon: Option<String>, tags: Map<String, Int> }
+  record 2 Receipt { id: String, lines: Int }
+  record 3 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Tier
+    tag 0 Plain
+    tag 1 Member(points: Int)
+  sum 1 CartError
+    tag 0 Empty
+    tag 1 Rejected(reason: String)
+  globals
+    Basket record 1 package 0
+    Cart contract 0 package 0
+    CartError sum 1 package 0
+    Checkout contract 1 package 0
+    Empty variant 1 tag 0 package 0
+    Line record 0 package 0
+    Member variant 0 tag 1 package 0
+    PartialResult record 3 package 0
+    Plain variant 0 tag 0 package 0
+    Receipt record 2 package 0
+    Rejected variant 1 tag 1 package 0
+    Tier sum 0 package 0
+  contract Cart version 1 package 0
+    shape hash 0x9a89f8c410f9e906
+    shape contract Cart;vow basket:NBasket;vow tier:NTier;vow window:T(I,I);vow skus:L(S);pledge count:()->R(I,NCartError);pledge describe:(S)->R(S,NCartError);pledge add:(S,I)->R(NBasket,NCartError);pledge rewrite:(S)->R(NBasket,NCartError);pledge listed:(S)->R(B,NCartError);type Basket{owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)};type CartError=Empty|Rejected(reason:S);type Line{sku:S,qty:I};type Tier=Plain|Member(points:I);
+    layout Basket {owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)}
+    layout CartError =Empty|Rejected(reason:S)
+    layout Line {sku:S,qty:I}
+    layout Tier =Plain|Member(points:I)
+    vow 0 basket: Basket default
+      record Basket : Basket
+        field owner
+          string "guest" : String
+        field lines
+          new List<Line> : List<Line>
+            arg
+              record Line : Line
+                field sku
+                  string "tea" : String
+                field qty
+                  int 2 : Int
+        field coupon
+          new Option<String> : Option<String>
+        field tags
+          map new Map<String, Int> : Map<String, Int>
+    vow 1 tier: Tier default
+      name Plain : Tier [variant value]
+    vow 2 window: Tuple<Int, Int> default
+      new Tuple<Int, Int> : Tuple<Int, Int>
+        arg
+          int 1 : Int
+        arg
+          int 99 : Int
+    vow 3 skus: List<String>
+    pledge row 0 count() -> Result<Int, CartError> loose
+      mangled __geas_ash_4Cart_5count_22e197ed6c18654e_v1
+      signature ()->R(I,NCartError) hash 0x22e197ed6c18654e
+      body
+        if
+          binary eq : Bool
+            call : Int [len call]
+              name len : ?
+              arg
+                member .lines : List<Line> [record field]
+                  name basket : Basket [vow]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Int, CartError>
+                name Empty : CartError [variant value]
+        let bonus
+          match : Int
+            name tier : Tier [vow]
+            arm
+              pattern bind Plain : Tier
+              int 0 : Int
+            arm
+              pattern variant Member : Tier
+                pattern bind points : Int
+              name points : Int [local]
+        return
+          wrap Ok : Result<Int, CartError>
+            binary add : Int
+              call : Int [clause call]
+                name units : ?
+                arg
+                  name basket : Basket [vow]
+              name bonus : Int [local]
+    pledge row 1 describe(tag: String) -> Result<String, CartError> loose
+      mangled __geas_ash_4Cart_8describe_8016c512dd2a3b87_v1
+      signature (S)->R(S,NCartError) hash 0x8016c512dd2a3b87
+      body
+        if
+          binary eq : Bool
+            call : Int [len call]
+              name len : ?
+              arg
+                member .lines : List<Line> [record field]
+                  name basket : Basket [vow]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<String, CartError>
+                name Empty : CartError [variant value]
+        let coupon
+          match : String
+            member .coupon : Option<String> [record field]
+              name basket : Basket [vow]
+            arm
+              pattern Some : Option<String>
+                pattern bind code : String
+              name code : String [local]
+            arm
+              pattern None : Option<String>
+              string "none" : String
+        let weight
+          match : Int
+            index : Option<Int>
+              member .tags : Map<String, Int> [record field]
+                name basket : Basket [vow]
+              name tag : String [local]
+            arm
+              pattern Some : Option<Int>
+                pattern bind n : Int
+              name n : Int [local]
+            arm
+              pattern None : Option<Int>
+              int 0 : Int
+        if
+          binary gt : Bool
+            name weight : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Ok : Result<String, CartError>
+                binary add : String
+                  binary add : String
+                    binary add : String
+                      binary add : String
+                        member .sku : String [record field]
+                          index : Line
+                            member .lines : List<Line> [record field]
+                              name basket : Basket [vow]
+                            int 0 : Int
+                        string "/" : String
+                      name coupon : String [local]
+                    string "/" : String
+                  name tag : String [local]
+        return
+          wrap Ok : Result<String, CartError>
+            binary add : String
+              binary add : String
+                member .sku : String [record field]
+                  index : Line
+                    member .lines : List<Line> [record field]
+                      name basket : Basket [vow]
+                    int 0 : Int
+                string "/" : String
+              name coupon : String [local]
+    pledge row 2 add(sku: String, qty: Int) -> Result<Basket, CartError> loose
+      mangled __geas_ash_4Cart_3add_e6f965c9a8ad2e56_v1
+      signature (S,I)->R(NBasket,NCartError) hash 0xe6f965c9a8ad2e56
+      body
+        if
+          binary le : Bool
+            name qty : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Basket, CartError>
+                call : CartError [variant call]
+                  name Rejected : ?
+                  arg
+                    string "qty" : String
+        let mut next
+          wrap mut : Basket
+            name basket : Basket [vow]
+        let mut lines
+          wrap mut : List<Line>
+            member .lines : List<Line> [record field]
+              name basket : Basket [vow]
+        if
+          binary eq : Bool
+            call : Int [len call]
+              name len : ?
+              arg
+                name lines : List<Line> [local]
+            int 0 : Int
+          then
+            assign
+              name lines : List<Line> [local]
+              new List<Line> : List<Line>
+                arg
+                  record Line : Line
+                    field sku
+                      name sku : String [local]
+                    field qty
+                      name qty : Int [local]
+          else
+            assign
+              index : ?
+                name lines : List<Line> [local]
+                int 0 : Int
+              record Line : Line
+                field sku
+                  name sku : String [local]
+                field qty
+                  binary add : Int
+                    member .qty : Int [record field]
+                      index : Line
+                        name lines : List<Line> [local]
+                        int 0 : Int
+                    name qty : Int [local]
+        assign
+          member .lines : ?
+            name next : Basket [local]
+          name lines : List<Line> [local]
+        assign
+          index : ?
+            member .tags : ?
+              name next : Basket [local]
+            name sku : String [local]
+          name qty : Int [local]
+        return
+          wrap Ok : Result<Basket, CartError>
+            name next : Basket [local]
+    pledge row 3 rewrite(code: String) -> Result<Basket, CartError> loose
+      mangled __geas_ash_4Cart_7rewrite_4298dd56c6967763_v1
+      signature (S)->R(NBasket,NCartError) hash 0x4298dd56c6967763
+      body
+        let mut next
+          wrap mut : Basket
+            name basket : Basket [vow]
+        assign
+          name next : Basket [local]
+          record Basket : Basket
+            field owner
+              member .owner : String [record field]
+                name basket : Basket [vow]
+            field lines
+              wrap mut : List<Line>
+                member .lines : List<Line> [record field]
+                  name basket : Basket [vow]
+            field coupon
+              new Option<String> : Option<String>
+                arg
+                  name code : String [local]
+            field tags
+              map new Map<String, Int> : Map<String, Int>
+        if
+          binary gt : Bool
+            call : Int [len call]
+              name len : ?
+              arg
+                member .lines : List<Line> [record field]
+                  name next : Basket [local]
+            int 0 : Int
+          then
+            assign
+              index : ?
+                member .lines : ?
+                  name next : Basket [local]
+                int 0 : Int
+              record Line : Line
+                field sku
+                  member .sku : String [record field]
+                    index : Line
+                      member .lines : List<Line> [record field]
+                        name next : Basket [local]
+                      int 0 : Int
+                field qty
+                  binary add : Int
+                    member .qty : Int [record field]
+                      index : Line
+                        member .lines : List<Line> [record field]
+                          name next : Basket [local]
+                        int 0 : Int
+                    int 1 : Int
+        return
+          wrap Ok : Result<Basket, CartError>
+            name next : Basket [local]
+    pledge row 4 listed(sku: String) -> Result<Bool, CartError> loose
+      mangled __geas_ash_4Cart_6listed_d68350bbefaaac34_v1
+      signature (S)->R(B,NCartError) hash 0xd68350bbefaaac34
+      body
+        if
+          binary ne : Bool
+            name window : Tuple<Int, Int> [vow]
+            tuple : Tuple<Int, Int>
+              int 1 : Int
+              int 99 : Int
+          then
+            return
+              wrap Err : Result<Bool, CartError>
+                call : CartError [variant call]
+                  name Rejected : ?
+                  arg
+                    string "window" : String
+        let mut i
+          int 0 : Int
+        while
+          binary lt : Bool
+            name i : Int [local]
+            call : Int [len call]
+              name len : ?
+              arg
+                name skus : List<String> [vow]
+          do
+            if
+              binary eq : Bool
+                index : String
+                  name skus : List<String> [vow]
+                  name i : Int [local]
+                name sku : String [local]
+              then
+                return
+                  wrap Ok : Result<Bool, CartError>
+                    bool true : Bool
+            assign
+              name i : Int [local]
+              binary add : Int
+                name i : Int [local]
+                int 1 : Int
+        return
+          wrap Ok : Result<Bool, CartError>
+            bool false : Bool
+    clause units(b: Basket) -> Int
+      body
+        let mut total
+          int 0 : Int
+        for line
+          member .lines : List<Line> [record field]
+            name b : Basket [local]
+          do
+            assign
+              name total : Int [local]
+              binary add : Int
+                name total : Int [local]
+                member .qty : Int [record field]
+                  name line : Line [local]
+        return
+          name total : Int [local]
+    members
+      add pledge 2 loose
+      basket vow 0 loose
+      count pledge 0 loose
+      describe pledge 1 loose
+      listed pledge 4 loose
+      rewrite pledge 3 loose
+      skus vow 3 loose
+      tier vow 1 loose
+      units clause 0 loose
+      window vow 2 loose
+    requirements default
+      atom 0 count fulfilled sub -1 row 0
+      atom 1 describe fulfilled sub -1 row 1
+      atom 2 add fulfilled sub -1 row 2
+      atom 3 rewrite fulfilled sub -1 row 3
+      atom 4 listed fulfilled sub -1 row 4
+      atom 5 count broken sub -1 row 0
+      atom 6 describe broken sub -1 row 1
+      atom 7 add broken sub -1 row 2
+      atom 8 rewrite broken sub -1 row 3
+      atom 9 listed broken sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and
+      partial
+      break atom 5 atom 6 and atom 7 and atom 8 and atom 9 and
+    types
+      node 0 GEAS_TY_RECORD Basket [1, 2, 5, 6]
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_LIST [3]
+      node 3 GEAS_TY_RECORD Line [1, 4]
+      node 4 GEAS_TY_INT []
+      node 5 GEAS_TY_OPTION [1]
+      node 6 GEAS_TY_MAP [1, 4]
+      node 7 GEAS_TY_SUM Tier []
+        variant Plain []
+        variant Member [4]
+      node 8 GEAS_TY_TUPLE [4, 4]
+      node 9 GEAS_TY_LIST [1]
+      node 10 GEAS_TY_RESULT [4, 11]
+      node 11 GEAS_TY_SUM CartError []
+        variant Empty []
+        variant Rejected [1]
+      node 12 GEAS_TY_RESULT [1, 11]
+      node 13 GEAS_TY_RESULT [0, 11]
+      node 14 GEAS_TY_RESULT [15, 11]
+      node 15 GEAS_TY_BOOL []
+      item [] -> 10
+      item [1] -> 12
+      item [1, 4] -> 13
+      item [1] -> 13
+      item [1] -> 14
+      vows [0, 7, 8, 9]
+      course slots []
+  contract Checkout version 1 package 0
+    shape hash 0x8f4ef1fa78e5aba0
+    shape contract Checkout;vow basket:NBasket;vow skus:L(S);pledge price:(NBasket)->R(NLine,NCartError);pledge confirm:(NBasket)->R(NReceipt,NCartError);signal approved:(S)->V;course;term 604800000;type Basket{owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)};type CartError=Empty|Rejected(reason:S);type Line{sku:S,qty:I};type Receipt{id:S,lines:I};
+    course hash 0x39af2facd359e54a
+    term 604800000ms
+    layout Basket {owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)}
+    layout CartError =Empty|Rejected(reason:S)
+    layout Line {sku:S,qty:I}
+    layout Receipt {id:S,lines:I}
+    attr term = duration 604800000ms builtin
+    vow 0 basket: Basket
+    vow 1 skus: List<String> default
+      new List<String> : List<String>
+    pledge row 0 price(b: Basket) -> Result<Line, CartError> loose
+      mangled __geas_ash_8Checkout_5price_52b224a733fb7ad0_v1
+      signature (NBasket)->R(NLine,NCartError) hash 0x52b224a733fb7ad0
+      abstract
+    pledge row 1 confirm(b: Basket) -> Result<Receipt, CartError> loose
+      mangled __geas_ash_8Checkout_7confirm_fcb174639b2b4fa5_v1
+      signature (NBasket)->R(NReceipt,NCartError) hash 0xfcb174639b2b4fa5
+      abstract
+    signal row 2 approved(by: String) -> Unit loose
+    members
+      approved signal 0 loose
+      basket vow 0 loose
+      confirm pledge 1 loose
+      price pledge 0 loose
+      skus vow 1 loose
+    requirements default
+      atom 0 price fulfilled sub -1 row 0
+      atom 1 confirm fulfilled sub -1 row 1
+      atom 2 approved fulfilled sub -1 row 2
+      atom 3 price broken sub -1 row 0
+      atom 4 confirm broken sub -1 row 1
+      atom 5 approved broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial
+      break atom 3 atom 4 and atom 5 and
+    types
+      node 0 GEAS_TY_RECORD Basket [1, 2, 5, 6]
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_LIST [3]
+      node 3 GEAS_TY_RECORD Line [1, 4]
+      node 4 GEAS_TY_INT []
+      node 5 GEAS_TY_OPTION [1]
+      node 6 GEAS_TY_MAP [1, 4]
+      node 7 GEAS_TY_LIST [1]
+      node 8 GEAS_TY_RESULT [3, 9]
+      node 9 GEAS_TY_SUM CartError []
+        variant Empty []
+        variant Rejected [1]
+      node 10 GEAS_TY_RESULT [11, 9]
+      node 11 GEAS_TY_RECORD Receipt [1, 4]
+      item [0] -> 8
+      item [0] -> 10
+      item [1] -> none
+      vows [0, 7]
+      course slots [0, 0, 8, 3, 1, 1, 1, 0, 10, 11]
+    course 4600 4917
+    Course "Checkout" {
+        hash: 0x39af2facd359e54a,
+        entry: 0,
+        slots: [
+            Slot(0) "current": Basket (local, mut),
+            Slot(1) "$hidden1": Basket (temporary),
+            Slot(2) "$hidden2": Result<Line, CartError> (temporary),
+            Slot(3) "extra": Line (local),
+            Slot(4) "$hidden4": String (temporary),
+            Slot(5) "by": String (local),
+            Slot(6) "$hidden6": String (temporary),
+            Slot(7) "$hidden7": Basket (temporary),
+            Slot(8) "$hidden8": Result<Receipt, CartError> (temporary),
+            Slot(9) "receipt": Receipt (local),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 0,
+                arguments: [Slot(1)],
+                result: Slot(2),
+                question: true,
+            },
+            Step 2 await {
+                signal: 2,
+                arguments: [],
+                result: Slot(4),
+                question: false,
+                within: None,
+            },
+            Step 3 call {
+                pledge: 1,
+                arguments: [Slot(7)],
+                result: Slot(8),
+                question: true,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Mut(Ident("basket")),
+            Store Slot(1) = Slot(0),
+            Resume 1,
+            Store Slot(3) = Question(Slot(2)),
+            CheckTarget Member(Slot(0), "lines") (insert: true),
+            Assign Member(Slot(0), "lines") = New(List<Line>, [Index(Member(Slot(0), "lines"), Int(0)), Slot(3)]),
+            CheckTarget Member(Slot(0), "coupon") (insert: true),
+            Assign Member(Slot(0), "coupon") = New(Option<String>, [Str("WELCOME")]),
+            Resume 2,
+            Store Slot(5) = Slot(4),
+            CheckTarget Member(Slot(0), "tags") (insert: false),
+            Store Slot(6) = Slot(5),
+            CheckTarget Index(Member(Slot(0), "tags"), Slot(6)) (insert: true),
+            Assign Index(Member(Slot(0), "tags"), Slot(6)) = Call(Ident("len"), [Member(Slot(0), "lines")]),
+            Store Slot(7) = Slot(0),
+            Resume 3,
+            Store Slot(9) = Question(Slot(8)),
+            Return,
+        ],
+    },

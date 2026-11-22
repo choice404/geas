@@ -1,0 +1,197 @@
+module
+  record 0 Address { street: String, zip: UInt }
+  record 1 Customer { name: String, address: Address, tags: List<String> }
+  record 2 Category { title: String, children: List<Category> }
+  record 3 Chain { value: Int, next: Option<Chain> }
+  record 4 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Shape
+    tag 0 Empty
+    tag 1 Circle(radius: Float)
+    tag 2 Group(parts: List<Shape>, label: Char)
+  sum 1 FetchError
+    tag 0 Missing
+    tag 1 Refused(code: Int, note: String)
+  globals
+    Address record 0 package 0
+    Catalog contract 0 package 0
+    Category record 2 package 0
+    Chain record 3 package 0
+    Circle variant 0 tag 1 package 0
+    Customer record 1 package 0
+    Empty variant 0 tag 0 package 0
+    FetchError sum 1 package 0
+    Group variant 0 tag 2 package 0
+    Missing variant 1 tag 0 package 0
+    PartialResult record 4 package 0
+    Refused variant 1 tag 1 package 0
+    Shape sum 0 package 0
+  contract Catalog version 2 package 0
+    shape hash 0x28d45a575df47630
+    shape contract Catalog;vow count:I;vow limit:U;vow ratio:F;vow live:B;vow mark:Y;vow initial:C;vow label:S;vow seed:X;vow grace:D;vow since:W;pledge register:(NCustomer,W)->R(NAddress,NFetchError);pledge browse:(NCategory,I)->O(L(NCategory));pledge chain:(NChain)->R(NChain,NFetchError);pledge draw:(NShape,M(S,F))->R(T(NShape,B),S);pledge pack:(X,D)->X;pledge route:(L(O(I)),Y)->V;pledge clear:()->R(V,NFetchError);pledge tally:(I)->R(I,S);signal arrived:(NCustomer,W,M(I,L(Y)))->V;signal pinged:()->V;remedy unregister:register:(NAddress)->R(V,NFetchError);remedy unclear:clear:()->V;type Address{street:S,zip:U};type Category{title:S,children:L(NCategory)};type Chain{value:I,next:O(NChain)};type Customer{name:S,address:NAddress,tags:L(S)};type FetchError=Missing|Refused(code:I,note:S);type Shape=Empty|Circle(radius:F)|Group(parts:L(NShape),label:C);
+    layout Address {street:S,zip:U}
+    layout Category {title:S,children:L(NCategory)}
+    layout Chain {value:I,next:O(NChain)}
+    layout Customer {name:S,address:NAddress,tags:L(S)}
+    layout FetchError =Missing|Refused(code:I,note:S)
+    layout Shape =Empty|Circle(radius:F)|Group(parts:L(NShape),label:C)
+    attr version = int 2 builtin
+    vow 0 count: Int default
+      int 1 : Int
+    vow 1 limit: UInt
+    vow 2 ratio: Float default
+      float 0.5 : Float
+    vow 3 live: Bool default
+      bool true : Bool
+    vow 4 mark: Byte
+    vow 5 initial: Char
+    vow 6 label: String default
+      string "catalog" : String
+    vow 7 seed: Bytes
+    vow 8 grace: Duration default
+      duration 30000ms : Duration
+    vow 9 since: Time
+    pledge row 0 register(customer: Customer, at: Time) -> Result<Address, FetchError> loose
+      mangled __geas_ash_7Catalog_8register_d5e28c02d8a3670e_v2
+      signature (NCustomer,W)->R(NAddress,NFetchError) hash 0xd5e28c02d8a3670e
+      abstract
+    pledge row 1 browse(root: Category, depth: Int) -> Option<List<Category>> loose
+      mangled __geas_ash_7Catalog_6browse_314b9bd60b2e1e97_v2
+      signature (NCategory,I)->O(L(NCategory)) hash 0x314b9bd60b2e1e97
+      abstract
+    pledge row 2 chain(head: Chain) -> Result<Chain, FetchError> loose
+      mangled __geas_ash_7Catalog_5chain_7b2164ec28a6089a_v2
+      signature (NChain)->R(NChain,NFetchError) hash 0x7b2164ec28a6089a
+      abstract
+    pledge row 3 draw(shape: Shape, scale: Map<String, Float>) -> Result<Tuple<Shape, Bool>, String> loose
+      mangled __geas_ash_7Catalog_4draw_4cf49364b1312bb3_v2
+      signature (NShape,M(S,F))->R(T(NShape,B),S) hash 0x4cf49364b1312bb3
+      abstract
+    pledge row 4 pack(data: Bytes, wait: Duration) -> Bytes loose
+      mangled __geas_ash_7Catalog_4pack_a7de5f2a9b4ee335_v2
+      signature (X,D)->X hash 0xa7de5f2a9b4ee335
+      abstract
+    pledge row 5 route(steps: List<Option<Int>>, retries: Byte) -> Unit loose
+      mangled __geas_ash_7Catalog_5route_8e2d9b53a080a6a0_v2
+      signature (L(O(I)),Y)->V hash 0x8e2d9b53a080a6a0
+      abstract
+    pledge row 6 clear() -> Result<Unit, FetchError> loose
+      mangled __geas_ash_7Catalog_5clear_517dcd6eba7af596_v2
+      signature ()->R(V,NFetchError) hash 0x517dcd6eba7af596
+      abstract
+    pledge row 7 tally(extra: Int) -> Result<Int, String> loose
+      mangled __geas_ash_7Catalog_5tally_a821ae9487abd245_v2
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      body
+        return
+          wrap Ok : Result<Int, String>
+            binary add : Int
+              name extra : Int [local]
+              name count : Int [vow]
+    signal row 8 arrived(customer: Customer, at: Time, codes: Map<Int, List<Byte>>) -> Unit loose
+    signal row 9 pinged() -> Unit loose
+    remedy 0 unregister(address: Address) -> Result<Unit, FetchError> for register row 0 takes value
+      mangled __geas_ash_7Catalog_10unregister_f7a75ee14a1cb36d_v2
+      signature (NAddress)->R(V,NFetchError) hash 0xf7a75ee14a1cb36d
+      abstract
+    remedy 1 unclear() -> Unit for clear row 6
+      mangled __geas_ash_7Catalog_7unclear_0e2ba22315b89a85_v2
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    members
+      arrived signal 0 loose
+      browse pledge 1 loose
+      chain pledge 2 loose
+      clear pledge 6 loose
+      count vow 0 loose
+      draw pledge 3 loose
+      grace vow 8 loose
+      initial vow 5 loose
+      label vow 6 loose
+      limit vow 1 loose
+      live vow 3 loose
+      mark vow 4 loose
+      pack pledge 4 loose
+      pinged signal 1 loose
+      ratio vow 2 loose
+      register pledge 0 loose
+      route pledge 5 loose
+      seed vow 7 loose
+      since vow 9 loose
+      tally pledge 7 loose
+      unclear remedy 1 loose
+      unregister remedy 0 loose
+    requirements default
+      atom 0 register fulfilled sub -1 row 0
+      atom 1 browse fulfilled sub -1 row 1
+      atom 2 chain fulfilled sub -1 row 2
+      atom 3 draw fulfilled sub -1 row 3
+      atom 4 pack fulfilled sub -1 row 4
+      atom 5 route fulfilled sub -1 row 5
+      atom 6 clear fulfilled sub -1 row 6
+      atom 7 tally fulfilled sub -1 row 7
+      atom 8 arrived fulfilled sub -1 row 8
+      atom 9 pinged fulfilled sub -1 row 9
+      atom 10 register broken sub -1 row 0
+      atom 11 browse broken sub -1 row 1
+      atom 12 chain broken sub -1 row 2
+      atom 13 draw broken sub -1 row 3
+      atom 14 pack broken sub -1 row 4
+      atom 15 route broken sub -1 row 5
+      atom 16 clear broken sub -1 row 6
+      atom 17 tally broken sub -1 row 7
+      atom 18 arrived broken sub -1 row 8
+      atom 19 pinged broken sub -1 row 9
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and atom 8 and atom 9 and
+      partial
+      break atom 10 atom 11 and atom 12 and atom 13 and atom 14 and atom 15 and atom 16 and atom 17 and atom 18 and atom 19 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_UINT []
+      node 2 GEAS_TY_FLOAT []
+      node 3 GEAS_TY_BOOL []
+      node 4 GEAS_TY_BYTE []
+      node 5 GEAS_TY_CHAR []
+      node 6 GEAS_TY_STRING []
+      node 7 GEAS_TY_BYTES []
+      node 8 GEAS_TY_RECORD Customer [6, 9, 10]
+      node 9 GEAS_TY_RECORD Address [6, 1]
+      node 10 GEAS_TY_LIST [6]
+      node 11 GEAS_TY_RESULT [9, 12]
+      node 12 GEAS_TY_SUM FetchError []
+        variant Missing []
+        variant Refused [0, 6]
+      node 13 GEAS_TY_RECORD Category [6, 14]
+      node 14 GEAS_TY_LIST [13]
+      node 15 GEAS_TY_OPTION [14]
+      node 16 GEAS_TY_RECORD Chain [0, 17]
+      node 17 GEAS_TY_OPTION [16]
+      node 18 GEAS_TY_RESULT [16, 12]
+      node 19 GEAS_TY_SUM Shape []
+        variant Empty []
+        variant Circle [2]
+        variant Group [20, 5]
+      node 20 GEAS_TY_LIST [19]
+      node 21 GEAS_TY_MAP [6, 2]
+      node 22 GEAS_TY_RESULT [23, 6]
+      node 23 GEAS_TY_TUPLE [19, 3]
+      node 24 GEAS_TY_LIST [25]
+      node 25 GEAS_TY_OPTION [0]
+      node 26 GEAS_TY_UNIT []
+      node 27 GEAS_TY_RESULT [26, 12]
+      node 28 GEAS_TY_RESULT [0, 6]
+      node 29 GEAS_TY_MAP [0, 30]
+      node 30 GEAS_TY_LIST [4]
+      item [8, 0] -> 11
+      item [13, 0] -> 15
+      item [16] -> 18
+      item [19, 21] -> 22
+      item [7, 0] -> 7
+      item [24, 4] -> 26
+      item [] -> 27
+      item [0] -> 28
+      item [8, 0, 29] -> none
+      item [] -> none
+      vows [0, 1, 2, 3, 4, 5, 6, 7, 0, 0]
+      remedy [9] -> 27
+      remedy [] -> 26
+      course slots []

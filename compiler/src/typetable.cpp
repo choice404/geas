@@ -27,9 +27,9 @@ Spelling worse(Spelling a, Spelling b) {
 
 class TypeTableBuilder {
 public:
-    explicit TypeTableBuilder(const EmitLookup& lookup) : lookup_{lookup} {}
+    explicit TypeTableBuilder(const IRLookup& lookup) : lookup_{lookup} {}
 
-    ContractTypes run(const ContractShape& shape) &&;
+    ContractTypes run(const IRContract& contract) &&;
 
 private:
     std::uint32_t slotOf(TyId type, std::int64_t lo, std::int64_t hi);
@@ -40,19 +40,18 @@ private:
     bool judgeSlotType(TyId type, const SmallestValues& smallest, std::int64_t lo,
                        std::int64_t hi) const;
     TypeTableItem itemOf(const CallableSig& sig, bool isSignal, std::int64_t lo, std::int64_t hi);
-    TypeTableItem remedyItemOf(const RemedyShape& remedy);
+    TypeTableItem remedyItemOf(const IRContract& contract, const IRRemedy& remedy);
     Spelling spellingOf(TyId type, std::set<std::string>& seen) const;
     Spelling namedSpelling(TyId type, std::set<std::string>& seen) const;
     Spelling fieldsSpelling(const std::vector<FieldSig>& fields, std::set<std::string>& seen) const;
-    const RecordSig* recordOf(TyId type) const;
-    std::string keyOf(TyId type) const;
+        std::string keyOf(TyId type) const;
     std::uint32_t indexOf(TyId type);
     std::uint32_t reserve(std::string key, std::string_view tag, std::string name);
     std::vector<std::uint32_t> indicesOf(const std::vector<TyId>& types);
     std::vector<std::uint32_t> fieldIndices(const std::vector<FieldSig>& fields);
-    void fillSum(std::uint32_t index, const SumDecl& sum);
+    void fillSum(std::uint32_t index, const IRSum& sum);
 
-    const EmitLookup& lookup_;
+    const IRLookup& lookup_;
     ContractTypes out_;
     std::unordered_map<std::string, std::uint32_t> indices_;
     // Whether each slot type judged so far can start a slot, so a type many
@@ -63,35 +62,32 @@ private:
 // Vows, pledges, signals, remedies, then the course slots: the fixed walk
 // order the indices follow, the slots last so every index the boundary
 // items take is the one they take in a contract with no course
-ContractTypes TypeTableBuilder::run(const ContractShape& shape) && {
-    for (const VowDecl* vow : shape.vows) {
-        out_.vows.push_back(slotOf(lookup_.vowType(*vow), vow->lo, vow->hi));
+ContractTypes TypeTableBuilder::run(const IRContract& contract) && {
+    for (const IRVow& vow : contract.vows) {
+        out_.vows.push_back(slotOf(vow.type, vow.lo, vow.hi));
     }
-    for (const PledgeShape& pledge : shape.pledges) {
-        const PledgeDecl& decl = *pledge.decl;
-        out_.items.push_back(itemOf(lookup_.pledgeSig(decl), false, decl.lo, decl.hi));
+    for (const IRPledge& pledge : contract.pledges) {
+        out_.items.push_back(itemOf(pledge.sig, false, pledge.lo, pledge.hi));
     }
-    for (const SignalShape& signal : shape.signals) {
-        const SignalDecl& decl = *signal.decl;
-        out_.items.push_back(itemOf(lookup_.signalSig(decl), true, decl.lo, decl.hi));
+    for (const IRSignal& signal : contract.signals) {
+        out_.items.push_back(itemOf(signal.sig, true, signal.lo, signal.hi));
     }
-    for (const RemedyShape& remedy : shape.remedies) {
-        out_.remedies.push_back(remedyItemOf(remedy));
+    for (const IRRemedy& remedy : contract.remedies) {
+        out_.remedies.push_back(remedyItemOf(contract, remedy));
     }
-    const auto course = lookup_.tables().courses.find(shape.decl);
-    if (course == lookup_.tables().courses.end() || shape.course == nullptr) {
+    if (!contract.course) {
         return std::move(out_);
     }
+    const IRCourse& course = *contract.course;
     std::vector<TyId> slotTypes;
-    for (const CourseSlot& slot : course->second.slots) {
+    for (const CourseSlot& slot : course.lowered.slots) {
         if (slot.type.isSet()) {
             slotTypes.push_back(slot.type);
         }
     }
     const SmallestValues smallest{lookup_, slotTypes};
-    for (const CourseSlot& slot : course->second.slots) {
-        out_.courseSlots.push_back(
-            courseSlotOf(slot.type, smallest, shape.course->lo, shape.course->hi));
+    for (const CourseSlot& slot : course.lowered.slots) {
+        out_.courseSlots.push_back(courseSlotOf(slot.type, smallest, course.lo, course.hi));
     }
     return std::move(out_);
 }
@@ -184,15 +180,14 @@ TypeTableItem TypeTableBuilder::itemOf(const CallableSig& sig, bool isSignal, st
 }
 
 // A remedy is handed its target's Ok value when it takes one at all
-TypeTableItem TypeTableBuilder::remedyItemOf(const RemedyShape& remedy) {
-    const RemedyDecl& decl = *remedy.decl;
+TypeTableItem TypeTableBuilder::remedyItemOf(const IRContract& contract, const IRRemedy& remedy) {
     TypeTableItem item;
-    if (remedyTakesValue(lookup_, remedy)) {
-        const TyId targetRet = lookup_.pledgeSig(*remedy.target).ret;
-        const TyId okType = lookup_.types().node(targetRet).args[0];
-        item.params.push_back(slotOf(okType, decl.lo, decl.hi));
+    if (remedy.takesValue && remedy.target >= 0) {
+        const IRPledge& target = contract.pledges[static_cast<std::size_t>(remedy.target)];
+        const TyId okType = lookup_.types().node(target.sig.ret).args[0];
+        item.params.push_back(slotOf(okType, remedy.lo, remedy.hi));
     }
-    item.ret = slotOf(lookup_.remedySig(decl).ret, decl.lo, decl.hi);
+    item.ret = slotOf(remedy.sig.ret, remedy.lo, remedy.hi);
     return item;
 }
 
@@ -224,19 +219,16 @@ Spelling TypeTableBuilder::namedSpelling(TyId type, std::set<std::string>& seen)
     if (!seen.insert(name).second) {
         return Spelling::Known;
     }
-    if (const RecordSig* record = recordOf(type)) {
+    if (const IRRecord* record = lookup_.recordOf(type)) {
         return fieldsSpelling(record->fields, seen);
     }
-    const SumDecl* sum = lookup_.sumOf(type);
+    const IRSum* sum = lookup_.sumOf(type);
     if (sum == nullptr) {
         return Spelling::Opaque;
     }
     Spelling spelling = Spelling::Known;
-    for (const Variant& variant : sum->variants) {
-        const VariantSig* payload = lookup_.sigs().variant(variant.name);
-        if (payload != nullptr && payload->owner == name) {
-            spelling = worse(spelling, fieldsSpelling(payload->fields, seen));
-        }
+    for (const IRVariant& variant : sum->variants) {
+        spelling = worse(spelling, fieldsSpelling(variant.fields, seen));
     }
     return spelling;
 }
@@ -248,14 +240,6 @@ Spelling TypeTableBuilder::fieldsSpelling(const std::vector<FieldSig>& fields,
         spelling = worse(spelling, spellingOf(field.type, seen));
     }
     return spelling;
-}
-
-// The fields of a declared record or a schema row, null for anything else
-const RecordSig* TypeTableBuilder::recordOf(TyId type) const {
-    if (lookup_.namedKind(type) != GlobalKind::Record) {
-        return nullptr;
-    }
-    return lookup_.sigs().record(lookup_.types().nameOf(type));
 }
 
 // The identity a node is shared under: the type as a conforming value sees
@@ -288,12 +272,12 @@ std::uint32_t TypeTableBuilder::indexOf(TyId type) {
         return found->second;
     }
     const TyNode node = lookup_.types().node(type);
-    if (const RecordSig* record = recordOf(type)) {
+    if (const IRRecord* record = lookup_.recordOf(type)) {
         const std::uint32_t index = reserve(std::move(key), recordTag, node.name);
         out_.nodes[index].kids = fieldIndices(record->fields);
         return index;
     }
-    if (const SumDecl* sum = lookup_.sumOf(type)) {
+    if (const IRSum* sum = lookup_.sumOf(type)) {
         const std::uint32_t index = reserve(std::move(key), sumTag, node.name);
         fillSum(index, *sum);
         return index;
@@ -329,31 +313,17 @@ std::vector<std::uint32_t> TypeTableBuilder::fieldIndices(const std::vector<Fiel
 // Variants in declaration order, the order their tags are numbered in. The
 // node is reached through its index each time, since walking a payload may
 // grow the table under it
-void TypeTableBuilder::fillSum(std::uint32_t index, const SumDecl& sum) {
-    for (const Variant& variant : sum.variants) {
-        const VariantSig* payload = lookup_.sigs().variant(variant.name);
-        const bool hasPayload = payload != nullptr && payload->owner == sum.name;
-        std::vector<std::uint32_t> fields =
-            hasPayload ? fieldIndices(payload->fields) : std::vector<std::uint32_t>{};
+void TypeTableBuilder::fillSum(std::uint32_t index, const IRSum& sum) {
+    for (const IRVariant& variant : sum.variants) {
+        std::vector<std::uint32_t> fields = fieldIndices(variant.fields);
         out_.nodes[index].variants.push_back(TypeTableVariant{variant.name, std::move(fields)});
     }
 }
 
 }  // namespace
 
-bool remedyTakesValue(const EmitLookup& lookup, const RemedyShape& remedy) {
-    if (!remedy.decl->param || remedy.target == nullptr) {
-        return false;
-    }
-    const TyId ret = lookup.pledgeSig(*remedy.target).ret;
-    if (lookup.kindOf(ret) != TyKind::Result) {
-        return false;
-    }
-    return lookup.kindOf(lookup.types().node(ret).args[0]) != TyKind::Unit;
-}
-
-ContractTypes buildContractTypes(const EmitLookup& lookup, const ContractShape& shape) {
-    return TypeTableBuilder{lookup}.run(shape);
+ContractTypes buildContractTypes(const IRLookup& lookup, const IRContract& contract) {
+    return TypeTableBuilder{lookup}.run(contract);
 }
 
 std::string_view shortTagName(std::string_view tag) {

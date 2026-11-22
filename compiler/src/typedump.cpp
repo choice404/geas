@@ -56,19 +56,19 @@ void appendItem(std::string& out, std::string_view kind, std::string_view name,
                       "\n"));
 }
 
-void appendItems(std::string& out, const ContractShape& shape, const ContractTypes& types) {
-    for (std::size_t i = 0; i < shape.pledges.size(); ++i) {
-        appendItem(out, "pledge", shape.pledges[i].decl->name, types.items[i]);
+void appendItems(std::string& out, const IRContract& contract, const ContractTypes& types) {
+    for (std::size_t i = 0; i < contract.pledges.size(); ++i) {
+        appendItem(out, "pledge", contract.pledges[i].name, types.items[i]);
     }
-    for (std::size_t i = 0; i < shape.signals.size(); ++i) {
-        appendItem(out, "signal", shape.signals[i].decl->name,
-                   types.items[shape.pledges.size() + i]);
+    for (std::size_t i = 0; i < contract.signals.size(); ++i) {
+        appendItem(out, "signal", contract.signals[i].name,
+                   types.items[contract.pledges.size() + i]);
     }
-    for (std::size_t i = 0; i < shape.vows.size(); ++i) {
-        out.append(joined("vow ", shape.vows[i]->name, " ", indexText(types.vows[i]), "\n"));
+    for (std::size_t i = 0; i < contract.vows.size(); ++i) {
+        out.append(joined("vow ", contract.vows[i].name, " ", indexText(types.vows[i]), "\n"));
     }
-    for (std::size_t i = 0; i < shape.remedies.size(); ++i) {
-        appendItem(out, "remedy", shape.remedies[i].decl->name, types.remedies[i]);
+    for (std::size_t i = 0; i < contract.remedies.size(); ++i) {
+        appendItem(out, "remedy", contract.remedies[i].name, types.remedies[i]);
     }
     for (std::size_t i = 0; i < types.courseSlots.size(); ++i) {
         out.append(joined("slot ", decimal(static_cast<std::int64_t>(i)), " ",
@@ -78,18 +78,21 @@ void appendItems(std::string& out, const ContractShape& shape, const ContractTyp
 
 }  // namespace
 
-std::expected<std::string, std::vector<Diagnostic>> dumpTypes(CheckedProgram& checked) {
+std::expected<std::string, std::vector<Diagnostic>> dumpTypes(const ModuleIR& ir) {
     std::vector<Diagnostic> faults;
-    const EmitLookup lookup{checked, faults};
     std::string out;
-    for (const ContractShape* shape : lookup.publicContracts()) {
-        const ContractTypes types = buildContractTypes(lookup, *shape);
-        out.append(joined("// types ", shape->decl->name, ": ",
+    for (const IRContract& contract : ir.contracts) {
+        if (contract.isInternal) {
+            continue;
+        }
+        const ContractTypes& types = contract.types;
+        faults.insert(faults.end(), contract.typeFaults.begin(), contract.typeFaults.end());
+        out.append(joined("// types ", contract.name, ": ",
                           decimal(static_cast<std::int64_t>(types.nodes.size())), " nodes\n"));
         for (std::size_t i = 0; i < types.nodes.size(); ++i) {
             appendNode(out, i, types.nodes[i]);
         }
-        appendItems(out, *shape, types);
+        appendItems(out, contract, types);
     }
     if (!faults.empty()) {
         return std::unexpected(std::move(faults));

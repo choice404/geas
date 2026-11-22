@@ -23,6 +23,7 @@
 #include "diagnostics.hpp"
 #include "loader.hpp"
 #include "resolve.hpp"
+#include "signature.hpp"
 #include "types.hpp"
 
 namespace geas {
@@ -30,11 +31,6 @@ namespace geas {
 // The tail a pledge type reports at a boundary position, after its spelling
 constexpr std::string_view pledgeBoundaryFault =
     "cannot cross the contract boundary; a pledge value holds a signed instance";
-
-struct FieldSig {
-    std::string name;
-    TyId type;
-};
 
 struct RecordSig {
     std::vector<FieldSig> fields;
@@ -49,13 +45,6 @@ struct VariantSig {
 struct VowSig {
     TyId type;
     bool hasInit;
-};
-
-// The lowered signature of a pledge, clause, signal, or remedy. A signal
-// returns Unit
-struct CallableSig {
-    std::vector<TyId> params;
-    TyId ret;
 };
 
 struct Sigs {

@@ -163,9 +163,9 @@ std::string camelCase(std::string_view name) {
     return out;
 }
 
-ProtoEmitter::ProtoEmitter(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics,
+ProtoEmitter::ProtoEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics,
                            std::string_view stem, bool isNarrow)
-    : lookup_{checked, diagnostics}, stem_{stem}, isNarrow_{isNarrow} {}
+    : lookup_{ir, diagnostics}, stem_{stem}, isNarrow_{isNarrow} {}
 
 void ProtoEmitter::top(std::string_view text) {
     out_.append(text);
@@ -178,8 +178,8 @@ bool ProtoEmitter::isSeen(std::string_view name) const {
 
 // The contract scoped message prefix: the contract's name when the file
 // declares more than one public contract, empty otherwise
-std::string ProtoEmitter::prefixOf(const ContractShape& shape) const {
-    return hasManyContracts_ ? shape.decl->name : std::string{};
+std::string ProtoEmitter::prefixOf(const IRContract& contract) const {
+    return hasManyContracts_ ? contract.name : std::string{};
 }
 
 // The request message name of one pledge. A pledge spelled sign is a legal
@@ -190,7 +190,7 @@ std::string ProtoEmitter::requestName(std::string_view prefix, std::string_view 
 }
 
 std::string ProtoEmitter::emit() && {
-    const std::vector<const ContractShape*> contracts = lookup_.publicContracts();
+    const std::vector<const IRContract*> contracts = lookup_.publicContracts();
     hasManyContracts_ = contracts.size() > 1;
     out_ = fillTemplate(headTemplate, {{"@STEM@", stem_},
                                        {"@PACKAGE@", packageOf(stem_)},
@@ -198,11 +198,11 @@ std::string ProtoEmitter::emit() && {
     bool hasWorkflow = false;
     bool hasSignals = false;
     bool hasCourse = false;
-    for (const ContractShape* shape : contracts) {
-        emitContractMessages(*shape);
-        hasWorkflow = hasWorkflow || hasWorkflowTail(*shape);
-        hasSignals = hasSignals || !shape->signals.empty();
-        hasCourse = hasCourse || shape->course != nullptr;
+    for (const IRContract* contract : contracts) {
+        emitContractMessages(*contract);
+        hasWorkflow = hasWorkflow || hasWorkflowTail(*contract);
+        hasSignals = hasSignals || !contract->signals.empty();
+        hasCourse = hasCourse || contract->course.has_value();
     }
     out_.append(hasWorkflow ? workflowStates : classicStates);
     out_.append(sharedMessages);
@@ -224,9 +224,9 @@ std::string ProtoEmitter::emit() && {
 // One contract's service: the session stream, one typed rpc per pledge of a
 // host driven contract, the signal rpcs, the shared lifecycle pair, and the
 // course read of an engine driven one
-void ProtoEmitter::emitService(const ContractShape& shape) {
-    const std::string prefix = prefixOf(shape);
-    top(joined("service ", shape.decl->name, " {"));
+void ProtoEmitter::emitService(const IRContract& contract) {
+    const std::string prefix = prefixOf(contract);
+    top(joined("service ", contract.name, " {"));
     top("  // Signs, then holds. The first event carries the signature; the stream");
     top("  // then stays open and empty for as long as the instance lives. Ending the");
     top("  // stream, by close, by cancel, or by dying, ends the instance.");
@@ -236,20 +236,20 @@ void ProtoEmitter::emitService(const ContractShape& shape) {
     top("  // instance's life, and its first event carries the signature.");
     top(joined("  rpc Resume(", prefix, "ResumeRequest) returns (stream ", prefix,
                "SessionEvent);"));
-    if (shape.course != nullptr) {
+    if (contract.course) {
         top("  // Engine driven: the contract's course runs its pledges, so a client");
         top("  // starts the instance with Session and moves it on with its signals.");
     } else {
-        for (const PledgeShape& pledge : shape.pledges) {
-            const std::string camel = camelCase(pledge.decl->name);
-            const std::string declared = returnName(lookup_.pledgeSig(*pledge.decl).ret);
+        for (const IRPledge& pledge : contract.pledges) {
+            const std::string camel = camelCase(pledge.name);
+            const std::string declared = returnName(pledge.sig.ret);
             top(joined("  rpc ", camel, "(", requestName(prefix, camel), ") returns (",
                        declared.empty() ? fallbackReturn : std::string_view{declared}, ");"));
         }
     }
-    emitSignalRpcs(shape, prefix);
+    emitSignalRpcs(contract, prefix);
     top("  rpc GetPartial(PartialRequest) returns (PartialReply);");
-    if (shape.course != nullptr) {
+    if (contract.course) {
         top("  // Where the course stands, read without waiting on it.");
         top("  rpc GetCourse(CourseRequest) returns (CourseReply);");
     }

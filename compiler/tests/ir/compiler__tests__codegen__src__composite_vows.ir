@@ -1,0 +1,164 @@
+module
+  record 0 Point { x: Int, y: Int }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 Color
+    tag 0 Red
+    tag 1 Green
+  sum 1 Shape
+    tag 0 Dot
+    tag 1 Circle(center: Point, radius: Float)
+  globals
+    Canvas contract 0 package 0
+    Circle variant 1 tag 1 package 0
+    Color sum 0 package 0
+    Dot variant 1 tag 0 package 0
+    Green variant 0 tag 1 package 0
+    PartialResult record 1 package 0
+    Point record 0 package 0
+    Red variant 0 tag 0 package 0
+    Shape sum 1 package 0
+  contract Canvas version 1 package 0
+    shape hash 0x584f219bcd738dc7
+    shape contract Canvas;vow name:S;vow origin:NPoint;vow color:NColor;vow shape:NShape;vow points:L(NPoint);vow weights:M(S,I);vow pair:T(I,S);vow maybe:O(D);vow none:O(NPoint);vow outcome:R(V,NColor);vow table:M(I,L(S));vow scale:F;pledge area:()->R(F,NColor);pledge first:()->R(NPoint,NColor);type Color=Red|Green;type Point{x:I,y:I};type Shape=Dot|Circle(center:NPoint,radius:F);
+    layout Color =Red|Green
+    layout Point {x:I,y:I}
+    layout Shape =Dot|Circle(center:NPoint,radius:F)
+    vow 0 name: String default
+      string "canvas" : String
+    vow 1 origin: Point default
+      record Point : Point
+        field y
+          unary neg : Int
+            int 2 : Int
+        field x
+          int 1 : Int
+    vow 2 color: Color default
+      name Green : Color [variant value]
+    vow 3 shape: Shape default
+      call : Shape [variant call]
+        name Circle : ?
+        arg
+          record Point : Point
+            field x
+              int 0 : Int
+            field y
+              int 0 : Int
+        arg
+          float 1.5 : Float
+    vow 4 points: List<Point> default
+      list : List<Point>
+        record Point : Point
+          field x
+            int 1 : Int
+          field y
+            int 2 : Int
+    vow 5 weights: Map<String, Int> default
+      map new Map<String, Int> : Map<String, Int>
+    vow 6 pair: Tuple<Int, String> default
+      tuple : Tuple<Int, String>
+        int 7 : Int
+        string "seven" : String
+    vow 7 maybe: Option<Duration> default
+      wrap Some : Option<Duration>
+        duration 30000ms : Duration
+    vow 8 none: Option<Point> default
+      none : Option<Point>
+    vow 9 outcome: Result<Unit, Color> default
+      wrap Err : Result<Unit, Color>
+        name Red : Color [variant value]
+    vow 10 table: Map<Int, List<String>>
+    vow 11 scale: Float default
+      float 2.5 : Float
+    pledge row 0 area() -> Result<Float, Color> loose
+      mangled __geas_ash_6Canvas_4area_654c72833758319a_v1
+      signature ()->R(F,NColor) hash 0x654c72833758319a
+      body
+        let r
+          match : Float
+            name shape : Shape [vow]
+            arm
+              pattern bind Dot : Shape
+              float 0.0 : Float
+            arm
+              pattern variant Circle : Shape
+                pattern bind center : Point
+                pattern bind radius : Float
+              name radius : Float [local]
+        return
+          wrap Ok : Result<Float, Color>
+            binary add : Float
+              binary mul : Float
+                name r : Float [local]
+                name r : Float [local]
+              binary mul : Float
+                float 0.0 : Float
+                name scale : Float [vow]
+    pledge row 1 first() -> Result<Point, Color> loose
+      mangled __geas_ash_6Canvas_5first_bd254a8748e298c0_v1
+      signature ()->R(NPoint,NColor) hash 0xbd254a8748e298c0
+      body
+        if
+          binary eq : Bool
+            call : Int [len call]
+              name len : ?
+              arg
+                name points : List<Point> [vow]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Point, Color>
+                name color : Color [vow]
+        return
+          wrap Ok : Result<Point, Color>
+            index : Point
+              name points : List<Point> [vow]
+              int 0 : Int
+    members
+      area pledge 0 loose
+      color vow 2 loose
+      first pledge 1 loose
+      maybe vow 7 loose
+      name vow 0 loose
+      none vow 8 loose
+      origin vow 1 loose
+      outcome vow 9 loose
+      pair vow 6 loose
+      points vow 4 loose
+      scale vow 11 loose
+      shape vow 3 loose
+      table vow 10 loose
+      weights vow 5 loose
+    requirements default
+      atom 0 area fulfilled sub -1 row 0
+      atom 1 first fulfilled sub -1 row 1
+      atom 2 area broken sub -1 row 0
+      atom 3 first broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RECORD Point [2, 2]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_SUM Color []
+        variant Red []
+        variant Green []
+      node 4 GEAS_TY_SUM Shape []
+        variant Dot []
+        variant Circle [1, 5]
+      node 5 GEAS_TY_FLOAT []
+      node 6 GEAS_TY_LIST [1]
+      node 7 GEAS_TY_MAP [0, 2]
+      node 8 GEAS_TY_TUPLE [2, 0]
+      node 9 GEAS_TY_OPTION [2]
+      node 10 GEAS_TY_OPTION [1]
+      node 11 GEAS_TY_RESULT [12, 3]
+      node 12 GEAS_TY_UNIT []
+      node 13 GEAS_TY_MAP [2, 14]
+      node 14 GEAS_TY_LIST [0]
+      node 15 GEAS_TY_RESULT [5, 3]
+      node 16 GEAS_TY_RESULT [1, 3]
+      item [] -> 15
+      item [] -> 16
+      vows [0, 1, 3, 4, 6, 7, 8, 9, 10, 11, 13, 5]
+      course slots []

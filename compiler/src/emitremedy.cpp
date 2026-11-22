@@ -5,7 +5,6 @@
 // binds by "Contract.remedy" or its mangled name, the way an abstract pledge
 // does. The descriptor's workflow tail closes the file's view of a contract
 #include "emitc.hpp"
-#include "attributes.hpp"
 #include "emittext.hpp"
 
 namespace geas {
@@ -19,7 +18,7 @@ std::string countOf(std::size_t count) {
 }  // namespace
 
 // The parameter checks and bindings of one frame, the argument count first
-void CEmitter::emitFrameChecks(const std::vector<Field>& params, const CallableSig& sig) {
+void CEmitter::emitFrameChecks(const std::vector<std::string>& params, const CallableSig& sig) {
     line(joined("if (nargs != ", countOf(params.size()), ") return GEAS_ERR_TYPE;"));
     for (std::size_t i = 0; i < params.size(); ++i) {
         const TyId type = i < sig.params.size() ? sig.params[i] : unknown();
@@ -28,30 +27,29 @@ void CEmitter::emitFrameChecks(const std::vector<Field>& params, const CallableS
         if (!tag.empty()) {
             line(joined("if (args[", index, "].ty != ", tag, ") return GEAS_ERR_TYPE;"));
         }
-        declare(params[i].name, joined("args[", index, "]"), type);
+        declare(params[i], joined("args[", index, "]"), type);
     }
 }
 
 // Emits one remedy thunk. A body that runs off its end reports Unit, which
 // the remedy pass reads as success the way it reads an Ok
-void CEmitter::emitRemedyThunk(const RemedyShape& remedy) {
-    const RemedyDecl& decl = *remedy.decl;
-    const CallableSig sig = lookup_.remedySig(decl);
-    beginBody(sig.ret, decl.lo, decl.hi);
+void CEmitter::emitRemedyThunk(const IRRemedy& remedy) {
+    const CallableSig& sig = remedy.sig;
+    beginBody(sig.ret, remedy.lo, remedy.hi);
     bool hasBindingAttrs = false;
-    for (const Attr& attr : decl.attrs) {
-        hasBindingAttrs = hasBindingAttrs || isBuiltinAttr(attr.key, AttrTarget::Remedy);
+    for (const IRAttr& attr : remedy.attrs) {
+        hasBindingAttrs = hasBindingAttrs || attr.isBuiltin;
     }
     if (hasBindingAttrs) {
-        lookup_.unsupported(decl.lo, decl.hi, "remedy attributes in a compiled module");
+        lookup_.unsupported(remedy.lo, remedy.hi, "remedy attributes in a compiled module");
     }
-    std::vector<Field> params;
-    if (decl.param) {
-        params.push_back(*decl.param);
+    std::vector<std::string> params;
+    if (remedy.param) {
+        params.push_back(*remedy.param);
     }
     pushScope();
     emitFrameChecks(params, sig);
-    genBlock(*decl.body);
+    genBlock(*remedy.body);
     popScope();
     top(joined("static GeasStatus ", remedy.mangled,
                "(void* ctx, const GeasValue* args, size_t nargs,"));
@@ -63,65 +61,54 @@ void CEmitter::emitRemedyThunk(const RemedyShape& remedy) {
 }
 
 // The pledges table index of the pledge a remedy undoes
-std::int64_t CEmitter::remedyTargetIndex(const ContractShape& shape,
-                                         const RemedyShape& remedy) const {
-    for (std::size_t i = 0; i < shape.pledges.size(); ++i) {
-        if (shape.pledges[i].decl == remedy.target) {
-            return static_cast<std::int64_t>(i);
-        }
+std::int64_t CEmitter::remedyTargetIndex(const IRRemedy& remedy) const {
+    if (remedy.target >= 0) {
+        return remedy.target;
     }
-    lookup_.fault(remedy.decl->lo, remedy.decl->hi,
-                  joined("codegen: remedy '", remedy.decl->name, "' names no pledge of the table"));
+    lookup_.fault(remedy.lo, remedy.hi,
+                  joined("codegen: remedy '", remedy.name, "' names no pledge of the table"));
     return 0;
-}
-
-// Whether the remedy is handed its target's Ok value: it declared the
-// parameter and the target answers a Result whose Ok carries a value
-bool CEmitter::remedyTakesValue(const RemedyShape& remedy) const {
-    return geas::remedyTakesValue(lookup_, remedy);
 }
 
 // The remedy table, NULL when the contract declares no remedy. The arrays
 // each remedy's terms point at land first
-std::string CEmitter::emitRemedyTable(const ContractShape& shape) {
-    if (shape.remedies.empty()) {
+std::string CEmitter::emitRemedyTable(const IRContract& contract) {
+    if (contract.remedies.empty()) {
         return "NULL";
     }
     std::vector<std::string> rows;
-    for (std::size_t i = 0; i < shape.remedies.size(); ++i) {
-        const RemedyShape& remedy = shape.remedies[i];
-        const RemedyDecl& decl = *remedy.decl;
+    for (std::size_t i = 0; i < contract.remedies.size(); ++i) {
+        const IRRemedy& remedy = contract.remedies[i];
         const std::string terms =
-            termEntry(shape, decl.terms, joined("remedy_", countOf(i)), decl.lo, decl.hi);
-        const std::string_view thunk = decl.body ? std::string_view{remedy.mangled} : "NULL";
-        rows.push_back(joined("    { \"", decl.name, "\", \"", remedy.mangled, "\", ",
-                              decimal(remedyTargetIndex(shape, remedy)), ", ",
-                              remedyTakesValue(remedy) ? "1" : "0", ", ", thunk, ", ", terms,
-                              " },"));
+            termEntry(contract, remedy.terms, joined("remedy_", countOf(i)), remedy.lo, remedy.hi);
+        const std::string_view thunk = remedy.body ? std::string_view{remedy.mangled} : "NULL";
+        rows.push_back(joined("    { \"", remedy.name, "\", \"", remedy.mangled, "\", ",
+                              decimal(remedyTargetIndex(remedy)), ", ",
+                              remedy.takesValue ? "1" : "0", ", ", thunk, ", ", terms, " },"));
     }
-    top(joined("static const GeasRemedyDesc ", contractStem(shape.decl->name), "_remedies[] = {"));
+    top(joined("static const GeasRemedyDesc ", contractStem(contract.name), "_remedies[] = {"));
     for (const std::string& row : rows) {
         top(row);
     }
     top("};");
     top("");
-    return joined(contractStem(shape.decl->name), "_remedies");
+    return joined(contractStem(contract.name), "_remedies");
 }
 
 // Every workflow table of one contract and the descriptor lines that point
 // at them, empty for a contract outside the workflow surface
-std::vector<std::string> CEmitter::emitWorkflowTail(const ContractShape& shape) {
-    if (!hasWorkflowTail(shape)) {
+std::vector<std::string> CEmitter::emitWorkflowTail(const IRContract& contract) {
+    if (!hasWorkflowTail(contract)) {
         return {};
     }
-    const std::string kinds = emitKinds(shape);
-    const std::string terms = emitPledgeTerms(shape);
-    const std::string subTerms = emitSubTerms(shape);
-    const std::string remedies = emitRemedyTable(shape);
-    const std::int64_t termMilliseconds = shape.termMilliseconds.value_or(0);
+    const std::string kinds = emitKinds(contract);
+    const std::string terms = emitPledgeTerms(contract);
+    const std::string subTerms = emitSubTerms(contract);
+    const std::string remedies = emitRemedyTable(contract);
+    const std::int64_t termMilliseconds = contract.termMilliseconds.value_or(0);
     return {
         joined("    ", kinds, ", ", terms, ", ", subTerms, ","),
-        joined("    ", countOf(shape.remedies.size()), ", ", remedies, ","),
+        joined("    ", countOf(contract.remedies.size()), ", ", remedies, ","),
         joined("    ", decimal(termMilliseconds), ","),
     };
 }

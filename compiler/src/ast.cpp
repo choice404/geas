@@ -1,4 +1,5 @@
-// The arena helpers of the syntax tree, see ast.hpp
+// The arena helpers of the syntax tree and the body arenas, see ast.hpp and
+// bodyarena.hpp
 #include "ast.hpp"
 
 #include <utility>
@@ -22,23 +23,23 @@ const Node& nodeAt(const std::vector<Node>& arena, Id id) {
 
 }  // namespace
 
-ExprId Ast::addExpr(Expr node) {
+ExprId BodyArena::addExpr(Expr node) {
     return pushNode<ExprId>(exprs, std::move(node));
 }
 
-StmtId Ast::addStmt(Stmt node) {
+StmtId BodyArena::addStmt(Stmt node) {
     return pushNode<StmtId>(stmts, std::move(node));
 }
 
-TypeId Ast::addType(Type node) {
+TypeId BodyArena::addType(Type node) {
     return pushNode<TypeId>(types, std::move(node));
 }
 
-PatternId Ast::addPattern(Pattern node) {
+PatternId BodyArena::addPattern(Pattern node) {
     return pushNode<PatternId>(patterns, std::move(node));
 }
 
-BlockId Ast::addBlock(Block node) {
+BlockId BodyArena::addBlock(Block node) {
     return pushNode<BlockId>(blocks, std::move(node));
 }
 
@@ -46,23 +47,23 @@ ReqId Ast::addReq(ReqNode node) {
     return pushNode<ReqId>(reqs, std::move(node));
 }
 
-const Expr& Ast::expr(ExprId id) const {
+const Expr& BodyArena::expr(ExprId id) const {
     return nodeAt(exprs, id);
 }
 
-const Stmt& Ast::stmt(StmtId id) const {
+const Stmt& BodyArena::stmt(StmtId id) const {
     return nodeAt(stmts, id);
 }
 
-const Type& Ast::type(TypeId id) const {
+const Type& BodyArena::type(TypeId id) const {
     return nodeAt(types, id);
 }
 
-const Pattern& Ast::pattern(PatternId id) const {
+const Pattern& BodyArena::pattern(PatternId id) const {
     return nodeAt(patterns, id);
 }
 
-const Block& Ast::block(BlockId id) const {
+const Block& BodyArena::block(BlockId id) const {
     return nodeAt(blocks, id);
 }
 

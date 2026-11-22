@@ -1,7 +1,8 @@
 // The geas syntax tree. The body level nodes and their typed ids are in
-// astnode.hpp; this header adds the declarations, which are plain values in
-// source order, and the Ast that owns every arena. A node is added through
-// the add helpers, which hand back the id of the new slot
+// astnode.hpp and the arenas that hold them in bodyarena.hpp; this header
+// adds the declarations, which are plain values in source order, and the
+// Ast that owns every arena. A node is added through the add helpers, which
+// hand back the id of the new slot
 #pragma once
 
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "astnode.hpp"
+#include "bodyarena.hpp"
 
 namespace geas {
 
@@ -247,29 +249,15 @@ struct ContractDecl {
 
 using Decl = std::variant<RecordDecl, SumDecl, ProvisionalDecl, ContractDecl, AttributeDecl>;
 
-// A parsed file and the arenas its ids point into
-struct Ast {
-    std::vector<Expr> exprs;
-    std::vector<Stmt> stmts;
-    std::vector<Type> types;
-    std::vector<Pattern> patterns;
-    std::vector<Block> blocks;
+// A parsed file: the body arenas its ids point into, the requirements
+// formulas, and the declarations
+struct Ast : BodyArena {
     std::vector<ReqNode> reqs;
     std::vector<Import> imports;
     std::vector<Decl> decls;
 
-    ExprId addExpr(Expr expr);
-    StmtId addStmt(Stmt stmt);
-    TypeId addType(Type type);
-    PatternId addPattern(Pattern pattern);
-    BlockId addBlock(Block block);
     ReqId addReq(ReqNode req);
 
-    const Expr& expr(ExprId id) const;
-    const Stmt& stmt(StmtId id) const;
-    const Type& type(TypeId id) const;
-    const Pattern& pattern(PatternId id) const;
-    const Block& block(BlockId id) const;
     const ReqNode& req(ReqId id) const;
 };
 

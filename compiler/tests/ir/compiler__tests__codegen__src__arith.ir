@@ -1,0 +1,176 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 E
+    tag 0 Bad
+  globals
+    Arith contract 0 package 0
+    Bad variant 0 tag 0 package 0
+    E sum 0 package 0
+    PartialResult record 0 package 0
+  contract Arith version 1 package 0
+    shape hash 0xd15ff8cd98dcc9db
+    shape contract Arith;pledge ints:(I,I)->R(I,NE);pledge uints:(U,U)->R(U,NE);pledge bytes:(Y,Y)->R(Y,NE);pledge spans:(D,W,I)->R(D,NE);pledge floats:(F,F)->R(F,NE);pledge unit:()->R(V,NE);pledge done:()->R(V,NE);pledge text:()->O(S);type E=Bad;
+    layout E =Bad
+    pledge row 0 ints(a: Int, b: Int) -> Result<Int, E> loose
+      mangled __geas_ash_5Arith_4ints_513b2f8cc526b7ce_v1
+      signature (I,I)->R(I,NE) hash 0x513b2f8cc526b7ce
+      body
+        return
+          wrap Ok : Result<Int, E>
+            binary mod : Int
+              binary div : Int
+                unary neg : Int
+                  binary sub : Int
+                    binary add : Int
+                      name a : Int [local]
+                      name b : Int [local]
+                    binary mul : Int
+                      name a : Int [local]
+                      name b : Int [local]
+                name b : Int [local]
+              name a : Int [local]
+    pledge row 1 uints(a: UInt, b: UInt) -> Result<UInt, E> loose
+      mangled __geas_ash_5Arith_5uints_22bac5827d79dcaa_v1
+      signature (U,U)->R(U,NE) hash 0x22bac5827d79dcaa
+      body
+        return
+          wrap Ok : Result<UInt, E>
+            binary mod : UInt
+              binary div : UInt
+                binary sub : UInt
+                  binary add : UInt
+                    name a : UInt [local]
+                    name b : UInt [local]
+                  binary mul : UInt
+                    name a : UInt [local]
+                    name b : UInt [local]
+                name b : UInt [local]
+              name a : UInt [local]
+    pledge row 2 bytes(a: Byte, b: Byte) -> Result<Byte, E> loose
+      mangled __geas_ash_5Arith_5bytes_a9ed59ebbb62ad9e_v1
+      signature (Y,Y)->R(Y,NE) hash 0xa9ed59ebbb62ad9e
+      body
+        return
+          wrap Ok : Result<Byte, E>
+            binary mod : Byte
+              binary div : Byte
+                binary sub : Byte
+                  binary add : Byte
+                    name a : Byte [local]
+                    name b : Byte [local]
+                  binary mul : Byte
+                    name a : Byte [local]
+                    name b : Byte [local]
+                name b : Byte [local]
+              name a : Byte [local]
+    pledge row 3 spans(d: Duration, t: Time, n: Int) -> Result<Duration, E> loose
+      mangled __geas_ash_5Arith_5spans_9ef285bee7e8fd05_v1
+      signature (D,W,I)->R(D,NE) hash 0x9ef285bee7e8fd05
+      body
+        let later
+          binary sub : Time
+            binary add : Time
+              name t : Time [local]
+              name d : Duration [local]
+            binary mul : Duration
+              name d : Duration [local]
+              name n : Int [local]
+        return
+          wrap Ok : Result<Duration, E>
+            unary neg : Duration
+              binary sub : Duration
+                name later : Time [local]
+                name t : Time [local]
+    pledge row 4 floats(a: Float, b: Float) -> Result<Float, E> loose
+      mangled __geas_ash_5Arith_6floats_d0fbead3fdfe246d_v1
+      signature (F,F)->R(F,NE) hash 0xd0fbead3fdfe246d
+      body
+        return
+          wrap Ok : Result<Float, E>
+            binary div : Float
+              unary neg : Float
+                binary sub : Float
+                  binary add : Float
+                    name a : Float [local]
+                    name b : Float [local]
+                  binary mul : Float
+                    name a : Float [local]
+                    name b : Float [local]
+              name b : Float [local]
+    pledge row 5 unit() -> Result<Unit, E> loose
+      mangled __geas_ash_5Arith_4unit_450a5eb9c7d6d18f_v1
+      signature ()->R(V,NE) hash 0x450a5eb9c7d6d18f
+      body
+        let u
+          name Unit : Unit
+        return
+          wrap Ok : Result<Unit, E>
+            name u : Unit [local]
+    pledge row 6 done() -> Result<Unit, E> loose
+      mangled __geas_ash_5Arith_4done_450a5eb9c7d6d18f_v1
+      signature ()->R(V,NE) hash 0x450a5eb9c7d6d18f
+      body
+        return
+          wrap Ok : Result<Unit, E>
+            name Unit : Unit
+    pledge row 7 text() -> Option<String> loose
+      mangled __geas_ash_5Arith_4text_a6644dba614c4502_v1
+      signature ()->O(S) hash 0xa6644dba614c4502
+      body
+        return
+          wrap Some : Option<String>
+            string "what??/ now??= and ?? then?" : String
+    members
+      bytes pledge 2 loose
+      done pledge 6 loose
+      floats pledge 4 loose
+      ints pledge 0 loose
+      spans pledge 3 loose
+      text pledge 7 loose
+      uints pledge 1 loose
+      unit pledge 5 loose
+    requirements default
+      atom 0 ints fulfilled sub -1 row 0
+      atom 1 uints fulfilled sub -1 row 1
+      atom 2 bytes fulfilled sub -1 row 2
+      atom 3 spans fulfilled sub -1 row 3
+      atom 4 floats fulfilled sub -1 row 4
+      atom 5 unit fulfilled sub -1 row 5
+      atom 6 done fulfilled sub -1 row 6
+      atom 7 text fulfilled sub -1 row 7
+      atom 8 ints broken sub -1 row 0
+      atom 9 uints broken sub -1 row 1
+      atom 10 bytes broken sub -1 row 2
+      atom 11 spans broken sub -1 row 3
+      atom 12 floats broken sub -1 row 4
+      atom 13 unit broken sub -1 row 5
+      atom 14 done broken sub -1 row 6
+      atom 15 text broken sub -1 row 7
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and
+      partial
+      break atom 8 atom 9 and atom 10 and atom 11 and atom 12 and atom 13 and atom 14 and atom 15 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM E []
+        variant Bad []
+      node 3 GEAS_TY_UINT []
+      node 4 GEAS_TY_RESULT [3, 2]
+      node 5 GEAS_TY_BYTE []
+      node 6 GEAS_TY_RESULT [5, 2]
+      node 7 GEAS_TY_FLOAT []
+      node 8 GEAS_TY_RESULT [7, 2]
+      node 9 GEAS_TY_RESULT [10, 2]
+      node 10 GEAS_TY_UNIT []
+      node 11 GEAS_TY_OPTION [12]
+      node 12 GEAS_TY_STRING []
+      item [0, 0] -> 1
+      item [3, 3] -> 4
+      item [5, 5] -> 6
+      item [0, 0, 0] -> 1
+      item [7, 7] -> 8
+      item [] -> 9
+      item [] -> 9
+      item [] -> 11
+      vows []
+      course slots []

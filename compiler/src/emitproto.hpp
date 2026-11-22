@@ -26,9 +26,8 @@
 #include <string_view>
 #include <vector>
 
-#include "check.hpp"
 #include "diagnostics.hpp"
-#include "emitlookup.hpp"
+#include "irlookup.hpp"
 
 namespace geas {
 
@@ -41,7 +40,7 @@ std::string camelCase(std::string_view name);
 
 class ProtoEmitter {
 public:
-    ProtoEmitter(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics,
+    ProtoEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics,
                  std::string_view stem, bool isNarrow);
 
     /**
@@ -55,8 +54,8 @@ private:
     // The file frame and the services, emitproto.cpp
     void top(std::string_view text);
     bool isSeen(std::string_view name) const;
-    void emitService(const ContractShape& shape);
-    std::string prefixOf(const ContractShape& shape) const;
+    void emitService(const IRContract& contract);
+    std::string prefixOf(const IRContract& contract) const;
     std::string requestName(std::string_view prefix, std::string_view camel) const;
 
     // Types on the wire, emitprototype.cpp
@@ -77,33 +76,33 @@ private:
 
     // Declared records and sums, emitprotodecl.cpp
     std::string ensureRecord(std::string_view name, std::int64_t lo, std::int64_t hi);
-    std::string ensureSum(const SumDecl& sum, std::int64_t lo, std::int64_t hi);
-    void emitPlainSum(const SumDecl& sum);
-    bool emitArmMessages(const SumDecl& sum, std::int64_t lo, std::int64_t hi);
+    std::string ensureSum(const IRSum& sum, std::int64_t lo, std::int64_t hi);
+    void emitPlainSum(const IRSum& sum);
+    bool emitArmMessages(const IRSum& sum, std::int64_t lo, std::int64_t hi);
     std::string fieldLine(std::string_view name, TyId type, std::int64_t number, std::int64_t lo,
                           std::int64_t hi);
     bool buildFieldLines(const std::vector<FieldSig>& fields, std::int64_t lo, std::int64_t hi,
                          std::vector<std::string>& lines);
 
     // One contract's messages, emitprotomsg.cpp
-    void emitContractMessages(const ContractShape& shape);
-    std::vector<std::string> vowSpellings(const ContractShape& shape);
+    void emitContractMessages(const IRContract& contract);
+    std::vector<std::string> vowSpellings(const IRContract& contract);
     std::string_view vowLabel(TyId type) const;
     bool isBridgedComposite(TyKind kind) const;
-    void emitSignRequest(const ContractShape& shape, std::string_view prefix,
+    void emitSignRequest(const IRContract& contract, std::string_view prefix,
                          const std::vector<std::string>& spellings);
-    void emitSigned(const ContractShape& shape, std::string_view prefix,
+    void emitSigned(const IRContract& contract, std::string_view prefix,
                     const std::vector<std::string>& spellings);
     void emitSessionMessages(std::string_view prefix);
-    std::string ensureReturn(const PledgeDecl& pledge, TyId ret);
+    std::string ensureReturn(const IRPledge& pledge, TyId ret);
     std::string ensureResult(TyId ret, std::int64_t lo, std::int64_t hi);
-    void emitRequestMessage(const PledgeDecl& pledge, std::string_view prefix);
+    void emitRequestMessage(const IRPledge& pledge, std::string_view prefix);
 
     // The signal rpcs and their requests, emitprotosignal.cpp
-    void emitSignalRequests(const ContractShape& shape, std::string_view prefix);
-    void emitSignalRpcs(const ContractShape& shape, std::string_view prefix);
+    void emitSignalRequests(const IRContract& contract, std::string_view prefix);
+    void emitSignalRpcs(const IRContract& contract, std::string_view prefix);
 
-    EmitLookup lookup_;
+    IRLookup lookup_;
     std::string stem_;
     std::string out_;
     std::vector<std::string> seen_;

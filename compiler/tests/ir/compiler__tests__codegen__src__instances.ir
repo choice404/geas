@@ -1,0 +1,359 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Counter contract 0 package 0
+    Driver contract 2 package 0
+    Duo contract 1 package 0
+    PartialResult record 0 package 0
+  contract Counter version 1 package 0
+    shape hash 0x9dc6263dd1d7802c
+    shape contract Counter;vow label:S;pledge bump:(I)->R(I,I);
+    vow 0 label: String default
+      string "counter" : String
+    pledge row 0 bump(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_7Counter_4bump_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        if
+          binary lt : Bool
+            name n : Int [local]
+            int 0 : Int
+          then
+            return
+              wrap Err : Result<Int, Int>
+                int 1 : Int
+        return
+          wrap Ok : Result<Int, Int>
+            binary add : Int
+              name n : Int [local]
+              int 1 : Int
+    members
+      bump pledge 0 loose
+      label vow 0 loose
+    requirements default
+      atom 0 bump fulfilled sub -1 row 0
+      atom 1 bump broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 1]
+      item [1] -> 2
+      vows [0]
+      course slots []
+  contract Duo version 1 package 0
+    shape hash 0xa3a37e10b477117b
+    shape contract Duo;pledge first:(I)->R(B,I);pledge second:(I)->R(B,I);requirements fulfill=(first&second),partial=(first|second),break=-;
+    pledge row 0 first(x: Int) -> Result<Bool, Int> loose
+      mangled __geas_ash_3Duo_5first_6476b0de7e2a50f8_v1
+      signature (I)->R(B,I) hash 0x6476b0de7e2a50f8
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            binary gt : Bool
+              name x : Int [local]
+              int 0 : Int
+    pledge row 1 second(x: Int) -> Result<Bool, Int> loose
+      mangled __geas_ash_3Duo_6second_6476b0de7e2a50f8_v1
+      signature (I)->R(B,I) hash 0x6476b0de7e2a50f8
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            bool true : Bool
+    members
+      first pledge 0 loose
+      second pledge 1 loose
+    requirements written
+      atom 0 first fulfilled sub -1 row 0
+      atom 1 second fulfilled sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial atom 0 atom 1 or
+      break
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [2, 0]
+      node 2 GEAS_TY_BOOL []
+      item [0] -> 1
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Driver version 1 package 0
+    shape hash 0x2061b7ef174bc0d4
+    shape contract Driver;vow park_dsn:S;pledge walk:()->R(S,I);pledge panel:()->R(S,I);pledge bad_park:()->R(B,I);pledge bad_resume:()->R(B,I);
+    vow 0 park_dsn: String default
+      string "file:target/lifecycle.db" : String
+    pledge row 0 walk() -> Result<String, Int> loose
+      mangled __geas_ash_6Driver_4walk_69ed26b4d4c6574a_v1
+      signature ()->R(S,I) hash 0x69ed26b4d4c6574a
+      body
+        let c
+          call : Counter [sign call]
+            member .sign : ?
+              name Counter : ?
+            arg label
+              string "alpha" : String
+        let s0
+          call : String [instance builtin call]
+            member .status : ?
+              name c : Counter [local]
+        let before
+          member .label : String [instance vow]
+            name c : Counter [local]
+        let r
+          call : Result<Int, Int> [instance pledge call]
+            member .bump : ?
+              name c : Counter [local]
+            arg
+              int 1 : Int
+        expr
+          match : Unit
+            name r : Result<Int, Int> [local]
+            arm
+              pattern Ok : Result<Int, Int>
+                pattern bind v : Int
+              block
+                if
+                  binary ne : Bool
+                    name v : Int [local]
+                    int 2 : Int
+                  then
+                    return
+                      wrap Err : Result<String, Int>
+                        int 10 : Int
+            arm
+              pattern Err : Result<Int, Int>
+                pattern bind e : Int
+              block
+                return
+                  wrap Err : Result<String, Int>
+                    name e : Int [local]
+        let s1
+          call : String [instance builtin call]
+            member .status : ?
+              name c : Counter [local]
+        expr
+          call : Unit [instance builtin call]
+            member .park : ?
+              name c : Counter [local]
+            arg
+              name park_dsn : String [vow]
+            arg
+              string "walk-1" : String
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name c : Counter [local]
+        let d
+          call : Counter [resume call]
+            member .resume : ?
+              name Counter : ?
+            arg
+              name park_dsn : String [vow]
+            arg
+              string "walk-1" : String
+        let s2
+          call : String [instance builtin call]
+            member .status : ?
+              name d : Counter [local]
+        let later
+          member .label : String [instance vow]
+            name d : Counter [local]
+        let r2
+          call : Result<Int, Int> [instance pledge call]
+            member .bump : ?
+              name d : Counter [local]
+            arg
+              int 4 : Int
+        expr
+          match : Unit
+            name r2 : Result<Int, Int> [local]
+            arm
+              pattern Ok : Result<Int, Int>
+                pattern bind v2 : Int
+              block
+                if
+                  binary ne : Bool
+                    name v2 : Int [local]
+                    int 5 : Int
+                  then
+                    return
+                      wrap Err : Result<String, Int>
+                        int 11 : Int
+            arm
+              pattern Err : Result<Int, Int>
+                pattern bind e2 : Int
+              block
+                return
+                  wrap Err : Result<String, Int>
+                    name e2 : Int [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name d : Counter [local]
+        return
+          wrap Ok : Result<String, Int>
+            binary add : String
+              binary add : String
+                binary add : String
+                  binary add : String
+                    binary add : String
+                      binary add : String
+                        binary add : String
+                          binary add : String
+                            name s0 : String [local]
+                            string "," : String
+                          name s1 : String [local]
+                        string "," : String
+                      name s2 : String [local]
+                    string "," : String
+                  name before : String [local]
+                string "," : String
+              name later : String [local]
+    pledge row 1 panel() -> Result<String, Int> loose
+      mangled __geas_ash_6Driver_5panel_69ed26b4d4c6574a_v1
+      signature ()->R(S,I) hash 0x69ed26b4d4c6574a
+      body
+        let d
+          call : Duo [sign call]
+            member .sign : ?
+              name Duo : ?
+        let p0
+          call : PartialResult [instance builtin call]
+            member .partial : ?
+              name d : Duo [local]
+        let r
+          call : Result<Bool, Int> [instance pledge call]
+            member .first : ?
+              name d : Duo [local]
+            arg
+              int 3 : Int
+        expr
+          match : Unit
+            name r : Result<Bool, Int> [local]
+            arm
+              pattern Ok : Result<Bool, Int>
+                pattern bind v : Bool
+              block
+                if
+                  unary not : Bool
+                    name v : Bool [local]
+                  then
+                    return
+                      wrap Err : Result<String, Int>
+                        int 20 : Int
+            arm
+              pattern Err : Result<Bool, Int>
+                pattern bind e : Int
+              block
+                return
+                  wrap Err : Result<String, Int>
+                    name e : Int [local]
+        let p1
+          call : PartialResult [instance builtin call]
+            member .partial : ?
+              name d : Duo [local]
+        let f
+          member .fulfilled : List<String> [record field]
+            name p1 : PartialResult [local]
+        let pend
+          member .pending : List<String> [record field]
+            name p1 : PartialResult [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name d : Duo [local]
+        return
+          wrap Ok : Result<String, Int>
+            binary add : String
+              binary add : String
+                binary add : String
+                  binary add : String
+                    binary add : String
+                      binary add : String
+                        member .state : String [record field]
+                          name p0 : PartialResult [local]
+                        string "," : String
+                      member .state : String [record field]
+                        name p1 : PartialResult [local]
+                    string "," : String
+                  index : String
+                    name f : List<String> [local]
+                    int 0 : Int
+                string "," : String
+              index : String
+                name pend : List<String> [local]
+                int 0 : Int
+    pledge row 2 bad_park() -> Result<Bool, Int> loose
+      mangled __geas_ash_6Driver_8bad_park_0bb31837c8de3b5f_v1
+      signature ()->R(B,I) hash 0x0bb31837c8de3b5f
+      body
+        let c
+          call : Counter [sign call]
+            member .sign : ?
+              name Counter : ?
+        expr
+          call : Unit [instance builtin call]
+            member .park : ?
+              name c : Counter [local]
+            arg
+              string "file:/geas-no-such-dir/x.db" : String
+            arg
+              string "doomed" : String
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name c : Counter [local]
+        return
+          wrap Ok : Result<Bool, Int>
+            bool true : Bool
+    pledge row 3 bad_resume() -> Result<Bool, Int> loose
+      mangled __geas_ash_6Driver_10bad_resume_0bb31837c8de3b5f_v1
+      signature ()->R(B,I) hash 0x0bb31837c8de3b5f
+      body
+        let d
+          call : Counter [resume call]
+            member .resume : ?
+              name Counter : ?
+            arg
+              name park_dsn : String [vow]
+            arg
+              string "ghost" : String
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name d : Counter [local]
+        return
+          wrap Ok : Result<Bool, Int>
+            bool true : Bool
+    members
+      bad_park pledge 2 loose
+      bad_resume pledge 3 loose
+      panel pledge 1 loose
+      park_dsn vow 0 loose
+      walk pledge 0 loose
+    requirements default
+      atom 0 walk fulfilled sub -1 row 0
+      atom 1 panel fulfilled sub -1 row 1
+      atom 2 bad_park fulfilled sub -1 row 2
+      atom 3 bad_resume fulfilled sub -1 row 3
+      atom 4 walk broken sub -1 row 0
+      atom 5 panel broken sub -1 row 1
+      atom 6 bad_park broken sub -1 row 2
+      atom 7 bad_resume broken sub -1 row 3
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial
+      break atom 4 atom 5 and atom 6 and atom 7 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_RESULT [4, 2]
+      node 4 GEAS_TY_BOOL []
+      item [] -> 1
+      item [] -> 1
+      item [] -> 3
+      item [] -> 3
+      vows [0]
+      course slots []

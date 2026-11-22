@@ -25,7 +25,7 @@ std::uint64_t addNodes(std::uint64_t a, std::uint64_t b) {
 
 }  // namespace
 
-SmallestValues::SmallestValues(const EmitLookup& lookup, const std::vector<TyId>& roots)
+SmallestValues::SmallestValues(const IRLookup& lookup, const std::vector<TyId>& roots)
     : lookup_{lookup} {
     for (const TyId root : roots) {
         reach(root);
@@ -54,8 +54,8 @@ void SmallestValues::reach(TyId type) {
     if (node.kind != TyKind::Named || indices_.contains(node.name)) {
         return;
     }
-    const RecordSig* record = recordOf(type);
-    const SumDecl* sum = lookup_.sumOf(type);
+    const IRRecord* record = lookup_.recordOf(type);
+    const IRSum* sum = lookup_.sumOf(type);
     if (record == nullptr && sum == nullptr) {
         return;
     }
@@ -65,10 +65,8 @@ void SmallestValues::reach(TyId type) {
         reachFields(record->fields);
         return;
     }
-    for (const Variant& variant : sum->variants) {
-        if (const std::vector<FieldSig>* payload = payloadOf(variant, *sum)) {
-            reachFields(*payload);
-        }
+    for (const IRVariant& variant : sum->variants) {
+        reachFields(variant.fields);
     }
 }
 
@@ -159,14 +157,13 @@ std::uint64_t SmallestValues::nodesOf(TyId type) const {
 // A record nests one level above its deepest field, a sum one above the
 // variant whose fields nest least, a variant with no payload counting 0
 std::uint64_t SmallestValues::declaredHeight(TyId type) const {
-    if (const RecordSig* record = recordOf(type)) {
+    if (const IRRecord* record = lookup_.recordOf(type)) {
         return oneAbove(deepestField(record->fields));
     }
-    const SumDecl& sum = *lookup_.sumOf(type);
+    const IRSum& sum = *lookup_.sumOf(type);
     std::uint64_t least = noFiniteValue;
-    for (const Variant& variant : sum.variants) {
-        const std::vector<FieldSig>* payload = payloadOf(variant, sum);
-        least = std::min(least, payload == nullptr ? 0 : deepestField(*payload));
+    for (const IRVariant& variant : sum.variants) {
+        least = std::min(least, deepestField(variant.fields));
     }
     return oneAbove(least);
 }
@@ -174,25 +171,24 @@ std::uint64_t SmallestValues::declaredHeight(TyId type) const {
 // A record counts itself and every field, a sum itself and the fields of the
 // variant its height picks, the one the runtime builds
 std::uint64_t SmallestValues::declaredNodes(TyId type) const {
-    if (const RecordSig* record = recordOf(type)) {
+    if (const IRRecord* record = lookup_.recordOf(type)) {
         return addNodes(1, fieldNodes(record->fields));
     }
-    const SumDecl& sum = *lookup_.sumOf(type);
+    const IRSum& sum = *lookup_.sumOf(type);
     const std::vector<FieldSig>* chosen = leastVariant(sum);
     return addNodes(1, chosen == nullptr ? 0 : fieldNodes(*chosen));
 }
 
 // The payload of the variant whose fields nest least, the first of equals,
-// null when that variant carries none
-const std::vector<FieldSig>* SmallestValues::leastVariant(const SumDecl& sum) const {
+// null for a sum with no variant
+const std::vector<FieldSig>* SmallestValues::leastVariant(const IRSum& sum) const {
     const std::vector<FieldSig>* chosen = nullptr;
     std::uint64_t least = noFiniteValue;
-    for (const Variant& variant : sum.variants) {
-        const std::vector<FieldSig>* payload = payloadOf(variant, sum);
-        const std::uint64_t height = payload == nullptr ? 0 : deepestField(*payload);
+    for (const IRVariant& variant : sum.variants) {
+        const std::uint64_t height = deepestField(variant.fields);
         if (height < least) {
             least = height;
-            chosen = payload;
+            chosen = &variant.fields;
         }
     }
     return chosen;
@@ -218,24 +214,6 @@ std::uint64_t SmallestValues::fieldNodes(const std::vector<FieldSig>& fields) co
         count = addNodes(count, nodesOf(field.type));
     }
     return count;
-}
-
-// The fields of a declared record or a schema row, null for anything else
-const RecordSig* SmallestValues::recordOf(TyId type) const {
-    if (lookup_.namedKind(type) != GlobalKind::Record) {
-        return nullptr;
-    }
-    return lookup_.sigs().record(lookup_.types().nameOf(type));
-}
-
-// The payload fields of one variant of a sum, null when it carries none
-const std::vector<FieldSig>* SmallestValues::payloadOf(const Variant& variant,
-                                                      const SumDecl& sum) const {
-    const VariantSig* payload = lookup_.sigs().variant(variant.name);
-    if (payload == nullptr || payload->owner != sum.name) {
-        return nullptr;
-    }
-    return &payload->fields;
 }
 
 }  // namespace geas

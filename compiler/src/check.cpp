@@ -55,26 +55,4 @@ std::expected<CheckedProgram, std::vector<std::string>> checkProgram(std::string
     return checked;
 }
 
-std::string dumpShapes(const CheckedProgram& checked) {
-    std::string out;
-    for (const ContractShape& contract : checked.contracts) {
-        if (contract.decl->isInternal) {
-            continue;
-        }
-        const std::string& name = contract.decl->name;
-        out.append("// shape " + name + " v" + std::to_string(contract.version) + ": " +
-                   contract.shape + "\n");
-        out.append("#define GEAS_HASH_" + name + " 0x" + hashHex16(contract.shapeHash) + "ULL\n");
-        for (const PledgeShape& pledge : contract.pledges) {
-            out.append("#define GEAS_MANGLED_" + name + "_" + pledge.decl->name + " \"" +
-                       pledge.mangled + "\"\n");
-        }
-        for (const RemedyShape& remedy : contract.remedies) {
-            out.append("#define GEAS_MANGLED_" + name + "_" + remedy.decl->name + " \"" +
-                       remedy.mangled + "\"\n");
-        }
-    }
-    return out;
-}
-
 }  // namespace geas

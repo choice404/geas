@@ -1,0 +1,74 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    BoundaryHost contract 0 package 0
+    PartialResult record 0 package 0
+  contract BoundaryHost version 1 package 0
+    shape hash 0x866c2ed071179d06
+    shape contract BoundaryHost;vow mark:C;vow small:Y;pledge mark_with:(C,Y,R(I,S))->R(I,S);
+    attr version = int 1 builtin
+    vow 0 mark: Char default
+      char 98 : Char
+    vow 1 small: Byte default
+      int 7 : Byte
+    pledge row 0 mark_with(letter: Char, size: Byte, choice: Result<Int, String>) -> Result<Int, String> loose
+      mangled __geas_ash_12BoundaryHost_9mark_with_95314a77d76bd979_v1
+      signature (C,Y,R(I,S))->R(I,S) hash 0x95314a77d76bd979
+      body
+        let base
+          match : Int
+            name choice : Result<Int, String> [local]
+            arm
+              pattern Ok : Result<Int, String>
+                pattern bind n : Int
+              name n : Int [local]
+            arm
+              pattern Err : Result<Int, String>
+                pattern bind why : String
+              binary sub : Int
+                int 0 : Int
+                int 1 : Int
+        if
+          binary or : Bool
+            binary lt : Bool
+              name base : Int [local]
+              int 0 : Int
+            binary eq : Bool
+              name letter : Char [local]
+              name mark : Char [vow]
+          then
+            return
+              wrap Err : Result<Int, String>
+                string "refused" : String
+        if
+          binary eq : Bool
+            name size : Byte [local]
+            name small : Byte [vow]
+          then
+            return
+              wrap Ok : Result<Int, String>
+                binary add : Int
+                  name base : Int [local]
+                  int 1 : Int
+        return
+          wrap Ok : Result<Int, String>
+            name base : Int [local]
+    members
+      mark vow 0 loose
+      mark_with pledge 0 loose
+      small vow 1 loose
+    requirements default
+      atom 0 mark_with fulfilled sub -1 row 0
+      atom 1 mark_with broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_CHAR []
+      node 1 GEAS_TY_BYTE []
+      node 2 GEAS_TY_RESULT [3, 4]
+      node 3 GEAS_TY_INT []
+      node 4 GEAS_TY_STRING []
+      item [0, 1, 2] -> 2
+      vows [0, 1]
+      course slots []

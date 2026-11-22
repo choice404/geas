@@ -1,0 +1,173 @@
+module
+  record 0 Command { program: String, args: List<String>, stdout_path: String, stderr_path: String }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 ExitError
+    tag 0 Exited(code: Int)
+    tag 1 Signaled(number: Int)
+    tag 2 SpawnFailed(reason: String)
+  globals
+    Command record 0 package 1
+    ExitError sum 0 package 1
+    Exited variant 0 tag 0 package 1
+    PartialResult record 1 package 0
+    ProgramRemedy contract 1 package 0
+    Signaled variant 0 tag 1 package 1
+    SpawnFailed variant 0 tag 2 package 1
+    Steps contract 0 package 0
+  contract Steps version 1 package 0
+    shape hash 0xfc7f51a5489f0c9a
+    shape contract Steps;pledge run:(NCommand)->R(V,NExitError);pledge copy:(S)->R(V,NExitError);type Command{program:S,args:L(S),stdout_path:S,stderr_path:S};type ExitError=Exited(code:I)|Signaled(number:I)|SpawnFailed(reason:S);
+    layout Command {program:S,args:L(S),stdout_path:S,stderr_path:S}
+    layout ExitError =Exited(code:I)|Signaled(number:I)|SpawnFailed(reason:S)
+    pledge row 0 run(command: Command) -> Result<Unit, ExitError> loose
+      mangled __geas_ash_5Steps_3run_2addd32b8cea04ce_v1
+      signature (NCommand)->R(V,NExitError) hash 0x2addd32b8cea04ce
+      body
+        return
+          call : Result<Unit, ExitError> [clause call]
+            name execute : ?
+            arg
+              name command : Command [local]
+    pledge row 1 copy(target: String) -> Result<Unit, ExitError> loose
+      mangled __geas_ash_5Steps_4copy_9bb86e3aa1258785_v1
+      signature (S)->R(V,NExitError) hash 0x9bb86e3aa1258785
+      body
+        return
+          call : Result<Unit, ExitError>
+            member .run : ?
+              name Process : ?
+            arg
+              record Command : Command
+                field program
+                  string "/bin/cp" : String
+                field args
+                  list : List<String>
+                    name target : String [local]
+                    binary add : String
+                      name target : String [local]
+                      string ".copy" : String
+                field stdout_path
+                  string "" : String
+                field stderr_path
+                  string "" : String
+    clause execute(command: Command) -> Result<Unit, ExitError>
+      body
+        return
+          call : Result<Unit, ExitError>
+            member .run : ?
+              name Process : ?
+            arg
+              name command : Command [local]
+    members
+      copy pledge 1 loose
+      execute clause 0 loose
+      run pledge 0 loose
+    requirements default
+      atom 0 run fulfilled sub -1 row 0
+      atom 1 copy fulfilled sub -1 row 1
+      atom 2 run broken sub -1 row 0
+      atom 3 copy broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_RECORD Command [1, 2, 1, 1]
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_LIST [1]
+      node 3 GEAS_TY_RESULT [4, 5]
+      node 4 GEAS_TY_UNIT []
+      node 5 GEAS_TY_SUM ExitError []
+        variant Exited [6]
+        variant Signaled [6]
+        variant SpawnFailed [1]
+      node 6 GEAS_TY_INT []
+      item [0] -> 3
+      item [1] -> 3
+      vows []
+      course slots []
+  contract ProgramRemedy version 1 package 0
+    shape hash 0x05d011f668f80da4
+    shape contract ProgramRemedy;vow output_path:S;pledge prepare:()->R(V,NExitError);pledge fail:()->R(V,NExitError);remedy undo:prepare:()->R(V,NExitError);terms pledge fail:after=prepare;requirements fulfill=(prepare&fail),partial=prepare,break=!fail;type ExitError=Exited(code:I)|Signaled(number:I)|SpawnFailed(reason:S);
+    layout ExitError =Exited(code:I)|Signaled(number:I)|SpawnFailed(reason:S)
+    vow 0 output_path: String
+    pledge row 0 prepare() -> Result<Unit, ExitError> loose
+      mangled __geas_ash_13ProgramRemedy_7prepare_a8c45e9fc603aab4_v1
+      signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
+      body
+        return
+          call : Result<Unit, ExitError>
+            member .run : ?
+              name Process : ?
+            arg
+              record Command : Command
+                field program
+                  string "/bin/true" : String
+                field args
+                  list : List<String>
+                field stdout_path
+                  string "" : String
+                field stderr_path
+                  string "" : String
+    pledge row 1 fail() -> Result<Unit, ExitError> loose
+      mangled __geas_ash_13ProgramRemedy_4fail_a8c45e9fc603aab4_v1
+      signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
+      after row 0
+      body
+        return
+          call : Result<Unit, ExitError>
+            member .run : ?
+              name Process : ?
+            arg
+              record Command : Command
+                field program
+                  string "/bin/false" : String
+                field args
+                  list : List<String>
+                field stdout_path
+                  string "" : String
+                field stderr_path
+                  string "" : String
+    remedy 0 undo() -> Result<Unit, ExitError> for prepare row 0
+      mangled __geas_ash_13ProgramRemedy_4undo_a8c45e9fc603aab4_v1
+      signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
+      body
+        return
+          call : Result<Unit, ExitError>
+            member .run : ?
+              name Process : ?
+            arg
+              record Command : Command
+                field program
+                  string "/bin/echo" : String
+                field args
+                  list : List<String>
+                    string "undone" : String
+                field stdout_path
+                  name output_path : String [vow]
+                field stderr_path
+                  string "" : String
+    members
+      fail pledge 1 loose
+      output_path vow 0 loose
+      prepare pledge 0 loose
+      undo remedy 0 loose
+    requirements written
+      atom 0 prepare fulfilled sub -1 row 0
+      atom 1 fail fulfilled sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial atom 0
+      break atom 1 not
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [2, 3]
+      node 2 GEAS_TY_UNIT []
+      node 3 GEAS_TY_SUM ExitError []
+        variant Exited [4]
+        variant Signaled [4]
+        variant SpawnFailed [0]
+      node 4 GEAS_TY_INT []
+      item [] -> 1
+      item [] -> 1
+      vows [0]
+      remedy [] -> 1
+      course slots []

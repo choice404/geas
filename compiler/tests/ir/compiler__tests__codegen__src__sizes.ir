@@ -1,0 +1,45 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    PartialResult record 0 package 0
+    Sized contract 0 package 0
+  contract Sized version 1 package 0
+    shape hash 0xdfc1ca002d61c2e0
+    shape contract Sized;vow capacity:I;vow debt:I;pledge allocate:()->R(I,S);
+    vow 0 capacity: Int default
+      int 67108864 size : Int
+    vow 1 debt: Int default
+      unary neg : Int
+        int 524288 size : Int
+    pledge row 0 allocate() -> Result<Int, String> loose
+      mangled __geas_ash_5Sized_8allocate_db846a825aeadfc2_v1
+      signature ()->R(I,S) hash 0xdb846a825aeadfc2
+      body
+        let requested
+          int 1073741824 size : Int
+        return
+          wrap Ok : Result<Int, String>
+            binary sub : Int
+              binary add : Int
+                binary add : Int
+                  name capacity : Int [vow]
+                  name debt : Int [vow]
+                name requested : Int [local]
+              int 1024 size : Int
+    members
+      allocate pledge 0 loose
+      capacity vow 0 loose
+      debt vow 1 loose
+    requirements default
+      atom 0 allocate fulfilled sub -1 row 0
+      atom 1 allocate broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [] -> 1
+      vows [0, 0]
+      course slots []

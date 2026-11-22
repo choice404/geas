@@ -8,7 +8,7 @@
 // never disagree. Both files are fixed text around the contract's name, its
 // message prefix, its hash, and its vows
 #include "codegen.hpp"
-#include "emitlookup.hpp"
+#include "irlookup.hpp"
 #include "emitproto.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
@@ -330,20 +330,20 @@ std::string signalRPCName(std::string_view signal) {
     return joined("Signal", camelCase(signal));
 }
 
-std::string goSignalMethods(const ContractShape& shape, std::string_view prefix) {
+std::string goSignalMethods(const IRContract& contract, std::string_view prefix) {
     std::string out;
-    for (const SignalShape& signal : shape.signals) {
-        out.append(fillTemplate(goSignal, {{"@CONTRACT@", shape.decl->name},
+    for (const IRSignal& signal : contract.signals) {
+        out.append(fillTemplate(goSignal, {{"@CONTRACT@", contract.name},
                                            {"@PREFIX@", prefix},
-                                           {"@SIGNAL@", signal.decl->name},
-                                           {"@RPC@", signalRPCName(signal.decl->name)}}));
+                                           {"@SIGNAL@", signal.name},
+                                           {"@RPC@", signalRPCName(signal.name)}}));
     }
     return out;
 }
 
 // The TypeScript type of a signal parameter: a scalar the way the loader
 // hands it, a composite as unknown, since the wrapper carries no messages
-std::string_view tsFieldType(const EmitLookup& lookup, TyId type) {
+std::string_view tsFieldType(const IRLookup& lookup, TyId type) {
     const TyKind kind = lookup.kindOf(type);
     const bool isScalar = kind == TyKind::Int || kind == TyKind::UInt || kind == TyKind::Float ||
                           kind == TyKind::Bool || kind == TyKind::String || kind == TyKind::Bytes ||
@@ -352,14 +352,13 @@ std::string_view tsFieldType(const EmitLookup& lookup, TyId type) {
     return isScalar ? tsScalar(kind) : "unknown";
 }
 
-std::string tsSignalFunctions(const EmitLookup& lookup, const ContractShape& shape) {
+std::string tsSignalFunctions(const IRLookup& lookup, const IRContract& contract) {
     std::string out;
-    for (const SignalShape& signal : shape.signals) {
-        const SignalDecl& decl = *signal.decl;
-        const CallableSig sig = lookup.signalSig(decl);
+    for (const IRSignal& decl : contract.signals) {
+        const CallableSig& sig = decl.sig;
         const std::string rpc = signalRPCName(decl.name);
-        const std::string function = joined("signal", shape.decl->name, camelCase(decl.name));
-        out.append(fillTemplate(tsSignalHead, {{"@CONTRACT@", shape.decl->name},
+        const std::string function = joined("signal", contract.name, camelCase(decl.name));
+        out.append(fillTemplate(tsSignalHead, {{"@CONTRACT@", contract.name},
                                                {"@SIGNAL@", decl.name},
                                                {"@RPC@", rpc},
                                                {"@FUNC@", function}}));
@@ -367,7 +366,7 @@ std::string tsSignalFunctions(const EmitLookup& lookup, const ContractShape& sha
             out.append("  fields: {");
             for (std::size_t i = 0; i < decl.params.size(); ++i) {
                 const TyId type = i < sig.params.size() ? sig.params[i] : TyId{};
-                out.append(joined(" ", decl.params[i].name, ": ", tsFieldType(lookup, type), ";"));
+                out.append(joined(" ", decl.params[i], ": ", tsFieldType(lookup, type), ";"));
             }
             out.append(" },\n");
         }
@@ -377,20 +376,20 @@ std::string tsSignalFunctions(const EmitLookup& lookup, const ContractShape& sha
     return out;
 }
 
-std::string emitGoSession(const EmitLookup& lookup, std::string_view stem) {
-    const std::vector<const ContractShape*> contracts = lookup.publicContracts();
+std::string emitGoSession(const IRLookup& lookup, std::string_view stem) {
+    const std::vector<const IRContract*> contracts = lookup.publicContracts();
     const bool hasManyContracts = contracts.size() > 1;
     std::string out = fillTemplate(goHead, {{"@STEM@", stem}});
     for (std::size_t i = 0; i < contracts.size(); ++i) {
-        const ContractShape& shape = *contracts[i];
+        const IRContract& contract = *contracts[i];
         out.append(i > 0 ? "\n" : "");
-        const std::string_view prefix = hasManyContracts ? std::string_view{shape.decl->name} : "";
-        out.append(fillTemplate(goContract, {{"@CONTRACT@", shape.decl->name},
+        const std::string_view prefix = hasManyContracts ? std::string_view{contract.name} : "";
+        out.append(fillTemplate(goContract, {{"@CONTRACT@", contract.name},
                                              {"@PREFIX@", prefix},
-                                             {"@HASH@", hashHex16(shape.shapeHash)}}));
-        out.append(goSignalMethods(shape, prefix));
-        if (shape.course != nullptr) {
-            out.append(fillTemplate(goCourse, {{"@CONTRACT@", shape.decl->name}}));
+                                             {"@HASH@", hashHex16(contract.shapeHash)}}));
+        out.append(goSignalMethods(contract, prefix));
+        if (contract.course) {
+            out.append(fillTemplate(goCourse, {{"@CONTRACT@", contract.name}}));
         }
     }
     return out;
@@ -398,7 +397,7 @@ std::string emitGoSession(const EmitLookup& lookup, std::string_view stem) {
 
 // The TypeScript type of a vow: a scalar the way the loader hands it, and a
 // composite as unknown, the spelling a composite signal parameter takes
-std::string_view tsVowType(const EmitLookup& lookup, TyId type) {
+std::string_view tsVowType(const IRLookup& lookup, TyId type) {
     switch (lookup.kindOf(type)) {
         case TyKind::Named:
         case TyKind::List:
@@ -412,44 +411,44 @@ std::string_view tsVowType(const EmitLookup& lookup, TyId type) {
 
 // The vow fields of one TypeScript interface, optional with a note in the
 // sign request and plain in the signature
-std::string tsVowFields(const EmitLookup& lookup, const ContractShape& shape, bool isRequest) {
+std::string tsVowFields(const IRLookup& lookup, const IRContract& contract, bool isRequest) {
     std::string out;
-    for (const VowDecl* vow : shape.vows) {
-        const std::string_view scalar = tsVowType(lookup, lookup.vowType(*vow));
+    for (const IRVow& vow : contract.vows) {
+        const std::string_view scalar = tsVowType(lookup, vow.type);
         if (!isRequest) {
-            out.append(joined("  ", vow->name, ": ", scalar, ";\n"));
+            out.append(joined("  ", vow.name, ": ", scalar, ";\n"));
             continue;
         }
-        out.append(joined("  ", vow->name, "?: ", scalar, ";",
-                          vow->init ? tsDefaultNote : tsNoDefaultNote, "\n"));
+        out.append(joined("  ", vow.name, "?: ", scalar, ";",
+                          vow.init ? tsDefaultNote : tsNoDefaultNote, "\n"));
     }
     return out;
 }
 
 // Whether any public contract of the file carries a course
-bool hasCourse(const EmitLookup& lookup) {
-    for (const ContractShape* shape : lookup.publicContracts()) {
-        if (shape->course != nullptr) {
+bool hasCourse(const IRLookup& lookup) {
+    for (const IRContract* contract : lookup.publicContracts()) {
+        if (contract->course) {
             return true;
         }
     }
     return false;
 }
 
-std::string emitTsSession(const EmitLookup& lookup, std::string_view stem) {
+std::string emitTsSession(const IRLookup& lookup, std::string_view stem) {
     std::string out = fillTemplate(tsHead, {{"@STEM@", stem}});
     bool isFirst = true;
-    for (const ContractShape* shape : lookup.publicContracts()) {
-        const TemplateFill name{"@CONTRACT@", shape->decl->name};
+    for (const IRContract* contract : lookup.publicContracts()) {
+        const TemplateFill name{"@CONTRACT@", contract->name};
         out.append(isFirst ? "" : "\n");
         isFirst = false;
-        out.append(fillTemplate(tsHashAndSign, {name, {"@HASH@", hashHex16(shape->shapeHash)}}));
-        out.append(tsVowFields(lookup, *shape, true));
+        out.append(fillTemplate(tsHashAndSign, {name, {"@HASH@", hashHex16(contract->shapeHash)}}));
+        out.append(tsVowFields(lookup, *contract, true));
         out.append(fillTemplate(tsResumeAndSigned, {name}));
-        out.append(tsVowFields(lookup, *shape, false));
+        out.append(tsVowFields(lookup, *contract, false));
         out.append(fillTemplate(tsSession, {name}));
-        out.append(tsSignalFunctions(lookup, *shape));
-        if (shape->course != nullptr) {
+        out.append(tsSignalFunctions(lookup, *contract));
+        if (contract->course) {
             out.append(fillTemplate(tsCourse, {name}));
         }
     }
@@ -461,18 +460,17 @@ std::string emitTsSession(const EmitLookup& lookup, std::string_view stem) {
 
 }  // namespace
 
-std::expected<ProtoFiles, std::vector<Diagnostic>> emitProto(CheckedProgram& checked,
-                                                             std::string_view stem,
+std::expected<ProtoFiles, std::vector<Diagnostic>> emitProto(ModuleIR& ir, std::string_view stem,
                                                              bool isNarrow) {
     std::vector<Diagnostic> faults;
     ProtoFiles files;
-    files.proto = ProtoEmitter{checked, faults, stem, isNarrow}.emit();
+    files.proto = ProtoEmitter{ir, faults, stem, isNarrow}.emit();
     // The wrappers walk the same surface, so a source the proto refuses
     // would only say every refusal twice
     if (!faults.empty()) {
         return std::unexpected(std::move(faults));
     }
-    const EmitLookup lookup{checked, faults};
+    const IRLookup lookup{ir, faults};
     files.goSession = emitGoSession(lookup, stem);
     files.tsSession = emitTsSession(lookup, stem);
     return files;

@@ -1,0 +1,106 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    CourseFlow contract 0 package 0
+    PartialResult record 0 package 0
+  contract CourseFlow version 3 package 0
+    shape hash 0x65f615aa23e82d85
+    shape contract CourseFlow;vow target:I;vow label:S;pledge first:(I)->R(I,S);pledge second:(I)->R(I,S);signal ready:(S)->V;course;
+    course hash 0x55ec60db20c08801
+    attr version = int 3 builtin
+    vow 0 target: Int
+    vow 1 label: String default
+      string "flow" : String
+    pledge row 0 first(n: Int) -> Result<Int, String> loose
+      mangled __geas_ash_10CourseFlow_5first_a821ae9487abd245_v3
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      abstract
+    pledge row 1 second(n: Int) -> Result<Int, String> loose
+      mangled __geas_ash_10CourseFlow_6second_a821ae9487abd245_v3
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      abstract
+    signal row 2 ready(value: String) -> Unit loose
+    members
+      first pledge 0 loose
+      label vow 1 loose
+      ready signal 0 loose
+      second pledge 1 loose
+      target vow 0 loose
+    requirements default
+      atom 0 first fulfilled sub -1 row 0
+      atom 1 second fulfilled sub -1 row 1
+      atom 2 ready fulfilled sub -1 row 2
+      atom 3 first broken sub -1 row 0
+      atom 4 second broken sub -1 row 1
+      atom 5 ready broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial
+      break atom 3 atom 4 and atom 5 and
+    amends 1 from shape hash 0x839974295897f8d3 restart course
+      vow map [0]
+      item map [0, 2]
+      sub map []
+      remedy map []
+      prior vow target: Int
+    amends 2 from shape hash 0x9fb217616a51c67b
+      vow map [0]
+      item map [0, 1, 2]
+      sub map []
+      remedy map []
+      prior vow target: Int
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_STRING []
+      node 2 GEAS_TY_RESULT [0, 1]
+      item [0] -> 2
+      item [0] -> 2
+      item [1] -> none
+      vows [0, 1]
+      course slots [0, 2, 0, 0, 2, 0, 1, 1]
+    course 393 496
+    Course "CourseFlow" {
+        hash: 0x55ec60db20c08801,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Int (temporary),
+            Slot(1) "$hidden1": Result<Int, String> (temporary),
+            Slot(2) "a": Int (local),
+            Slot(3) "$hidden3": Int (temporary),
+            Slot(4) "$hidden4": Result<Int, String> (temporary),
+            Slot(5) "b": Int (local),
+            Slot(6) "$hidden6": String (temporary),
+            Slot(7) "note": String (local),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 0,
+                arguments: [Slot(0)],
+                result: Slot(1),
+                question: true,
+            },
+            Step 2 call {
+                pledge: 1,
+                arguments: [Slot(3)],
+                result: Slot(4),
+                question: true,
+            },
+            Step 3 await {
+                signal: 2,
+                arguments: [],
+                result: Slot(6),
+                question: false,
+                within: None,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Ident("target"),
+            Resume 1,
+            Store Slot(2) = Question(Slot(1)),
+            Store Slot(3) = Slot(2),
+            Resume 2,
+            Store Slot(5) = Question(Slot(4)),
+            Resume 3,
+            Store Slot(7) = Slot(6),
+            Return,
+        ],
+    },

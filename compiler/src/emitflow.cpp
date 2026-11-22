@@ -30,88 +30,48 @@ std::string floatText(const std::string& spelling) {
     return out;
 }
 
-// The three terms one declaration may trail, picked out of its list
-struct TermPick {
-    const WithinTerm* within = nullptr;
-    const Term* after = nullptr;
-    const RetryTerm* retry = nullptr;
-};
-
-TermPick pickTerms(const std::vector<Term>& terms) {
-    TermPick pick;
-    for (const Term& term : terms) {
-        if (const auto* within = std::get_if<WithinTerm>(&term.kind)) {
-            pick.within = within;
-        } else if (const auto* retry = std::get_if<RetryTerm>(&term.kind)) {
-            pick.retry = retry;
-        } else {
-            pick.after = &term;
-        }
+// The pledges table index of an after target: a pledge by its row, a signal
+// after every pledge, a subcontract by its ordinal in the subs table
+std::string itemRefText(const IRItemRef& ref) {
+    if (ref.index < 0) {
+        return "";
     }
-    return pick;
+    const std::string_view kind = ref.kind == IRRefKind::Sub ? "GEAS_REF_SUB" : "GEAS_REF_PLEDGE";
+    return joined("{ ", kind, ", ", decimal(ref.index), " }");
 }
 
 }  // namespace
 
-bool hasWorkflowTail(const ContractShape& shape) {
-    if (!shape.signals.empty() || !shape.remedies.empty() || shape.termMilliseconds) {
+bool hasWorkflowTail(const IRContract& contract) {
+    if (!contract.signals.empty() || !contract.remedies.empty() || contract.termMilliseconds) {
         return true;
     }
-    for (const PledgeShape& pledge : shape.pledges) {
-        if (!pledge.decl->terms.empty()) {
+    for (const IRPledge& pledge : contract.pledges) {
+        if (pledge.terms.isWritten) {
             return true;
         }
     }
-    for (const SubcontractDecl* sub : shape.subs) {
-        if (!sub->terms.empty()) {
+    for (const IRSub& sub : contract.subs) {
+        if (sub.terms.isWritten) {
             return true;
         }
     }
     return false;
 }
 
-// The pledges table index of an after target: a pledge by its row, a signal
-// after every pledge, a subcontract by its ordinal in the subs table
-std::string CEmitter::itemRefText(const ContractShape& shape, const OrderTarget& target) const {
-    if (const auto* sub = std::get_if<const SubcontractDecl*>(&target)) {
-        for (std::size_t i = 0; i < shape.subs.size(); ++i) {
-            if (shape.subs[i] == *sub) {
-                return joined("{ GEAS_REF_SUB, ", countOf(i), " }");
-            }
-        }
-    }
-    if (const auto* pledge = std::get_if<const PledgeDecl*>(&target)) {
-        for (std::size_t i = 0; i < shape.pledges.size(); ++i) {
-            if (shape.pledges[i].decl == *pledge) {
-                return joined("{ GEAS_REF_PLEDGE, ", countOf(i), " }");
-            }
-        }
-    }
-    if (const auto* signal = std::get_if<const SignalDecl*>(&target)) {
-        for (std::size_t i = 0; i < shape.signals.size(); ++i) {
-            if (shape.signals[i].decl == *signal) {
-                return joined("{ GEAS_REF_PLEDGE, ", countOf(shape.pledges.size() + i), " }");
-            }
-        }
-    }
-    return "";
-}
-
 // Emits the after array of one term set and returns its symbol, NULL for a
 // set that waits on nothing
-std::string CEmitter::emitAfterArray(const ContractShape& shape, const Term* after,
-                                     std::string_view symbol, std::size_t& count) {
+std::string CEmitter::emitAfterArray(const IRTerms& terms, std::string_view symbol,
+                                     std::size_t& count) {
     count = 0;
-    const auto targets = after == nullptr ? lookup_.tables().afterTargets.end()
-                                          : lookup_.tables().afterTargets.find(after);
-    if (targets == lookup_.tables().afterTargets.end() || targets->second.empty()) {
+    if (terms.after.empty()) {
         return "NULL";
     }
     top(joined("static const GeasItemRef ", symbol, "[] = {"));
-    for (const OrderTarget& target : targets->second) {
-        const std::string ref = itemRefText(shape, target);
+    for (const IRItemRef& target : terms.after) {
+        const std::string ref = itemRefText(target);
         if (ref.empty()) {
-            lookup_.fault(after->lo, after->hi,
+            lookup_.fault(terms.afterLo, terms.afterHi,
                           "codegen: an after target did not resolve to a descriptor index");
             continue;
         }
@@ -125,20 +85,19 @@ std::string CEmitter::emitAfterArray(const ContractShape& shape, const Term* aft
 
 // Emits the retry on array of one retry term, each listed variant as its
 // declaration index in the Err sum, and returns its symbol
-std::string CEmitter::emitRetryOnArray(const RetryTerm& retry, std::string_view symbol,
+std::string CEmitter::emitRetryOnArray(const IRRetry& retry, std::string_view symbol,
                                        std::int64_t lo, std::int64_t hi) {
     if (retry.on.empty()) {
         return "NULL";
     }
     top(joined("static const uint32_t ", symbol, "[] = {"));
-    for (const std::string& name : retry.on) {
-        const std::optional<VariantSlot> slot = lookup_.variantOf(name);
-        if (!slot) {
-            lookup_.fault(lo, hi, joined("codegen: the retry on variant '", name,
+    for (std::size_t i = 0; i < retry.on.size(); ++i) {
+        if (retry.onTags[i] < 0) {
+            lookup_.fault(lo, hi, joined("codegen: the retry on variant '", retry.on[i],
                                          "' has no declaration index"));
             continue;
         }
-        top(joined("    ", decimal(slot->index), ","));
+        top(joined("    ", decimal(retry.onTags[i]), ","));
     }
     top("};");
     top("");
@@ -146,7 +105,7 @@ std::string CEmitter::emitRetryOnArray(const RetryTerm& retry, std::string_view 
 }
 
 // The retry fields of one GeasTermDesc, the on array emitted first
-void CEmitter::appendRetryFields(const RetryTerm& retry, std::string_view onSymbol,
+void CEmitter::appendRetryFields(const IRRetry& retry, std::string_view onSymbol,
                                  std::int64_t lo, std::int64_t hi,
                                  std::vector<std::string>& fields) {
     fields.push_back(joined(".retry_count = ", decimal(retry.count)));
@@ -169,26 +128,25 @@ void CEmitter::appendRetryFields(const RetryTerm& retry, std::string_view onSymb
 /**
  * Emits the arrays one declaration's terms point at and spells its
  * GeasTermDesc initializer.
- * @params shape - the contract, terms - the declaration's terms, stem - the suffix that names its
- * arrays, lo - the span start, hi - the span end
+ * @params contract - the contract, terms - the declaration's terms, stem - the suffix that
+ * names its arrays, lo - the span start, hi - the span end
  * @returns {std::string} - the initializer, { 0 } for a declaration with no terms
  */
-std::string CEmitter::termEntry(const ContractShape& shape, const std::vector<Term>& terms,
+std::string CEmitter::termEntry(const IRContract& contract, const IRTerms& terms,
                                 std::string_view stem, std::int64_t lo, std::int64_t hi) {
-    const TermPick pick = pickTerms(terms);
-    const std::string& name = shape.decl->name;
+    const std::string& name = contract.name;
     std::vector<std::string> fields;
-    if (pick.within != nullptr) {
-        fields.push_back(joined(".within_ms = ", decimal(pick.within->milliseconds)));
+    if (terms.withinMilliseconds) {
+        fields.push_back(joined(".within_ms = ", decimal(*terms.withinMilliseconds)));
     }
     std::size_t afterCount = 0;
     const std::string after =
-        emitAfterArray(shape, pick.after, joined(contractStem(name), "_after_", stem), afterCount);
+        emitAfterArray(terms, joined(contractStem(name), "_after_", stem), afterCount);
     if (afterCount > 0) {
         fields.push_back(joined(".nafter = ", countOf(afterCount), ", .after = ", after));
     }
-    if (pick.retry != nullptr) {
-        appendRetryFields(*pick.retry, joined(contractStem(name), "_retry_on_", stem), lo, hi,
+    if (terms.retry) {
+        appendRetryFields(*terms.retry, joined(contractStem(name), "_retry_on_", stem), lo, hi,
                           fields);
     }
     if (fields.empty()) {
@@ -203,75 +161,76 @@ std::string CEmitter::termEntry(const ContractShape& shape, const std::vector<Te
 }
 
 // The kind byte per pledges table row, NULL when no row is a signal
-std::string CEmitter::emitKinds(const ContractShape& shape) {
-    if (shape.signals.empty()) {
+std::string CEmitter::emitKinds(const IRContract& contract) {
+    if (contract.signals.empty()) {
         return "NULL";
     }
-    top(joined("static const uint8_t ", contractStem(shape.decl->name), "_kinds[] = {"));
-    for (std::size_t i = 0; i < shape.pledges.size(); ++i) {
+    top(joined("static const uint8_t ", contractStem(contract.name), "_kinds[] = {"));
+    for (std::size_t i = 0; i < contract.pledges.size(); ++i) {
         top("    GEAS_KIND_PLEDGE,");
     }
-    for (std::size_t i = 0; i < shape.signals.size(); ++i) {
+    for (std::size_t i = 0; i < contract.signals.size(); ++i) {
         top("    GEAS_KIND_SIGNAL,");
     }
     top("};");
     top("");
-    return joined(contractStem(shape.decl->name), "_kinds");
+    return joined(contractStem(contract.name), "_kinds");
 }
 
 // The terms per pledges table row, NULL when no pledge or signal has one.
 // The arrays every entry points at land first, then the full length table
-std::string CEmitter::emitPledgeTerms(const ContractShape& shape) {
+std::string CEmitter::emitPledgeTerms(const IRContract& contract) {
     bool hasTerms = false;
-    for (const PledgeShape& pledge : shape.pledges) {
-        hasTerms = hasTerms || !pledge.decl->terms.empty();
+    for (const IRPledge& pledge : contract.pledges) {
+        hasTerms = hasTerms || pledge.terms.isWritten;
     }
-    for (const SignalShape& signal : shape.signals) {
-        hasTerms = hasTerms || !signal.decl->terms.empty();
+    for (const IRSignal& signal : contract.signals) {
+        hasTerms = hasTerms || signal.terms.isWritten;
     }
     if (!hasTerms) {
         return "NULL";
     }
     std::vector<std::string> entries;
-    for (std::size_t i = 0; i < shape.pledges.size(); ++i) {
-        const PledgeDecl& pledge = *shape.pledges[i].decl;
-        entries.push_back(termEntry(shape, pledge.terms, countOf(i), pledge.lo, pledge.hi));
+    for (std::size_t i = 0; i < contract.pledges.size(); ++i) {
+        const IRPledge& pledge = contract.pledges[i];
+        entries.push_back(termEntry(contract, pledge.terms, countOf(i), pledge.lo, pledge.hi));
     }
-    for (std::size_t i = 0; i < shape.signals.size(); ++i) {
-        const SignalDecl& signal = *shape.signals[i].decl;
-        entries.push_back(termEntry(shape, signal.terms, countOf(shape.pledges.size() + i),
+    for (std::size_t i = 0; i < contract.signals.size(); ++i) {
+        const IRSignal& signal = contract.signals[i];
+        entries.push_back(termEntry(contract, signal.terms, countOf(contract.pledges.size() + i),
                                     signal.lo, signal.hi));
     }
-    top(joined("static const GeasTermDesc ", contractStem(shape.decl->name), "_terms[] = {"));
+    top(joined("static const GeasTermDesc ", contractStem(contract.name), "_terms[] = {"));
     for (const std::string& entry : entries) {
         top(joined("    ", entry, ","));
     }
     top("};");
     top("");
-    return joined(contractStem(shape.decl->name), "_terms");
+    return joined(contractStem(contract.name), "_terms");
 }
 
 // The terms per subcontract, NULL when none carries one
-std::string CEmitter::emitSubTerms(const ContractShape& shape) {
+std::string CEmitter::emitSubTerms(const IRContract& contract) {
     bool hasTerms = false;
-    for (const SubcontractDecl* sub : shape.subs) {
-        hasTerms = hasTerms || !sub->terms.empty();
+    for (const IRSub& sub : contract.subs) {
+        hasTerms = hasTerms || sub.terms.isWritten;
     }
     if (!hasTerms) {
         return "NULL";
     }
     std::vector<std::string> entries;
-    for (std::size_t i = 0; i < shape.subs.size(); ++i) {
-        const SubcontractDecl& sub = *shape.subs[i];
-        entries.push_back(termEntry(shape, sub.terms, joined("sub_", countOf(i)), sub.lo, sub.hi));
+    for (std::size_t i = 0; i < contract.subs.size(); ++i) {
+        const IRSub& sub = contract.subs[i];
+        entries.push_back(
+            termEntry(contract, sub.terms, joined("sub_", countOf(i)), sub.lo, sub.hi));
     }
-    top(joined("static const GeasTermDesc ", contractStem(shape.decl->name), "_sub_terms[] = {"));
+    top(joined("static const GeasTermDesc ", contractStem(contract.name), "_sub_terms[] = {"));
     for (const std::string& entry : entries) {
         top(joined("    ", entry, ","));
     }
     top("};");
     top("");
-    return joined(contractStem(shape.decl->name), "_sub_terms");
+    return joined(contractStem(contract.name), "_sub_terms");
 }
 
 }  // namespace geas

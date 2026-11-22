@@ -138,8 +138,8 @@ std::string ProtoEmitter::wordOf(TyId type) const {
             return key.empty() || value.empty() ? std::string{} : joined(key, value, "Map");
         }
         case TyKind::Named: {
-            const std::optional<GlobalKind> kind = lookup_.namedKind(type);
-            const bool isDeclared = kind == GlobalKind::Record || kind == GlobalKind::Sum;
+            const std::optional<IRGlobalKind> kind = lookup_.namedKind(type);
+            const bool isDeclared = kind == IRGlobalKind::Record || kind == IRGlobalKind::Sum;
             return isDeclared ? node.name : std::string{};
         }
         default: return std::string{scalarWord(node.kind, isNarrow_)};
@@ -168,11 +168,11 @@ std::string ProtoEmitter::returnName(TyId ret) const {
 // Whether a named type is a sum whose every arm is bare, the shape that
 // crosses as a proto enum and whose fields track presence with optional
 bool ProtoEmitter::isPlainSum(TyId type) const {
-    const SumDecl* sum = lookup_.sumOf(type);
+    const IRSum* sum = lookup_.sumOf(type);
     if (sum == nullptr) {
         return false;
     }
-    for (const Variant& variant : sum->variants) {
+    for (const IRVariant& variant : sum->variants) {
         if (!variant.fields.empty()) {
             return false;
         }
@@ -208,10 +208,10 @@ std::string ProtoEmitter::ensureType(TyId type, std::int64_t lo, std::int64_t hi
     if (kind == TyKind::Unit) {
         return ensureUnit();
     }
-    if (lookup_.namedKind(type) == GlobalKind::Record) {
+    if (lookup_.namedKind(type) == IRGlobalKind::Record) {
         return ensureRecord(lookup_.types().node(type).name, lo, hi);
     }
-    if (const SumDecl* sum = lookup_.sumOf(type)) {
+    if (const IRSum* sum = lookup_.sumOf(type)) {
         return ensureSum(*sum, lo, hi);
     }
     const std::string word = wordOf(type);

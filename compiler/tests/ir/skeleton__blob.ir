@@ -1,0 +1,219 @@
+module
+  record 0 BlobRecord { data: Bytes }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 BlobPayload
+    tag 0 EmptyBlob
+    tag 1 FullBlob(data: Bytes)
+  globals
+    Blob contract 0 package 0
+    BlobPayload sum 0 package 0
+    BlobRecord record 0 package 0
+    EmptyBlob variant 0 tag 0 package 0
+    FullBlob variant 0 tag 1 package 0
+    PartialResult record 1 package 0
+  contract Blob version 1 package 0
+    shape hash 0x76ca5c99ac82e4b1
+    shape contract Blob;vow seed:X;pledge raw:(X)->X;pledge echo:(X)->R(X,X);pledge host:(X)->R(X,X);pledge join:(X,X)->R(X,I);pledge equal:(X,X)->R(B,I);pledge count:(X)->R(I,I);pledge at:(X,I)->R(Y,I);pledge encode:(S)->R(X,I);pledge decode:(X)->O(S);pledge list:(X)->R(L(Y),I);pledge pack:(L(Y))->R(X,I);pledge echo_record:(NBlobRecord)->R(NBlobRecord,I);pledge failure:(X)->R(V,X);signal received:(X)->V;remedy undo:echo:(X)->V;type BlobRecord{data:X};
+    layout BlobRecord {data:X}
+    vow 0 seed: Bytes
+    pledge row 0 raw(data: Bytes) -> Bytes loose
+      mangled __geas_ash_4Blob_3raw_dc5b8728a2ad90ad_v1
+      signature (X)->X hash 0xdc5b8728a2ad90ad
+      body
+        return
+          name data : Bytes [local]
+    pledge row 1 echo(data: Bytes) -> Result<Bytes, Bytes> loose
+      mangled __geas_ash_4Blob_4echo_298497ba046b5126_v1
+      signature (X)->R(X,X) hash 0x298497ba046b5126
+      body
+        return
+          wrap Ok : Result<Bytes, Bytes>
+            name data : Bytes [local]
+    pledge row 2 host(data: Bytes) -> Result<Bytes, Bytes> loose
+      mangled __geas_ash_4Blob_4host_298497ba046b5126_v1
+      signature (X)->R(X,X) hash 0x298497ba046b5126
+      abstract
+    pledge row 3 join(left: Bytes, right: Bytes) -> Result<Bytes, Int> loose
+      mangled __geas_ash_4Blob_4join_5f3dea32d287e097_v1
+      signature (X,X)->R(X,I) hash 0x5f3dea32d287e097
+      body
+        return
+          wrap Ok : Result<Bytes, Int>
+            binary add : Bytes
+              name left : Bytes [local]
+              name right : Bytes [local]
+    pledge row 4 equal(left: Bytes, right: Bytes) -> Result<Bool, Int> loose
+      mangled __geas_ash_4Blob_5equal_9ed2428630730bb1_v1
+      signature (X,X)->R(B,I) hash 0x9ed2428630730bb1
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            binary and : Bool
+              binary eq : Bool
+                name left : Bytes [local]
+                name right : Bytes [local]
+              unary not : Bool
+                binary ne : Bool
+                  name left : Bytes [local]
+                  name right : Bytes [local]
+    pledge row 5 count(data: Bytes) -> Result<Int, Int> loose
+      mangled __geas_ash_4Blob_5count_b441a12d84dce15e_v1
+      signature (X)->R(I,I) hash 0xb441a12d84dce15e
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            call : Int [len call]
+              name len : ?
+              arg
+                name data : Bytes [local]
+    pledge row 6 at(data: Bytes, index: Int) -> Result<Byte, Int> loose
+      mangled __geas_ash_4Blob_2at_1597e4af129396cf_v1
+      signature (X,I)->R(Y,I) hash 0x1597e4af129396cf
+      body
+        return
+          wrap Ok : Result<Byte, Int>
+            index : Byte
+              name data : Bytes [local]
+              name index : Int [local]
+    pledge row 7 encode(value: String) -> Result<Bytes, Int> loose
+      mangled __geas_ash_4Blob_6encode_90bc0f2d6978fa3c_v1
+      signature (S)->R(X,I) hash 0x90bc0f2d6978fa3c
+      body
+        return
+          wrap Ok : Result<Bytes, Int>
+            call : Bytes
+              name bytes : ?
+              arg
+                name value : String [local]
+    pledge row 8 decode(data: Bytes) -> Option<String> loose
+      mangled __geas_ash_4Blob_6decode_5936b5add715a0d0_v1
+      signature (X)->O(S) hash 0x5936b5add715a0d0
+      body
+        return
+          call : Option<String>
+            name text : ?
+            arg
+              name data : Bytes [local]
+    pledge row 9 list(data: Bytes) -> Result<List<Byte>, Int> loose
+      mangled __geas_ash_4Blob_4list_db66a8654eb8f077_v1
+      signature (X)->R(L(Y),I) hash 0xdb66a8654eb8f077
+      body
+        return
+          wrap Ok : Result<List<Byte>, Int>
+            call : List<Byte>
+              name byte_list : ?
+              arg
+                name data : Bytes [local]
+    pledge row 10 pack(data: List<Byte>) -> Result<Bytes, Int> loose
+      mangled __geas_ash_4Blob_4pack_61c123cf30801c03_v1
+      signature (L(Y))->R(X,I) hash 0x61c123cf30801c03
+      body
+        return
+          wrap Ok : Result<Bytes, Int>
+            call : Bytes
+              name bytes : ?
+              arg
+                name data : List<Byte> [local]
+    pledge row 11 echo_record(value: BlobRecord) -> Result<BlobRecord, Int> loose
+      mangled __geas_ash_4Blob_11echo_record_1d6fed662b770702_v1
+      signature (NBlobRecord)->R(NBlobRecord,I) hash 0x1d6fed662b770702
+      body
+        return
+          wrap Ok : Result<BlobRecord, Int>
+            name value : BlobRecord [local]
+    pledge row 12 failure(data: Bytes) -> Result<Unit, Bytes> loose
+      mangled __geas_ash_4Blob_7failure_a284f7667d72bf04_v1
+      signature (X)->R(V,X) hash 0xa284f7667d72bf04
+      body
+        return
+          wrap Err : Result<Unit, Bytes>
+            name data : Bytes [local]
+    signal row 13 received(data: Bytes) -> Unit loose
+    remedy 0 undo(data: Bytes) -> Unit for echo row 1 takes value
+      mangled __geas_ash_4Blob_4undo_dc5b7928a2ad78e3_v1
+      signature (X)->V hash 0xdc5b7928a2ad78e3
+      abstract
+    members
+      at pledge 6 loose
+      count pledge 5 loose
+      decode pledge 8 loose
+      echo pledge 1 loose
+      echo_record pledge 11 loose
+      encode pledge 7 loose
+      equal pledge 4 loose
+      failure pledge 12 loose
+      host pledge 2 loose
+      join pledge 3 loose
+      list pledge 9 loose
+      pack pledge 10 loose
+      raw pledge 0 loose
+      received signal 0 loose
+      seed vow 0 loose
+      undo remedy 0 loose
+    requirements default
+      atom 0 raw fulfilled sub -1 row 0
+      atom 1 echo fulfilled sub -1 row 1
+      atom 2 host fulfilled sub -1 row 2
+      atom 3 join fulfilled sub -1 row 3
+      atom 4 equal fulfilled sub -1 row 4
+      atom 5 count fulfilled sub -1 row 5
+      atom 6 at fulfilled sub -1 row 6
+      atom 7 encode fulfilled sub -1 row 7
+      atom 8 decode fulfilled sub -1 row 8
+      atom 9 list fulfilled sub -1 row 9
+      atom 10 pack fulfilled sub -1 row 10
+      atom 11 echo_record fulfilled sub -1 row 11
+      atom 12 failure fulfilled sub -1 row 12
+      atom 13 received fulfilled sub -1 row 13
+      atom 14 raw broken sub -1 row 0
+      atom 15 echo broken sub -1 row 1
+      atom 16 host broken sub -1 row 2
+      atom 17 join broken sub -1 row 3
+      atom 18 equal broken sub -1 row 4
+      atom 19 count broken sub -1 row 5
+      atom 20 at broken sub -1 row 6
+      atom 21 encode broken sub -1 row 7
+      atom 22 decode broken sub -1 row 8
+      atom 23 list broken sub -1 row 9
+      atom 24 pack broken sub -1 row 10
+      atom 25 echo_record broken sub -1 row 11
+      atom 26 failure broken sub -1 row 12
+      atom 27 received broken sub -1 row 13
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and atom 8 and atom 9 and atom 10 and atom 11 and atom 12 and atom 13 and
+      partial
+      break atom 14 atom 15 and atom 16 and atom 17 and atom 18 and atom 19 and atom 20 and atom 21 and atom 22 and atom 23 and atom 24 and atom 25 and atom 26 and atom 27 and
+    types
+      node 0 GEAS_TY_BYTES []
+      node 1 GEAS_TY_RESULT [0, 0]
+      node 2 GEAS_TY_RESULT [0, 3]
+      node 3 GEAS_TY_INT []
+      node 4 GEAS_TY_RESULT [5, 3]
+      node 5 GEAS_TY_BOOL []
+      node 6 GEAS_TY_RESULT [3, 3]
+      node 7 GEAS_TY_RESULT [8, 3]
+      node 8 GEAS_TY_BYTE []
+      node 9 GEAS_TY_STRING []
+      node 10 GEAS_TY_OPTION [9]
+      node 11 GEAS_TY_RESULT [12, 3]
+      node 12 GEAS_TY_LIST [8]
+      node 13 GEAS_TY_RECORD BlobRecord [0]
+      node 14 GEAS_TY_RESULT [13, 3]
+      node 15 GEAS_TY_RESULT [16, 0]
+      node 16 GEAS_TY_UNIT []
+      item [0] -> 0
+      item [0] -> 1
+      item [0] -> 1
+      item [0, 0] -> 2
+      item [0, 0] -> 4
+      item [0] -> 6
+      item [0, 3] -> 7
+      item [9] -> 2
+      item [0] -> 10
+      item [0] -> 11
+      item [12] -> 2
+      item [13] -> 14
+      item [0] -> 15
+      item [0] -> none
+      vows [0]
+      remedy [0] -> 16
+      course slots []

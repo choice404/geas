@@ -1,4 +1,4 @@
-// The module C emitter. Given a checked program it emits one C translation
+// The module C emitter. Given the contract IR it emits one C translation
 // unit: a static function per clause, a static thunk per compiled pledge
 // body in the uniform frame, a static resumable function per course, the
 // vow, pledge, schema, requirements, amends, and type tables, one contract
@@ -23,10 +23,10 @@
 #include <unordered_map>
 #include <vector>
 
-#include "check.hpp"
+#include "contracttypes.hpp"
 #include "diagnostics.hpp"
-#include "emitlookup.hpp"
-#include "typetable.hpp"
+#include "ir.hpp"
+#include "irlookup.hpp"
 
 namespace geas {
 
@@ -68,12 +68,6 @@ struct RequirementCounts {
     std::int64_t breakLine = 0;
 };
 
-// One step of a postfix requirements program
-struct RequirementOp {
-    int op;
-    std::int64_t atom;
-};
-
 // One comparison of a Store predicate with every negation already folded
 // into its operator
 struct StoreTerm {
@@ -90,7 +84,7 @@ using StoreGroups = std::vector<std::vector<StoreTerm>>;
 struct StoreOp {
     const Expr* expr;
     const CallExpr* call;
-    const RecordSig* row;
+    const IRRecord* row;
     std::string schemaRef;
     std::string out;
     std::string status;
@@ -123,14 +117,14 @@ std::string clauseFunctionName(std::string_view contract, std::string_view claus
  * Whether a contract declares any of the workflow surface its descriptor
  * carries as the tail after sub_flags: a signal, a remedy, a term on any
  * pledge or subcontract, or the term attribute.
- * @params shape - the contract
+ * @params contract - the contract
  * @returns {bool} - true when the descriptor needs the tail
  */
-bool hasWorkflowTail(const ContractShape& shape);
+bool hasWorkflowTail(const IRContract& contract);
 
 class CEmitter {
 public:
-    CEmitter(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics);
+    CEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics);
 
     /**
      * Emits the whole module.
@@ -141,10 +135,10 @@ public:
 
 private:
     // Shared state and helpers, emitc.cpp
-    const Ast& ast() const { return lookup_.ast(); }
-    // The arena expressions and patterns are read from: the program's tree,
-    // or the lowered course's own arena while a course function is emitted
-    const Ast& arena() const { return course_ != nullptr ? course_->ast : ast(); }
+    const BodyArena& bodies() const { return lookup_.bodies(); }
+    // The arena expressions and patterns are read from: the IR's bodies, or
+    // the lowered course's own arena while a course function is emitted
+    const BodyArena& arena() const { return course_ != nullptr ? course_->ast : bodies(); }
     TypeArena& types() const { return lookup_.types(); }
     TyKind kindOf(TyId type) const { return lookup_.kindOf(type); }
     TyNode nodeOf(TyId type) const;
@@ -169,19 +163,17 @@ private:
     void endBody();
 
     // The module and its contracts, emitmodule.cpp
-    void emitContract(const ContractShape& shape);
-    void emitClausePrototypes(const std::vector<const ClauseDecl*>& clauses);
-    void emitClause(const ClauseDecl& clause);
-    void emitThunk(const PledgeShape& pledge);
-    void emitThunkFrame(const PledgeDecl& pledge, const CallableSig& sig);
-    void emitRegistrar(const std::vector<const ContractShape*>& contracts);
+    void emitContract(const IRContract& contract);
+    void emitClausePrototypes(const std::vector<IRClause>& clauses);
+    void emitClause(const IRClause& clause);
+    void emitThunk(const IRPledge& pledge);
+    void emitRegistrar(const std::vector<const IRContract*>& contracts);
 
     // The descriptor tables, emitdesc.cpp
-    void emitSchemas(const ContractShape& shape);
-    void emitVows(const ContractShape& shape);
-    std::string vowDefaultText(const VowDecl& vow, TyId type) const;
+    void emitSchemas(const IRContract& contract);
+    void emitVows(const IRContract& contract);
     std::string scalarConstText(const Expr& expr, TyId type) const;
-    std::vector<std::string> vowDefaultTexts(const ContractShape& shape);
+    std::vector<std::string> vowDefaultTexts(const IRContract& contract);
 
     // The constant composite vow defaults, emitconst.cpp
     std::string constSymbol(std::string_view stem);
@@ -197,48 +189,40 @@ private:
     std::string constGeneric(std::string_view stem, const GenericNewExpr& ctor, TyId type);
     std::string constValueText(std::string_view stem, ExprId id, TyId type);
     std::string constLeafText(const Expr& expr, TyId type);
-    void emitPledgeTable(const ContractShape& shape);
-    std::string emitSubFlags(const ContractShape& shape);
-    void emitAttrTail(const ContractShape& shape, std::vector<std::string>& tail);
-    std::string emitForeignSymbols(const ContractShape& shape);
-    std::string emitSymbolTable(std::string_view symbol, const std::vector<const Attr*>& rows);
+    void emitPledgeTable(const IRContract& contract);
+    std::string emitSubFlags(const IRContract& contract);
+    void emitAttrTail(const IRContract& contract, std::vector<std::string>& tail);
+    std::string emitForeignSymbols(const IRContract& contract);
+    std::string emitSymbolTable(std::string_view symbol, const std::vector<const IRAttr*>& rows);
     std::string attrValueText(ExprId value) const;
-    void appendAttrEntries(const std::vector<Attr>& attrs, AttrTarget target, std::size_t index,
-                           std::vector<std::string>& entries) const;
-    void emitDescriptor(const ContractShape& shape, const RequirementCounts& counts,
+    void appendAttrEntries(const std::vector<IRAttr>& attrs, std::string_view owner,
+                           std::size_t index, std::vector<std::string>& entries) const;
+    void emitDescriptor(const IRContract& contract, const RequirementCounts& counts,
                         std::string_view subFlagsRef, const std::vector<std::string>& tail);
 
     // The workflow tail, emitflow.cpp and emitremedy.cpp
-    std::string itemRefText(const ContractShape& shape, const OrderTarget& target) const;
-    std::string emitAfterArray(const ContractShape& shape, const Term* after,
-                               std::string_view symbol, std::size_t& count);
-    std::string emitRetryOnArray(const RetryTerm& retry, std::string_view symbol, std::int64_t lo,
+    std::string emitAfterArray(const IRTerms& terms, std::string_view symbol, std::size_t& count);
+    std::string emitRetryOnArray(const IRRetry& retry, std::string_view symbol, std::int64_t lo,
                                  std::int64_t hi);
-    void appendRetryFields(const RetryTerm& retry, std::string_view onSymbol, std::int64_t lo,
+    void appendRetryFields(const IRRetry& retry, std::string_view onSymbol, std::int64_t lo,
                            std::int64_t hi, std::vector<std::string>& fields);
-    std::string termEntry(const ContractShape& shape, const std::vector<Term>& terms,
-                          std::string_view stem, std::int64_t lo, std::int64_t hi);
-    std::string emitKinds(const ContractShape& shape);
-    std::string emitPledgeTerms(const ContractShape& shape);
-    std::string emitSubTerms(const ContractShape& shape);
-    void emitFrameChecks(const std::vector<Field>& params, const CallableSig& sig);
-    void emitRemedyThunk(const RemedyShape& remedy);
-    std::int64_t remedyTargetIndex(const ContractShape& shape, const RemedyShape& remedy) const;
-    bool remedyTakesValue(const RemedyShape& remedy) const;
-    std::string emitRemedyTable(const ContractShape& shape);
-    std::vector<std::string> emitWorkflowTail(const ContractShape& shape);
+    std::string termEntry(const IRContract& contract, const IRTerms& terms, std::string_view stem,
+                          std::int64_t lo, std::int64_t hi);
+    std::string emitKinds(const IRContract& contract);
+    std::string emitPledgeTerms(const IRContract& contract);
+    std::string emitSubTerms(const IRContract& contract);
+    void emitFrameChecks(const std::vector<std::string>& params, const CallableSig& sig);
+    void emitRemedyThunk(const IRRemedy& remedy);
+    std::int64_t remedyTargetIndex(const IRRemedy& remedy) const;
+    std::string emitRemedyTable(const IRContract& contract);
+    std::vector<std::string> emitWorkflowTail(const IRContract& contract);
 
     // The requirements surface, emitreq.cpp
-    RequirementCounts emitRequirements(const ContractShape& shape);
-    void emitSubNames(const ContractShape& shape);
-    RequirementCounts emitSourceBlock(const ContractShape& shape);
-    RequirementCounts emitDefaultBlock(const ContractShape& shape);
-    void emitDefaultAtoms(const ContractShape& shape, const std::vector<std::int64_t>& loose);
-    void emitAtomRow(std::optional<std::string_view> name, int kind, std::int64_t sub,
-                     std::int64_t pledge);
-    void emitSourceAtom(const ContractShape& shape, const std::string& name);
-    void emitOps(std::string_view tag, const std::vector<RequirementOp>& ops);
-    void buildPostfix(ReqId id, const ContractShape& shape, std::vector<RequirementOp>& ops) const;
+    RequirementCounts emitRequirements(const IRContract& contract);
+    void emitSubNames(const IRContract& contract);
+    void emitAtoms(const IRContract& contract);
+    void emitAtomRow(const IRAtom& atom);
+    void emitOps(std::string_view tag, const std::vector<IRReqOp>& ops);
 
     // Statements and blocks, emitstmt.cpp
     void genBlock(BlockId id);
@@ -267,7 +251,7 @@ private:
                      TyKind kind);
     CValue genString(const StringLiteral& literal);
     CValue genIdentifier(const Expr& expr, const Identifier& identifier);
-    CValue genVowRead(const VowDecl& vow);
+    CValue genVowRead(const IRVow& vow);
     CValue genUnary(const Expr& expr, const UnaryExpr& unary);
     CValue genBinary(const Expr& expr, const BinaryExpr& binary, TyId want);
     CValue genShortCircuit(const BinaryExpr& binary);
@@ -315,14 +299,14 @@ private:
     CValue genBytesConversion(const CallExpr& call, std::string_view name);
     CValue genProcessCall(const CallExpr& call);
     CValue genBytesIndex(const CValue& base, const CValue& position);
-    CValue genClauseCall(const ClauseDecl& clause, const CallExpr& call);
-    CValue genSign(const Expr& expr, const CallExpr& call, const ContractDecl& contract);
-    std::string genVowBindings(const CallExpr& call, const ContractDecl& contract);
-    CValue genResume(const Expr& expr, const CallExpr& call, const ContractDecl& contract);
-    CValue genInstanceHandle(std::string_view instance, const ContractDecl& contract);
+    CValue genClauseCall(const IRClause& clause, const CallExpr& call);
+    CValue genSign(const Expr& expr, const CallExpr& call, const IRContract& contract);
+    std::string genVowBindings(const CallExpr& call, const IRContract& contract);
+    CValue genResume(const Expr& expr, const CallExpr& call, const IRContract& contract);
+    CValue genInstanceHandle(std::string_view instance, const IRContract& contract);
 
     // The first class pledge value, emitpledgevalue.cpp
-    CValue genPledgeValue(std::string_view handle, const PledgeDecl& pledge);
+    CValue genPledgeValue(std::string_view handle, const IRPledge& pledge);
     CValue genInstancePledgeValue(const Expr& expr, const MemberExpr& member, const CValue& base);
     CValue genPledgeValueCall(const CallExpr& call, const CValue& callee);
     CValue genPledgeCall(const Expr& expr, const CallExpr& call, const MemberExpr& callee,
@@ -378,10 +362,10 @@ private:
     CValue genWorkflowExpr(const Expr& expr);
     void genWorkflowStmt(const Stmt& stmt);
     CValue genGenericNew(const Expr& expr, const GenericNewExpr& ctor);
-    CValue genSignalCall(const CallExpr& call, const SignalDecl& signal, const CValue& base);
+    CValue genSignalCall(const CallExpr& call, const IRSignal& signal, const CValue& base);
 
     // The course, emitcourse.cpp, emitcoursestep.cpp, and emitcoursematch.cpp
-    std::string emitCourse(const ContractShape& shape);
+    std::string emitCourse(const IRContract& contract);
     void emitCourseDispatch(const LoweredCourse& course);
     void genCourseInstruction(const CourseInstruction& instruction);
     void genCourseStore(const CourseStore& store);
@@ -414,24 +398,23 @@ private:
     bool genCourseArm(PatternId pattern, const CValue& value,
                       const std::vector<CoursePatternSlot>& bindings, CourseLabelId target);
     void genCourseNoArm();
-    std::string emitCourseTail(const ContractShape& shape, std::string_view function);
+    std::string emitCourseTail(const IRContract& contract, std::string_view function);
 
     // The amends table, emitamends.cpp
-    std::string emitAmends(const ContractShape& shape);
-    std::string emitAmendEntry(const ContractShape& shape, const AmendsDecl& amends,
-                               const AmendPlan& plan);
+    std::string emitAmends(const IRContract& contract);
+    std::string emitAmendEntry(const IRContract& contract, const IRAmends& amends);
     std::string emitAmendNames(std::string_view symbol, const std::vector<std::string>& names);
     std::string emitAmendMap(std::string_view symbol, const std::vector<std::int32_t>& map);
-    std::string emitAmendLatches(std::string_view symbol, const AmendPlan& plan);
-    std::string emitAmendVows(const ContractShape& shape, const AmendsDecl& amends,
-                              const AmendPlan& plan, std::string_view symbol);
-    void emitAmendVowsFrame(const ContractShape& shape, const AmendPlan& plan,
+    std::string emitAmendLatches(std::string_view symbol, const IRAmends& amends);
+    std::string emitAmendVows(const IRContract& contract, const IRAmends& amends,
+                              std::string_view symbol);
+    void emitAmendVowsFrame(const IRContract& contract, const IRAmends& amends,
                             std::string_view symbol);
-    void genAmendVow(const ContractShape& shape, const AmendVow& item);
+    void genAmendVow(const IRContract& contract, const IRAmendVow& item);
     std::optional<CValue> genPriorRead(const Expr& expr, const MemberExpr& member);
 
     // The type table, emittypes.cpp
-    std::string emitTypeTables(const ContractShape& shape);
+    std::string emitTypeTables(const IRContract& contract);
     void emitTypeKids(std::string_view stem, const ContractTypes& types);
     std::string emitTypeVariants(std::string_view stem, std::size_t index,
                                  const TypeTableNode& node);
@@ -439,18 +422,16 @@ private:
     std::string emitItemTypes(std::string_view stem, const std::vector<TypeTableItem>& items);
     std::string emitVowTypes(std::string_view symbol, const std::vector<std::uint32_t>& vows);
 
-    EmitLookup lookup_;
-    std::vector<Diagnostic> scratch_;
-    TypeLowering lowering_;
+    IRLookup lookup_;
     std::string out_;
     std::string body_;
     std::vector<std::unordered_map<std::string, CValue>> scopes_;
     std::int64_t nextTemporary_ = 0;
     std::int64_t nextConstant_ = 0;
     int indent_ = 0;
-    const ContractShape* shape_ = nullptr;
+    const IRContract* contract_ = nullptr;
     const LoweredCourse* course_ = nullptr;
-    const AmendPlan* amend_ = nullptr;
+    const IRAmends* amend_ = nullptr;
     std::vector<std::size_t> courseBlockMarks_;
     TyId returnType_;
     std::int64_t spanLo_ = 0;

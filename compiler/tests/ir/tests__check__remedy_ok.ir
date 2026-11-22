@@ -1,0 +1,125 @@
+module
+  record 0 Item { sku: String }
+  record 1 Receipt { id: String }
+  record 2 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PayError
+    tag 0 Declined(reason: String)
+    tag 1 Timeout
+    tag 2 Gateway(code: Int)
+  globals
+    Declined variant 0 tag 0 package 0
+    Gateway variant 0 tag 2 package 0
+    Item record 0 package 0
+    PartialResult record 2 package 0
+    PayError sum 0 package 0
+    Receipt record 1 package 0
+    Shop contract 0 package 0
+    Timeout variant 0 tag 1 package 0
+  contract Shop version 1 package 0
+    shape hash 0xab1914bcdf8d018c
+    shape contract Shop;pledge capture:()->R(NReceipt,NPayError);pledge reserve:()->R(NItem,NPayError);pledge notify:()->V;pledge lookup:()->O(NItem);pledge log:()->R(V,NPayError);remedy refund:capture:(NReceipt)->R(V,NPayError);remedy release:reserve:(NItem)->V;remedy retract:notify:()->V;remedy forget:lookup:()->R(V,NPayError);remedy erase:log:()->V;terms remedy refund:retry=10/every=60000/backoff=2/cap=3600000;sub Payment:capture;type Item{sku:S};type PayError=Declined(reason:S)|Timeout|Gateway(code:I);type Receipt{id:S};
+    layout Item {sku:S}
+    layout PayError =Declined(reason:S)|Timeout|Gateway(code:I)
+    layout Receipt {id:S}
+    pledge row 0 capture() -> Result<Receipt, PayError> sub 0
+      mangled __geas_ash_4Shop_7capture_c37f34d629cfee53_v1
+      signature ()->R(NReceipt,NPayError) hash 0xc37f34d629cfee53
+      abstract
+    pledge row 1 reserve() -> Result<Item, PayError> loose
+      mangled __geas_ash_4Shop_7reserve_eee45d11777d8dad_v1
+      signature ()->R(NItem,NPayError) hash 0xeee45d11777d8dad
+      abstract
+    pledge row 2 notify() -> Unit loose
+      mangled __geas_ash_4Shop_6notify_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    pledge row 3 lookup() -> Option<Item> loose
+      mangled __geas_ash_4Shop_6lookup_7c2eacb945e01ae8_v1
+      signature ()->O(NItem) hash 0x7c2eacb945e01ae8
+      abstract
+    pledge row 4 log() -> Result<Unit, PayError> loose
+      mangled __geas_ash_4Shop_3log_c218b655ee1b7462_v1
+      signature ()->R(V,NPayError) hash 0xc218b655ee1b7462
+      abstract
+    sub 0 Payment
+    remedy 0 refund(receipt: Receipt) -> Result<Unit, PayError> for capture row 0 takes value
+      mangled __geas_ash_4Shop_6refund_476b7004a9825223_v1
+      signature (NReceipt)->R(V,NPayError) hash 0x476b7004a9825223
+      retry 10 every 60000ms backoff 2.0 cap 3600000ms
+      abstract
+    remedy 1 release(item: Item) -> Unit for reserve row 1 takes value
+      mangled __geas_ash_4Shop_7release_7048d1fc295d5aa8_v1
+      signature (NItem)->V hash 0x7048d1fc295d5aa8
+      body
+        let sku
+          member .sku : String [record field]
+            name item : Item [local]
+        return
+    remedy 2 retract() -> Unit for notify row 2
+      mangled __geas_ash_4Shop_7retract_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    remedy 3 forget() -> Result<Unit, PayError> for lookup row 3
+      mangled __geas_ash_4Shop_6forget_c218b655ee1b7462_v1
+      signature ()->R(V,NPayError) hash 0xc218b655ee1b7462
+      body
+        return
+          wrap Err : Result<Unit, PayError>
+            name Timeout : PayError [variant value]
+    remedy 4 erase() -> Unit for log row 4
+      mangled __geas_ash_4Shop_5erase_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      attr abi = string "c" builtin
+      attr symbol = string "erase_log" builtin
+      abstract
+    members
+      Payment subcontract 0 loose
+      erase remedy 4 loose
+      forget remedy 3 loose
+      log pledge 4 loose
+      lookup pledge 3 loose
+      notify pledge 2 loose
+      refund remedy 0 loose
+      release remedy 1 loose
+      reserve pledge 1 loose
+      retract remedy 2 loose
+    requirements default
+      atom 0 Payment fulfilled sub 0 row -1
+      atom 1 reserve fulfilled sub -1 row 1
+      atom 2 notify fulfilled sub -1 row 2
+      atom 3 lookup fulfilled sub -1 row 3
+      atom 4 log fulfilled sub -1 row 4
+      atom 5 Payment broken sub 0 row -1
+      atom 6 reserve broken sub -1 row 1
+      atom 7 notify broken sub -1 row 2
+      atom 8 lookup broken sub -1 row 3
+      atom 9 log broken sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and
+      partial atom 0
+      break atom 5 atom 6 and atom 7 and atom 8 and atom 9 and
+    types
+      node 0 GEAS_TY_RESULT [1, 3]
+      node 1 GEAS_TY_RECORD Receipt [2]
+      node 2 GEAS_TY_STRING []
+      node 3 GEAS_TY_SUM PayError []
+        variant Declined [2]
+        variant Timeout []
+        variant Gateway [4]
+      node 4 GEAS_TY_INT []
+      node 5 GEAS_TY_RESULT [6, 3]
+      node 6 GEAS_TY_RECORD Item [2]
+      node 7 GEAS_TY_UNIT []
+      node 8 GEAS_TY_OPTION [6]
+      node 9 GEAS_TY_RESULT [7, 3]
+      item [] -> 0
+      item [] -> 5
+      item [] -> 7
+      item [] -> 8
+      item [] -> 9
+      vows []
+      remedy [1] -> 9
+      remedy [6] -> 7
+      remedy [] -> 7
+      remedy [] -> 9
+      remedy [] -> 7
+      course slots []

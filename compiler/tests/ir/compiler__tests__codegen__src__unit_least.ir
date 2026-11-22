@@ -1,0 +1,100 @@
+module
+  record 0 Tagged { tag: Unit, n: Int }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Edges contract 0 package 0
+    PartialResult record 1 package 0
+    Tagged record 0 package 0
+  contract Edges version 4294967295 package 0
+    shape hash 0xd0573cf65fb7ef9e
+    shape contract Edges;vow floor:I;pledge least:()->R(I,S);pledge span:()->R(D,S);
+    attr version = int 4294967295 builtin
+    vow 0 floor: Int default
+      int -9223372036854775808 : Int
+    pledge row 0 least() -> Result<Int, String> loose
+      mangled __geas_ash_5Edges_5least_db846a825aeadfc2_v4294967295
+      signature ()->R(I,S) hash 0xdb846a825aeadfc2
+      body
+        return
+          wrap Ok : Result<Int, String>
+            binary add : Int
+              int -9223372036854775808 : Int
+              call : Int [clause call]
+                name bucket : ?
+                arg
+                  name floor : Int [vow]
+    pledge row 1 span() -> Result<Duration, String> loose
+      mangled __geas_ash_5Edges_4span_84decc69a5ae35b3_v4294967295
+      signature ()->R(D,S) hash 0x84decc69a5ae35b3
+      body
+        return
+          wrap Ok : Result<Duration, String>
+            duration -9223372036854775808ms : Duration
+    clause same(a: Unit, b: Unit) -> Bool
+      body
+        return
+          binary and : Bool
+            binary eq : Bool
+              name a : Unit [local]
+              name b : Unit [local]
+            unary not : Bool
+              binary ne : Bool
+                name a : Unit [local]
+                name Unit : Unit
+    clause wrapped(a: Option<Unit>, t: Tagged) -> Bool
+      body
+        return
+          binary and : Bool
+            binary and : Bool
+              binary eq : Bool
+                name a : Option<Unit> [local]
+                wrap Some : Option<Unit>
+                  name Unit : Unit
+              binary eq : Bool
+                name t : Tagged [local]
+                record Tagged : Tagged
+                  field tag
+                    name Unit : Unit
+                  field n
+                    int 1 : Int
+            binary ne : Bool
+              list : List<Unit>
+                name Unit : Unit
+              list : List<Unit>
+                name Unit : Unit
+                name Unit : Unit
+    clause bucket(x: Int) -> Int
+      body
+        return
+          match : Int
+            name x : Int [local]
+            arm
+              pattern literal : Int
+                int -9223372036854775808 : Int
+              int 1 : Int
+            arm
+              pattern _ : Int
+              int 0 : Int
+    members
+      bucket clause 2 loose
+      floor vow 0 loose
+      least pledge 0 loose
+      same clause 0 loose
+      span pledge 1 loose
+      wrapped clause 1 loose
+    requirements default
+      atom 0 least fulfilled sub -1 row 0
+      atom 1 span fulfilled sub -1 row 1
+      atom 2 least broken sub -1 row 0
+      atom 3 span broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [] -> 1
+      item [] -> 1
+      vows [0]
+      course slots []

@@ -1,0 +1,205 @@
+module
+  record 0 R0 { a: R1, b: R1 }
+  record 1 R1 { a: R2, b: R2 }
+  record 2 R2 { a: R3, b: R3 }
+  record 3 R3 { a: R4, b: R4 }
+  record 4 R4 { a: R5, b: R5 }
+  record 5 R5 { a: R6, b: R6 }
+  record 6 R6 { a: R7, b: R7 }
+  record 7 R7 { a: R8, b: R8 }
+  record 8 R8 { a: R9, b: R9 }
+  record 9 R9 { a: R10, b: R10 }
+  record 10 R10 { a: R11, b: R11 }
+  record 11 R11 { a: R12, b: R12 }
+  record 12 R12 { a: R13, b: R13 }
+  record 13 R13 { a: R14, b: R14 }
+  record 14 R14 { a: R15, b: R15 }
+  record 15 R15 { a: R16, b: R16 }
+  record 16 R16 { a: R17, b: R17 }
+  record 17 R17 { a: R18, b: R18 }
+  record 18 R18 { a: R19, b: R19 }
+  record 19 R19 { a: R20, b: R20 }
+  record 20 R20 { a: R21, b: R21 }
+  record 21 R21 { a: R22, b: R22 }
+  record 22 R22 { a: R23, b: R23 }
+  record 23 R23 { a: R24, b: R24 }
+  record 24 R24 { a: R25, b: R25 }
+  record 25 R25 { a: R26, b: R26 }
+  record 26 R26 { a: R27, b: R27 }
+  record 27 R27 { a: R28, b: R28 }
+  record 28 R28 { a: R29, b: R29 }
+  record 29 R29 { a: R30, b: R30 }
+  record 30 R30 { z: Int }
+  record 31 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Holder contract 0 package 0
+    PartialResult record 31 package 0
+    R0 record 0 package 0
+    R1 record 1 package 0
+    R10 record 10 package 0
+    R11 record 11 package 0
+    R12 record 12 package 0
+    R13 record 13 package 0
+    R14 record 14 package 0
+    R15 record 15 package 0
+    R16 record 16 package 0
+    R17 record 17 package 0
+    R18 record 18 package 0
+    R19 record 19 package 0
+    R2 record 2 package 0
+    R20 record 20 package 0
+    R21 record 21 package 0
+    R22 record 22 package 0
+    R23 record 23 package 0
+    R24 record 24 package 0
+    R25 record 25 package 0
+    R26 record 26 package 0
+    R27 record 27 package 0
+    R28 record 28 package 0
+    R29 record 29 package 0
+    R3 record 3 package 0
+    R30 record 30 package 0
+    R4 record 4 package 0
+    R5 record 5 package 0
+    R6 record 6 package 0
+    R7 record 7 package 0
+    R8 record 8 package 0
+    R9 record 9 package 0
+  contract Holder version 1 package 0
+    shape hash 0x41735948705a965f
+    shape contract Holder;signal maybe:(O(NR0))->V;signal many:(L(NR0))->V;signal split:(R(NR0,I))->V;course;type R0{a:NR1,b:NR1};type R1{a:NR2,b:NR2};type R10{a:NR11,b:NR11};type R11{a:NR12,b:NR12};type R12{a:NR13,b:NR13};type R13{a:NR14,b:NR14};type R14{a:NR15,b:NR15};type R15{a:NR16,b:NR16};type R16{a:NR17,b:NR17};type R17{a:NR18,b:NR18};type R18{a:NR19,b:NR19};type R19{a:NR20,b:NR20};type R2{a:NR3,b:NR3};type R20{a:NR21,b:NR21};type R21{a:NR22,b:NR22};type R22{a:NR23,b:NR23};type R23{a:NR24,b:NR24};type R24{a:NR25,b:NR25};type R25{a:NR26,b:NR26};type R26{a:NR27,b:NR27};type R27{a:NR28,b:NR28};type R28{a:NR29,b:NR29};type R29{a:NR30,b:NR30};type R3{a:NR4,b:NR4};type R30{z:I};type R4{a:NR5,b:NR5};type R5{a:NR6,b:NR6};type R6{a:NR7,b:NR7};type R7{a:NR8,b:NR8};type R8{a:NR9,b:NR9};type R9{a:NR10,b:NR10};
+    course hash 0x98ab4d7f0e40edde
+    layout R0 {a:NR1,b:NR1}
+    layout R1 {a:NR2,b:NR2}
+    layout R10 {a:NR11,b:NR11}
+    layout R11 {a:NR12,b:NR12}
+    layout R12 {a:NR13,b:NR13}
+    layout R13 {a:NR14,b:NR14}
+    layout R14 {a:NR15,b:NR15}
+    layout R15 {a:NR16,b:NR16}
+    layout R16 {a:NR17,b:NR17}
+    layout R17 {a:NR18,b:NR18}
+    layout R18 {a:NR19,b:NR19}
+    layout R19 {a:NR20,b:NR20}
+    layout R2 {a:NR3,b:NR3}
+    layout R20 {a:NR21,b:NR21}
+    layout R21 {a:NR22,b:NR22}
+    layout R22 {a:NR23,b:NR23}
+    layout R23 {a:NR24,b:NR24}
+    layout R24 {a:NR25,b:NR25}
+    layout R25 {a:NR26,b:NR26}
+    layout R26 {a:NR27,b:NR27}
+    layout R27 {a:NR28,b:NR28}
+    layout R28 {a:NR29,b:NR29}
+    layout R29 {a:NR30,b:NR30}
+    layout R3 {a:NR4,b:NR4}
+    layout R30 {z:I}
+    layout R4 {a:NR5,b:NR5}
+    layout R5 {a:NR6,b:NR6}
+    layout R6 {a:NR7,b:NR7}
+    layout R7 {a:NR8,b:NR8}
+    layout R8 {a:NR9,b:NR9}
+    layout R9 {a:NR10,b:NR10}
+    signal row 0 maybe(v: Option<R0>) -> Unit loose
+    signal row 1 many(v: List<R0>) -> Unit loose
+    signal row 2 split(v: Result<R0, Int>) -> Unit loose
+    members
+      many signal 1 loose
+      maybe signal 0 loose
+      split signal 2 loose
+    requirements default
+      atom 0 maybe fulfilled sub -1 row 0
+      atom 1 many fulfilled sub -1 row 1
+      atom 2 split fulfilled sub -1 row 2
+      atom 3 maybe broken sub -1 row 0
+      atom 4 many broken sub -1 row 1
+      atom 5 split broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial
+      break atom 3 atom 4 and atom 5 and
+    types
+      node 0 GEAS_TY_OPTION [1]
+      node 1 GEAS_TY_RECORD R0 [2, 2]
+      node 2 GEAS_TY_RECORD R1 [3, 3]
+      node 3 GEAS_TY_RECORD R2 [4, 4]
+      node 4 GEAS_TY_RECORD R3 [5, 5]
+      node 5 GEAS_TY_RECORD R4 [6, 6]
+      node 6 GEAS_TY_RECORD R5 [7, 7]
+      node 7 GEAS_TY_RECORD R6 [8, 8]
+      node 8 GEAS_TY_RECORD R7 [9, 9]
+      node 9 GEAS_TY_RECORD R8 [10, 10]
+      node 10 GEAS_TY_RECORD R9 [11, 11]
+      node 11 GEAS_TY_RECORD R10 [12, 12]
+      node 12 GEAS_TY_RECORD R11 [13, 13]
+      node 13 GEAS_TY_RECORD R12 [14, 14]
+      node 14 GEAS_TY_RECORD R13 [15, 15]
+      node 15 GEAS_TY_RECORD R14 [16, 16]
+      node 16 GEAS_TY_RECORD R15 [17, 17]
+      node 17 GEAS_TY_RECORD R16 [18, 18]
+      node 18 GEAS_TY_RECORD R17 [19, 19]
+      node 19 GEAS_TY_RECORD R18 [20, 20]
+      node 20 GEAS_TY_RECORD R19 [21, 21]
+      node 21 GEAS_TY_RECORD R20 [22, 22]
+      node 22 GEAS_TY_RECORD R21 [23, 23]
+      node 23 GEAS_TY_RECORD R22 [24, 24]
+      node 24 GEAS_TY_RECORD R23 [25, 25]
+      node 25 GEAS_TY_RECORD R24 [26, 26]
+      node 26 GEAS_TY_RECORD R25 [27, 27]
+      node 27 GEAS_TY_RECORD R26 [28, 28]
+      node 28 GEAS_TY_RECORD R27 [29, 29]
+      node 29 GEAS_TY_RECORD R28 [30, 30]
+      node 30 GEAS_TY_RECORD R29 [31, 31]
+      node 31 GEAS_TY_RECORD R30 [32]
+      node 32 GEAS_TY_INT []
+      node 33 GEAS_TY_LIST [1]
+      node 34 GEAS_TY_RESULT [1, 32]
+      item [0] -> none
+      item [33] -> none
+      item [34] -> none
+      vows []
+      course slots [0, 0, 33, 33, 34, 34]
+    course 1527 1624
+    Course "Holder" {
+        hash: 0x98ab4d7f0e40edde,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Option<R0> (temporary),
+            Slot(1) "m": Option<R0> (local),
+            Slot(2) "$hidden2": List<R0> (temporary),
+            Slot(3) "l": List<R0> (local),
+            Slot(4) "$hidden4": Result<R0, Int> (temporary),
+            Slot(5) "e": Result<R0, Int> (local),
+        ],
+        steps: [
+            Step 1 await {
+                signal: 0,
+                arguments: [],
+                result: Slot(0),
+                question: false,
+                within: None,
+            },
+            Step 2 await {
+                signal: 1,
+                arguments: [],
+                result: Slot(2),
+                question: false,
+                within: None,
+            },
+            Step 3 await {
+                signal: 2,
+                arguments: [],
+                result: Slot(4),
+                question: false,
+                within: None,
+            },
+        ],
+        statements: [
+            Resume 1,
+            Store Slot(1) = Slot(0),
+            Resume 2,
+            Store Slot(3) = Slot(2),
+            Resume 3,
+            Store Slot(5) = Slot(4),
+            Return,
+        ],
+    },

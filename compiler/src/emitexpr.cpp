@@ -120,12 +120,12 @@ CValue CEmitter::genIdentifier(const Expr& expr, const Identifier& identifier) {
     if (const CValue* local = lookupLocal(identifier.name)) {
         return *local;
     }
-    const MemberEntry* member = lookup_.resolved().member(shape_->decl, identifier.name);
-    if (member != nullptr && member->kind() == MemberKind::Vow) {
-        return genVowRead(*member->vow());
+    const IRMember* member = contract_->member(identifier.name);
+    if (member != nullptr && member->kind == IRMemberKind::Vow && member->index >= 0) {
+        return genVowRead(contract_->vows[static_cast<std::size_t>(member->index)]);
     }
-    const GlobalEntry* global = lookup_.resolved().global(identifier.name);
-    if (global != nullptr && global->kind == GlobalKind::Variant) {
+    const IRGlobal* global = lookup_.ir().global(identifier.name);
+    if (global != nullptr && global->kind == IRGlobalKind::Variant) {
         return genVariant(expr, identifier.name, {});
     }
     // Unit as a value, the zeroed value of type Unit, when nothing declares the name
@@ -139,13 +139,13 @@ CValue CEmitter::genIdentifier(const Expr& expr, const Identifier& identifier) {
 }
 
 // A vow of the enclosing contract read through the instance
-CValue CEmitter::genVowRead(const VowDecl& vow) {
+CValue CEmitter::genVowRead(const IRVow& vow) {
     const std::string borrowed = freshName();
     line(joined("const GeasValue* ", borrowed, " = geas_vow_ref(cc, \"", vow.name, "\");"));
     line(joined("if (!", borrowed, ") ", failExit("GEAS_ERR_NAME")));
     std::string value = freshName();
     line(joined("GeasValue ", value, " = *", borrowed, ";"));
-    return CValue{std::move(value), lookup_.vowType(vow)};
+    return CValue{std::move(value), vow.type};
 }
 
 CValue CEmitter::genUnary(const Expr& expr, const UnaryExpr& unary) {
@@ -284,7 +284,7 @@ CValue CEmitter::genCompare(const BinaryExpr& binary, const CValue& lhs, const C
 // Map<K, V>(): an empty map value carrying its key tag. Nothing is
 // allocated, so the helper returns the value directly
 CValue CEmitter::genMapNew(const Expr& expr, const MapNewExpr& ctor) {
-    const TyId type = lowering_.lower(ctor.type, expr.lo, expr.hi);
+    const TyId type = lookup_.ir().annotation(ctor.type);
     const TyNode node = nodeOf(type);
     const TyId key = node.args.empty() ? TyId{} : node.args[0];
     std::string value = freshName();

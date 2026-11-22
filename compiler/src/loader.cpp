@@ -264,24 +264,7 @@ Program loadProgram(std::string_view rootPath) {
 }
 
 std::string renderProgramDiagnostic(const Program& program, const Diagnostic& diagnostic) {
-    const std::string_view all{program.text};
-    for (const LoadedFile& file : program.files) {
-        if (diagnostic.lo < file.base || diagnostic.lo > file.base + file.length) {
-            continue;
-        }
-        const std::string_view text =
-            all.substr(static_cast<std::size_t>(file.base), static_cast<std::size_t>(file.length));
-        return renderDiagnostic(
-            file.path, text,
-            Diagnostic{diagnostic.lo - file.base, diagnostic.hi - file.base, diagnostic.message});
-    }
-    if (program.files.empty()) {
-        return diagnostic.message;
-    }
-    const LoadedFile& first = program.files.front();
-    const std::string_view text =
-        all.substr(static_cast<std::size_t>(first.base), static_cast<std::size_t>(first.length));
-    return renderDiagnostic(first.path, text, Diagnostic{0, 0, diagnostic.message});
+    return renderBufferDiagnostic(program.text, program.files, diagnostic);
 }
 
 }  // namespace geas

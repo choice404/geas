@@ -1,0 +1,69 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    PartialResult record 0 package 0
+    PaymentService contract 0 package 0
+  contract PaymentService version 1 package 0
+    shape hash 0x7cfb9eb304e41193
+    shape contract PaymentService;vow currency:S;pledge validate_card:(S)->R(B,I);pledge validate_amount:(F)->R(B,I);pledge charge:(S,F)->R(B,I);pledge notify_user:(B)->R(B,I);sub Validation:validate_card,validate_amount;sub Processing:charge;requirements fulfill=((Validation&Processing)&notify_user),partial=(Validation|Processing),break=((!Validation&!Processing)&!notify_user);
+    vow 0 currency: String default
+      string "USD" : String
+    pledge row 0 validate_card(card: String) -> Result<Bool, Int> sub 0
+      mangled __geas_ash_14PaymentService_13validate_card_f87e6e53e535b87a_v1
+      signature (S)->R(B,I) hash 0xf87e6e53e535b87a
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            bool true : Bool
+    pledge row 1 validate_amount(amount: Float) -> Result<Bool, Int> sub 0
+      mangled __geas_ash_14PaymentService_15validate_amount_da0dd6bb5b07e61b_v1
+      signature (F)->R(B,I) hash 0xda0dd6bb5b07e61b
+      body
+        if
+          binary gt : Bool
+            name amount : Float [local]
+            float 0.0 : Float
+          then
+            return
+              wrap Ok : Result<Bool, Int>
+                bool true : Bool
+        return
+          wrap Err : Result<Bool, Int>
+            int 1 : Int
+    pledge row 2 charge(card: String, amount: Float) -> Result<Bool, Int> sub 1
+      mangled __geas_ash_14PaymentService_6charge_b11c26ed126b5f30_v1
+      signature (S,F)->R(B,I) hash 0xb11c26ed126b5f30
+      abstract
+    pledge row 3 notify_user(ok: Bool) -> Result<Bool, Int> loose
+      mangled __geas_ash_14PaymentService_11notify_user_68beb7ec91457117_v1
+      signature (B)->R(B,I) hash 0x68beb7ec91457117
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            bool true : Bool
+    sub 0 Validation
+    sub 1 Processing
+    members
+      Processing subcontract 1 loose
+      Validation subcontract 0 loose
+      currency vow 0 loose
+      notify_user pledge 3 loose
+    requirements written
+      atom 0 Validation fulfilled sub 0 row -1
+      atom 1 Processing fulfilled sub 1 row -1
+      atom 2 notify_user fulfilled sub -1 row 3
+      fulfill atom 0 atom 1 and atom 2 and
+      partial atom 0 atom 1 or
+      break atom 0 not atom 1 not and atom 2 not and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [2, 3]
+      node 2 GEAS_TY_BOOL []
+      node 3 GEAS_TY_INT []
+      node 4 GEAS_TY_FLOAT []
+      item [0] -> 1
+      item [4] -> 1
+      item [0, 4] -> 1
+      item [2] -> 1
+      vows [0]
+      course slots []

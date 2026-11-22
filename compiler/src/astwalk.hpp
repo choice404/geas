@@ -21,13 +21,13 @@ struct NodeChildren {
  * @params ast - the tree, id - the expression
  * @returns {NodeChildren} - its operand expressions and the blocks of its arms
  */
-NodeChildren exprChildren(const Ast& ast, ExprId id);
+NodeChildren exprChildren(const BodyArena& ast, ExprId id);
 
 /**
  * The direct children of one statement.
  * @params ast - the tree, id - the statement
  * @returns {NodeChildren} - the expressions and blocks it holds
  */
-NodeChildren stmtChildren(const Ast& ast, StmtId id);
+NodeChildren stmtChildren(const BodyArena& ast, StmtId id);
 
 }  // namespace geas

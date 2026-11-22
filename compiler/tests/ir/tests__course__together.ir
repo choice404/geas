@@ -1,0 +1,104 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0xd7026eb54688c109
+    shape contract Flow;pledge first:(I)->O(I);pledge second:(I)->O(I);signal ready:(I)->V;course;sub Second:second,ready;
+    course hash 0x95d0caa11900ddf6
+    pledge row 0 first(value: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5first_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 1 second(value: Int) -> Option<Int> sub 0
+      mangled __geas_ash_4Flow_6second_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    signal row 2 ready(value: Int) -> Unit sub 0
+    sub 0 Second
+    clause argument() -> Int
+      body
+        return
+          int 2 : Int
+    members
+      Second subcontract 0 loose
+      argument clause 0 loose
+      first pledge 0 loose
+    requirements default
+      atom 0 Second fulfilled sub 0 row -1
+      atom 1 first fulfilled sub -1 row 0
+      atom 2 Second broken sub 0 row -1
+      atom 3 first broken sub -1 row 0
+      fulfill atom 0 atom 1 and
+      partial atom 0
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_OPTION [0]
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> none
+      vows []
+      course slots [0, 1, 0, 0, 1, 0, 0, 1, 0]
+    course 219 397
+    Course "Flow" {
+        hash: 0x95d0caa11900ddf6,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Int (temporary),
+            Slot(1) "$hidden1": Option<Int> (temporary),
+            Slot(2) "left": Int (local),
+            Slot(3) "$hidden3": Int (temporary),
+            Slot(4) "$hidden4": Option<Int> (temporary),
+            Slot(5) "right": Int (local),
+            Slot(6) "$hidden6": Int (temporary),
+            Slot(7) "$hidden7": Option<Int> (temporary),
+            Slot(8) "$hidden8": Int (temporary),
+        ],
+        steps: [
+            Step 1 together {
+                arguments: [],
+                result: None,
+                question: false,
+                Call {
+                    pledge: 0,
+                    arguments: [Slot(0)],
+                    result: Slot(1),
+                    question: true,
+                },
+                Call {
+                    pledge: 1,
+                    arguments: [Slot(3)],
+                    result: Slot(4),
+                    question: true,
+                },
+            },
+            Step 2 call {
+                pledge: 0,
+                arguments: [Slot(6)],
+                result: Slot(7),
+                question: true,
+            },
+            Step 3 await {
+                signal: 2,
+                arguments: [],
+                result: Slot(8),
+                question: false,
+                within: None,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Call(Ident("argument"), []),
+            Store Slot(3) = Call(Ident("argument"), []),
+            Resume 1,
+            Store Slot(2) = Question(Slot(1)),
+            Store Slot(5) = Question(Slot(4)),
+            Store Slot(6) = Add(Slot(2), Slot(5)),
+            Resume 2,
+            Evaluate Question(Slot(7)),
+            Resume 3,
+            Evaluate Slot(8),
+            Return,
+        ],
+    },

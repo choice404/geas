@@ -26,29 +26,29 @@ bool isSessionName(std::string_view camel) {
 
 }  // namespace
 
-void ProtoEmitter::emitContractMessages(const ContractShape& shape) {
-    const std::string prefix = prefixOf(shape);
-    lookup_.checkVersionAttr(*shape.decl);
-    top(joined("// contract ", shape.decl->name, ", version ", decimal(shape.version), ", shape 0x",
-               hashHex16(shape.shapeHash), "."));
-    const std::vector<std::string> spellings = vowSpellings(shape);
-    emitSignRequest(shape, prefix, spellings);
-    emitSigned(shape, prefix, spellings);
+void ProtoEmitter::emitContractMessages(const IRContract& contract) {
+    const std::string prefix = prefixOf(contract);
+    lookup_.checkVersionAttr(contract);
+    top(joined("// contract ", contract.name, ", version ", decimal(contract.version),
+               ", shape 0x", hashHex16(contract.shapeHash), "."));
+    const std::vector<std::string> spellings = vowSpellings(contract);
+    emitSignRequest(contract, prefix, spellings);
+    emitSigned(contract, prefix, spellings);
     emitSessionMessages(prefix);
     // Each pledge's return, each distinct shape once per file. The
     // contract's own Err is a value on an OK rpc, never a transport error.
     // A course runs its contract's pledges itself and no client calls one,
     // so an engine driven contract carries neither their returns nor their
     // requests
-    if (shape.course == nullptr) {
-        for (const PledgeShape& pledge : shape.pledges) {
-            ensureReturn(*pledge.decl, lookup_.pledgeSig(*pledge.decl).ret);
+    if (!contract.course) {
+        for (const IRPledge& pledge : contract.pledges) {
+            ensureReturn(pledge, pledge.sig.ret);
         }
-        for (const PledgeShape& pledge : shape.pledges) {
-            emitRequestMessage(*pledge.decl, prefix);
+        for (const IRPledge& pledge : contract.pledges) {
+            emitRequestMessage(pledge, prefix);
         }
     }
-    emitSignalRequests(shape, prefix);
+    emitSignalRequests(contract, prefix);
 }
 
 // The proto spelling of every vow, each definition a composite needs
@@ -56,18 +56,18 @@ void ProtoEmitter::emitContractMessages(const ContractShape& shape) {
 // type; a composite is the message, wrapper, or enum the pledge surface
 // spells it as, a Result its oneof message, so a list, an Option, and a map
 // ride their wrappers and an unset field still means the declared default
-std::vector<std::string> ProtoEmitter::vowSpellings(const ContractShape& shape) {
+std::vector<std::string> ProtoEmitter::vowSpellings(const IRContract& contract) {
     std::vector<std::string> spellings;
-    for (const VowDecl* vow : shape.vows) {
-        const TyId type = lookup_.vowType(*vow);
+    for (const IRVow& vow : contract.vows) {
+        const TyId type = vow.type;
         std::string spelling{scalarOf(type)};
         const TyKind kind = lookup_.kindOf(type);
         if (spelling.empty() && kind == TyKind::Result) {
-            spelling = ensureResult(type, vow->lo, vow->hi);
+            spelling = ensureResult(type, vow.lo, vow.hi);
         } else if (spelling.empty() && isBridgedComposite(kind)) {
-            spelling = ensureType(type, vow->lo, vow->hi);
+            spelling = ensureType(type, vow.lo, vow.hi);
         } else if (spelling.empty()) {
-            lookup_.unsupported(vow->lo, vow->hi, "a vow on the gRPC surface outside the scalar set");
+            lookup_.unsupported(vow.lo, vow.hi, "a vow on the gRPC surface outside the scalar set");
         }
         spellings.push_back(spelling.empty() ? std::string{fallbackVowScalar} : spelling);
     }
@@ -89,14 +89,14 @@ std::string_view ProtoEmitter::vowLabel(TyId type) const {
 
 // The sign call carries the vow overrides and the shape check, the two
 // things geas_contract_sign takes beside the contract name
-void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view prefix,
+void ProtoEmitter::emitSignRequest(const IRContract& contract, std::string_view prefix,
                                    const std::vector<std::string>& spellings) {
     top("// The sign surface: one optional field per vow, and the shape check,");
     top("// where 0 skips it and the wrapper's pinned hash enforces this build.");
     top(joined("message ", prefix, "SignRequest {"));
-    for (std::size_t i = 0; i < shape.vows.size(); ++i) {
-        const VowDecl& vow = *shape.vows[i];
-        const TyId type = lookup_.vowType(vow);
+    for (std::size_t i = 0; i < contract.vows.size(); ++i) {
+        const IRVow& vow = contract.vows[i];
+        const TyId type = vow.type;
         // A vow spelled narrow leads its comment with the marker
         const std::string_view marker = narrowNote(type);
         top(joined("  ", vowLabel(type), spellings[i], " ", vow.name, " = ",
@@ -104,25 +104,25 @@ void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view 
                    marker.empty() ? "" : "; ", vow.init ? defaultNote : noDefaultNote));
     }
     top(joined("  uint64 expected_hash = ",
-               decimal(static_cast<std::int64_t>(shape.vows.size()) + 1), ";"));
+               decimal(static_cast<std::int64_t>(contract.vows.size()) + 1), ";"));
     top("}");
     top("");
 }
 
 // The signature as the instance carries it: the id the pledge rpcs are
 // keyed by, the vows that actually landed, and the hash and timestamp
-void ProtoEmitter::emitSigned(const ContractShape& shape, std::string_view prefix,
+void ProtoEmitter::emitSigned(const IRContract& contract, std::string_view prefix,
                               const std::vector<std::string>& spellings) {
-    const auto vows = static_cast<std::int64_t>(shape.vows.size());
+    const auto vows = static_cast<std::int64_t>(contract.vows.size());
     top("// The signature: the id the pledge rpcs are keyed by, the effective vows");
     top("// after defaults and overrides, and the hash and timestamp an in process");
     top("// host reads off the handle.");
     top(joined("message ", prefix, "Signed {"));
     top("  uint64 instance_id = 1;");
     for (std::int64_t i = 0; i < vows; ++i) {
-        const VowDecl& vow = *shape.vows[static_cast<std::size_t>(i)];
+        const IRVow& vow = contract.vows[static_cast<std::size_t>(i)];
         top(joined("  ", spellings[static_cast<std::size_t>(i)], " ", vow.name, " = ",
-                   decimal(i + 2), ";", narrowTail(lookup_.vowType(vow))));
+                   decimal(i + 2), ";", narrowTail(vow.type)));
     }
     top(joined("  uint64 shape_hash = ", decimal(vows + signedHashOffset), ";"));
     top(joined("  int64 signed_at = ", decimal(vows + signedAtOffset), ";"));
@@ -157,7 +157,7 @@ void ProtoEmitter::emitSessionMessages(std::string_view prefix) {
 // Result becomes its oneof message once per distinct shape, arms ensured
 // first so a container arm rides as its wrapper; a declared Option becomes
 // its wrapper directly. Anything else is a named build error
-std::string ProtoEmitter::ensureReturn(const PledgeDecl& pledge, TyId ret) {
+std::string ProtoEmitter::ensureReturn(const IRPledge& pledge, TyId ret) {
     const TyNode node = lookup_.types().node(ret);
     if (node.kind == TyKind::Bytes) {
         const std::string name = returnName(ret);
@@ -183,8 +183,8 @@ std::string ProtoEmitter::ensureReturn(const PledgeDecl& pledge, TyId ret) {
 // the pledge's own parameters in declaration order, the lines built before
 // the header so a parameter's type definition lands above the message that
 // uses it
-void ProtoEmitter::emitRequestMessage(const PledgeDecl& pledge, std::string_view prefix) {
-    const CallableSig sig = lookup_.pledgeSig(pledge);
+void ProtoEmitter::emitRequestMessage(const IRPledge& pledge, std::string_view prefix) {
+    const CallableSig& sig = pledge.sig;
     const std::string camel = camelCase(pledge.name);
     if (isSessionName(camel)) {
         lookup_.fault(
@@ -193,7 +193,7 @@ void ProtoEmitter::emitRequestMessage(const PledgeDecl& pledge, std::string_view
     }
     std::vector<std::string> lines;
     for (std::size_t i = 0; i < pledge.params.size() && i < sig.params.size(); ++i) {
-        std::string text = fieldLine(pledge.params[i].name, sig.params[i],
+        std::string text = fieldLine(pledge.params[i], sig.params[i],
                                      static_cast<std::int64_t>(i) + 2, pledge.lo, pledge.hi);
         if (!text.empty()) {
             lines.push_back(std::move(text));

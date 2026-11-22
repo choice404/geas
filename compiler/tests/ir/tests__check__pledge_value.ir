@@ -1,0 +1,79 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Gate contract 1 package 0
+    PartialResult record 0 package 0
+    Vault contract 0 package 0
+  contract Vault version 1 package 0
+    shape hash 0x4709d5696c79b5f7
+    shape contract Vault;pledge ping:()->R(I,I);
+    pledge row 0 ping() -> Result<Int, Int> loose
+      mangled __geas_ash_5Vault_4ping_dbdcc6825b35f1ec_v1
+      signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            int 7 : Int
+    members
+      ping pledge 0 loose
+    requirements default
+      atom 0 ping fulfilled sub -1 row 0
+      atom 1 ping broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_RESULT [1, 1]
+      node 1 GEAS_TY_INT []
+      item [] -> 0
+      vows []
+      course slots []
+  contract Gate version 1 package 0
+    shape hash 0x3c14b736d4f315f2
+    shape contract Gate;pledge open:()->R(I,I);
+    pledge row 0 open() -> Result<Int, Int> loose
+      mangled __geas_ash_4Gate_4open_dbdcc6825b35f1ec_v1
+      signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
+      body
+        let v: Vault
+          call : Vault [sign call]
+            member .sign : ?
+              name Vault : ?
+        let step: pledge() -> Result<Int, Int>
+          member .ping : pledge() -> Result<Int, Int> [instance pledge value]
+            name v : Vault [local]
+        return
+          wrap Ok : Result<Int, Int>
+            call : Int [clause call]
+              name probe : ?
+              arg
+                name step : pledge() -> Result<Int, Int> [local]
+    clause probe(step: pledge() -> Result<Int, Int>) -> Int
+      body
+        return
+          match : Int
+            call : Result<Int, Int> [pledge value call]
+              name step : pledge() -> Result<Int, Int> [local]
+            arm
+              pattern Ok : Result<Int, Int>
+                pattern bind v : Int
+              name v : Int [local]
+            arm
+              pattern Err : Result<Int, Int>
+                pattern bind e : Int
+              name e : Int [local]
+    members
+      open pledge 0 loose
+      probe clause 0 loose
+    requirements default
+      atom 0 open fulfilled sub -1 row 0
+      atom 1 open broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_RESULT [1, 1]
+      node 1 GEAS_TY_INT []
+      item [] -> 0
+      vows []
+      course slots []

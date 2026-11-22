@@ -10,7 +10,6 @@
 #include "emitc.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
-#include "typecode.hpp"
 
 namespace geas {
 
@@ -23,11 +22,11 @@ std::string countOf(std::size_t count) {
 }
 
 // The runtime's name for the state a latch seed starts in
-std::string_view seedStateName(LatchState state) {
+std::string_view seedStateName(IRLatchState state) {
     switch (state) {
-        case LatchState::Pending: return "GEAS_AMEND_PENDING";
-        case LatchState::Fulfilled: return "GEAS_AMEND_FULFILLED";
-        case LatchState::Broken: return "GEAS_AMEND_BROKEN";
+        case IRLatchState::Pending: return "GEAS_AMEND_PENDING";
+        case IRLatchState::Fulfilled: return "GEAS_AMEND_FULFILLED";
+        case IRLatchState::Broken: return "GEAS_AMEND_BROKEN";
     }
     return "GEAS_AMEND_PENDING";
 }
@@ -54,15 +53,6 @@ std::vector<std::string> remedyNames(const RecordedShape& shape) {
         names.push_back(remedy.name);
     }
     return names;
-}
-
-std::int32_t vowIndex(const ContractShape& shape, std::string_view name) {
-    for (std::size_t i = 0; i < shape.vows.size(); ++i) {
-        if (shape.vows[i]->name == name) {
-            return static_cast<std::int32_t>(i);
-        }
-    }
-    return -1;
 }
 
 }  // namespace
@@ -95,12 +85,12 @@ std::string CEmitter::emitAmendMap(std::string_view symbol, const std::vector<st
     return std::string{symbol};
 }
 
-std::string CEmitter::emitAmendLatches(std::string_view symbol, const AmendPlan& plan) {
-    if (plan.seeds.empty()) {
+std::string CEmitter::emitAmendLatches(std::string_view symbol, const IRAmends& amends) {
+    if (amends.seeds.empty()) {
         return std::string{nullText};
     }
     top(joined("static const GeasAmendLatch ", symbol, "[] = {"));
-    for (const AmendSeed& seed : plan.seeds) {
+    for (const IRLatchSeed& seed : amends.seeds) {
         top(joined("    { ", decimal(seed.item), ", ", seedStateName(seed.state), " },"));
     }
     top("};");
@@ -112,29 +102,24 @@ std::string CEmitter::emitAmendLatches(std::string_view symbol, const AmendPlan&
 // each vow item in source order, its value lowered and deep copied into this
 // version's slot. Every vow of this version is in scope under its own name
 // as its slot, already holding the carried or default value
-std::string CEmitter::emitAmendVows(const ContractShape& shape, const AmendsDecl& amends,
-                                    const AmendPlan& plan, std::string_view symbol) {
+std::string CEmitter::emitAmendVows(const IRContract& contract, const IRAmends& amends,
+                                    std::string_view symbol) {
     beginBody(TyId{}, amends.lo, amends.hi);
-    amend_ = &plan;
+    amend_ = &amends;
     pushScope();
-    for (std::size_t i = 0; i < shape.vows.size(); ++i) {
-        declare(shape.vows[i]->name, joined("vows[", countOf(i), "]"),
-                lookup_.vowType(*shape.vows[i]));
+    for (std::size_t i = 0; i < contract.vows.size(); ++i) {
+        declare(contract.vows[i].name, joined("vows[", countOf(i), "]"), contract.vows[i].type);
     }
-    bool hasItem = false;
-    for (const AmendItem& item : amends.items) {
-        if (const auto* vow = std::get_if<AmendVow>(&item)) {
-            genAmendVow(shape, *vow);
-            hasItem = true;
-        }
+    for (const IRAmendVow& vow : amends.vows) {
+        genAmendVow(contract, vow);
     }
     popScope();
     amend_ = nullptr;
-    if (!hasItem) {
+    if (!amends.hasVowItems) {
         body_.clear();
         return std::string{nullText};
     }
-    emitAmendVowsFrame(shape, plan, symbol);
+    emitAmendVowsFrame(contract, amends, symbol);
     out_.append(body_);
     body_.clear();
     top("    return GEAS_OK;");
@@ -143,7 +128,7 @@ std::string CEmitter::emitAmendVows(const ContractShape& shape, const AmendsDecl
     return std::string{symbol};
 }
 
-void CEmitter::emitAmendVowsFrame(const ContractShape& shape, const AmendPlan& plan,
+void CEmitter::emitAmendVowsFrame(const IRContract& contract, const IRAmends& amends,
                                   std::string_view symbol) {
     const std::string head = joined("static GeasStatus ", symbol, "(");
     top(joined(head, "void* ctx, const GeasValue* prior_vows, size_t nprior,"));
@@ -151,21 +136,20 @@ void CEmitter::emitAmendVowsFrame(const ContractShape& shape, const AmendPlan& p
     top("    GeasContract* cc = (GeasContract*)ctx;");
     top("    (void)cc;");
     top("    (void)prior_vows;");
-    top(joined("    if (nprior != ", countOf(plan.from.vows.size()), " || nvows != ",
-               countOf(shape.vows.size()), ") return GEAS_ERR_TYPE;"));
+    top(joined("    if (nprior != ", countOf(amends.from.vows.size()), " || nvows != ",
+               countOf(contract.vows.size()), ") return GEAS_ERR_TYPE;"));
 }
 
 // One vow item: the value, then an instance owned copy in the vow's slot
-void CEmitter::genAmendVow(const ContractShape& shape, const AmendVow& item) {
-    const std::int32_t index = vowIndex(shape, item.name);
-    if (index < 0) {
+void CEmitter::genAmendVow(const IRContract& contract, const IRAmendVow& item) {
+    if (item.vow < 0) {
         return;
     }
-    const VowDecl& vow = *shape.vows[static_cast<std::size_t>(index)];
-    const CValue value = genExpr(item.value, lookup_.vowType(vow));
+    const IRVow& vow = contract.vows[static_cast<std::size_t>(item.vow)];
+    const CValue value = genExpr(item.value, vow.type);
     const std::string status = freshName();
     line(joined("GeasStatus ", status, " = geas_value_deep_copy(cc, &", value.name, ", &vows[",
-                decimal(index), "]);"));
+                decimal(item.vow), "]);"));
     returnUnlessOk(status);
 }
 
@@ -174,40 +158,38 @@ std::optional<CValue> CEmitter::genPriorRead(const Expr& expr, const MemberExpr&
     if (amend_ == nullptr) {
         return std::nullopt;
     }
-    const auto index = static_cast<std::size_t>(&expr - ast().exprs.data());
-    if (lookup_.tables().exprUses[index] != ExprUse::PriorVow) {
+    const auto index = static_cast<std::size_t>(&expr - bodies().exprs.data());
+    if (lookup_.ir().exprUses[index] != ExprUse::PriorVow) {
         return std::nullopt;
     }
     for (std::size_t i = 0; i < amend_->from.vows.size(); ++i) {
         if (amend_->from.vows[i].name != member.name) {
             continue;
         }
-        const std::optional<TyId> type = typeFromCode(types(), amend_->from.vows[i].type);
+        const TyId type = amend_->priorVowTypes[i];
         std::string value = freshName();
         line(joined("GeasValue ", value, " = prior_vows[", countOf(i), "];"));
-        return CValue{std::move(value), type.value_or(unknown())};
+        return CValue{std::move(value), type.isSet() ? type : unknown()};
     }
     return std::nullopt;
 }
 
 // The GeasAmendDesc of one block, its tables emitted first
-std::string CEmitter::emitAmendEntry(const ContractShape& shape, const AmendsDecl& amends,
-                                     const AmendPlan& plan) {
-    const std::string stem =
-        joined(contractStem(shape.decl->name), "_amend", decimal(amends.version));
-    const RecordedShape& from = plan.from;
-    const std::string vowsFn = emitAmendVows(shape, amends, plan, joined(stem, "_vows"));
+std::string CEmitter::emitAmendEntry(const IRContract& contract, const IRAmends& amends) {
+    const std::string stem = joined(contractStem(contract.name), "_amend", decimal(amends.version));
+    const RecordedShape& from = amends.from;
+    const std::string vowsFn = emitAmendVows(contract, amends, joined(stem, "_vows"));
     const std::string vows = emitAmendNames(joined(stem, "_old_vows"), vowNames(from));
     const std::string items = emitAmendNames(joined(stem, "_old_items"), itemNames(from));
     const std::string subs = emitAmendNames(joined(stem, "_old_subs"), from.subs);
     const std::string remedies = emitAmendNames(joined(stem, "_old_remedies"), remedyNames(from));
-    const std::string vowMap = emitAmendMap(joined(stem, "_vow_map"), plan.vowMap);
-    const std::string itemMap = emitAmendMap(joined(stem, "_item_map"), plan.itemMap);
-    const std::string subMap = emitAmendMap(joined(stem, "_sub_map"), plan.subMap);
-    const std::string remedyMap = emitAmendMap(joined(stem, "_remedy_map"), plan.remedyMap);
-    const std::string latches = emitAmendLatches(joined(stem, "_latches"), plan);
+    const std::string vowMap = emitAmendMap(joined(stem, "_vow_map"), amends.vowMap);
+    const std::string itemMap = emitAmendMap(joined(stem, "_item_map"), amends.itemMap);
+    const std::string subMap = emitAmendMap(joined(stem, "_sub_map"), amends.subMap);
+    const std::string remedyMap = emitAmendMap(joined(stem, "_remedy_map"), amends.remedyMap);
+    const std::string latches = emitAmendLatches(joined(stem, "_latches"), amends);
     return joined("    {\n        .from_version = ", decimal(from.version),
-                  ", .restart_course = ", plan.isCourseRestarted ? "1" : "0",
+                  ", .restart_course = ", amends.isCourseRestarted ? "1" : "0",
                   ",\n        .from_shape_hash = 0x", hashHex16(from.shapeHash),
                   "ULL, .from_course_hash = 0x", hashHex16(from.courseHash),
                   "ULL,\n        .nold_vows = ", countOf(from.vows.size()), ", .old_vows = ", vows,
@@ -217,32 +199,25 @@ std::string CEmitter::emitAmendEntry(const ContractShape& shape, const AmendsDec
                   ", .old_remedies = ", remedies, ",\n        .vow_map = ", vowMap,
                   ", .item_map = ", itemMap, ",\n        .sub_map = ", subMap,
                   ", .remedy_map = ", remedyMap, ",\n        .nlatches = ",
-                  countOf(plan.seeds.size()), ", .latches = ", latches,
+                  countOf(amends.seeds.size()), ", .latches = ", latches,
                   ",\n        .vows_fn = ", vowsFn, ",\n    },");
 }
 
 /**
  * Emits the amends table of one contract and every table it points at.
- * @params shape - the contract
+ * @params contract - the contract
  * @returns {std::string} - the descriptor line naming the table, empty when the contract has no
  * amends block
  */
-std::string CEmitter::emitAmends(const ContractShape& shape) {
+std::string CEmitter::emitAmends(const IRContract& contract) {
     std::vector<std::string> entries;
-    for (const Member& member : shape.decl->members) {
-        const auto* amends = std::get_if<AmendsDecl>(&member);
-        if (amends == nullptr) {
-            continue;
-        }
-        const auto plan = lookup_.tables().amends.find(amends);
-        if (plan != lookup_.tables().amends.end()) {
-            entries.push_back(emitAmendEntry(shape, *amends, plan->second));
-        }
+    for (const IRAmends& amends : contract.amends) {
+        entries.push_back(emitAmendEntry(contract, amends));
     }
     if (entries.empty()) {
         return "";
     }
-    const std::string symbol = joined(contractStem(shape.decl->name), "_amends");
+    const std::string symbol = joined(contractStem(contract.name), "_amends");
     top(joined("static const GeasAmendDesc ", symbol, "[] = {"));
     for (const std::string& entry : entries) {
         top(entry);

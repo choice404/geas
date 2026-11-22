@@ -4,6 +4,44 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.5.0] the lowered contract
+
+Geas now lowers every checked program into a contract IR, and every emitter
+reads that and nothing else, so a second backend reads the same lowered
+contract the C emitter does. The IR builder takes the checked program whole
+and lets the syntax tree's declarations, the resolver, the signature tables,
+and the checker's side tables go before the first emitter runs, and `geas
+dump-ir` prints all of it. The frozen surface does not move: no runtime call,
+header, row, hash, or mangled name changed, and every file 1.4.0 emitted,
+module C, entry wrapper, header, proto, session wrappers, and recorded
+shape, is byte for byte what it emits now.
+
+- add the contract IR in `compiler/src/ir.hpp`, a module layer of the type
+  arena, the declared records and sums, and one global namespace, a
+  descriptor layer of one contract each with its vows, pledges, signals,
+  subcontracts, remedies, clauses, and schemas, their terms resolved to table
+  indices, their attributes, the requirements lowered to postfix programs,
+  the amends plans, the type table, the hashes, and the mangled names, and a
+  body layer of every body as the checked tree beside the type and use of
+  each expression and the lowered type of each annotation, with the lowered
+  course riding its contract
+- build it in `compiler/src/irbuild.cpp`, `irbuildcontract.cpp`, and
+  `irbuildreq.cpp` from the checked program, which the builder consumes, and
+  keep a name it could not place marked rather than dropped, so a build that
+  faults faults at the same point with the same message it always did
+- read only the IR in the module C emitter, the entry wrapper rule of
+  `build --bin`, `emit-header`, `emit-proto` and its Go and TypeScript
+  session wrappers, `record`, `dump-shape`, `dump-types`, and `dump-course`,
+  through `IRLookup` in `compiler/src/irlookup.hpp`, and include none of the
+  checker's or the resolver's headers in any emit file
+- add `geas dump-ir FILE`, the whole IR as an indented listing, deterministic
+  and free of paths, pointers, and times, a tool whose layout follows the IR
+  and changes between versions, described in `docs/ir.md`
+- add the dump-ir goldens in `compiler/tests/ir` over every skeleton program
+  and representative codegen, course, amends, and workflow programs, run by
+  `make test-ir` inside `make check`, each program dumped twice and held to
+  itself
+
 ## [v1.4.0] the step in hand
 
 Geas now holds a pledge as a value. A pledge named on an instance without a

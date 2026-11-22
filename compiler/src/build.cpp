@@ -12,6 +12,7 @@
 #include "check.hpp"
 #include "codegen.hpp"
 #include "emittext.hpp"
+#include "irbuild.hpp"
 
 namespace geas {
 
@@ -28,9 +29,9 @@ void report(std::string_view text) {
     std::fputc('\n', stderr);
 }
 
-int reportFaults(const Program& program, const std::vector<Diagnostic>& faults) {
+int reportFaults(const IRSource& source, const std::vector<Diagnostic>& faults) {
     for (const Diagnostic& fault : faults) {
-        report(renderProgramDiagnostic(program, fault));
+        report(renderIRDiagnostic(source, fault));
     }
     return exitFailure;
 }
@@ -42,9 +43,10 @@ std::string stemOf(std::string_view path) {
     return std::string{name.substr(0, name.rfind('.'))};
 }
 
-// The front end. Prints every fault and hands back nothing when the program
-// cannot be emitted
-std::expected<CheckedProgram, int> checkForEmit(std::string_view path) {
+// The front end, then the IR builder, which consumes the checked program,
+// so every emitter after it reads the IR alone. Prints every fault and
+// hands back nothing when the program cannot be emitted
+std::expected<ModuleIR, int> lowerForEmit(std::string_view path) {
     auto checked = checkProgram(path);
     if (!checked) {
         for (const std::string& fault : checked.error()) {
@@ -52,7 +54,7 @@ std::expected<CheckedProgram, int> checkForEmit(std::string_view path) {
         }
         return std::unexpected(exitFailure);
     }
-    return std::move(*checked);
+    return buildIR(std::move(*checked));
 }
 
 bool makeOutputDirectory() {
@@ -185,19 +187,19 @@ int finishExecutable(const std::string& stem, const std::string& modulePath) {
 }  // namespace
 
 int runBuild(std::string_view path, bool isBin) {
-    auto checked = checkForEmit(path);
-    if (!checked) {
-        return checked.error();
+    auto ir = lowerForEmit(path);
+    if (!ir) {
+        return ir.error();
     }
     if (isBin) {
-        const std::vector<Diagnostic> faults = checkMainContract(*checked);
+        const std::vector<Diagnostic> faults = checkMainContract(*ir);
         if (!faults.empty()) {
-            return reportFaults(checked->program, faults);
+            return reportFaults(ir->source, faults);
         }
     }
-    const auto moduleText = emitModuleC(*checked);
+    const auto moduleText = emitModuleC(*ir);
     if (!moduleText) {
-        return reportFaults(checked->program, moduleText.error());
+        return reportFaults(ir->source, moduleText.error());
     }
     if (!makeOutputDirectory()) {
         return exitFailure;
@@ -220,14 +222,14 @@ int runBuild(std::string_view path, bool isBin) {
 }
 
 int runEmitHeader(std::string_view path) {
-    auto checked = checkForEmit(path);
-    if (!checked) {
-        return checked.error();
+    auto ir = lowerForEmit(path);
+    if (!ir) {
+        return ir.error();
     }
     const std::string stem = stemOf(path);
-    const auto header = emitHeader(*checked, stem);
+    const auto header = emitHeader(*ir, stem);
     if (!header) {
-        return reportFaults(checked->program, header.error());
+        return reportFaults(ir->source, header.error());
     }
     if (!makeOutputDirectory()) {
         return exitFailure;
@@ -241,14 +243,14 @@ int runEmitHeader(std::string_view path) {
 }
 
 int runEmitProto(std::string_view path, bool isNarrow) {
-    auto checked = checkForEmit(path);
-    if (!checked) {
-        return checked.error();
+    auto ir = lowerForEmit(path);
+    if (!ir) {
+        return ir.error();
     }
     const std::string stem = stemOf(path);
-    const auto files = emitProto(*checked, stem, isNarrow);
+    const auto files = emitProto(*ir, stem, isNarrow);
     if (!files) {
-        return reportFaults(checked->program, files.error());
+        return reportFaults(ir->source, files.error());
     }
     if (!makeOutputDirectory()) {
         return exitFailure;

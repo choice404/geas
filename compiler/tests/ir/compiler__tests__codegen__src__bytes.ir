@@ -1,0 +1,221 @@
+module
+  record 0 Packet { data: Bytes }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PacketPayload
+    tag 0 NoData
+    tag 1 Data(data: Bytes)
+  globals
+    Buffer contract 0 package 0
+    Data variant 0 tag 1 package 0
+    NoData variant 0 tag 0 package 0
+    Packet record 0 package 0
+    PacketPayload sum 0 package 0
+    PartialResult record 1 package 0
+  contract Buffer version 1 package 0
+    shape hash 0xca6ae330d37473e0
+    shape contract Buffer;vow seed:X;pledge raw:(X)->X;pledge host:(X)->R(X,X);pledge convert:(X,S)->R(X,I);pledge decode:(X)->O(S);pledge maybe:(X)->O(X);pledge compare:(X,X)->R(B,I);pledge containers:(X)->R(T(NPacket,L(X),M(S,X)),I);pledge payload:(X)->R(NPacketPayload,X);signal received:(X)->V;remedy observe_raw:raw:(X)->V;type Packet{data:X};type PacketPayload=NoData|Data(data:X);
+    layout Packet {data:X}
+    layout PacketPayload =NoData|Data(data:X)
+    vow 0 seed: Bytes
+    pledge row 0 raw(data: Bytes) -> Bytes loose
+      mangled __geas_ash_6Buffer_3raw_dc5b8728a2ad90ad_v1
+      signature (X)->X hash 0xdc5b8728a2ad90ad
+      body
+        return
+          name data : Bytes [local]
+    pledge row 1 host(data: Bytes) -> Result<Bytes, Bytes> loose
+      mangled __geas_ash_6Buffer_4host_298497ba046b5126_v1
+      signature (X)->R(X,X) hash 0x298497ba046b5126
+      abstract
+    pledge row 2 convert(data: Bytes, label: String) -> Result<Bytes, Int> loose
+      mangled __geas_ash_6Buffer_7convert_06f52ea1a8bfb390_v1
+      signature (X,S)->R(X,I) hash 0x06f52ea1a8bfb390
+      body
+        let packed
+          call : Bytes
+            name bytes : ?
+            arg
+              call : List<Byte>
+                name byte_list : ?
+                arg
+                  name data : Bytes [local]
+        let raw
+          call : Bytes
+            name bytes : ?
+            arg
+              list : List<Byte>
+                int 0 : Byte
+                int 255 : Byte
+        let empty
+          call : Bytes
+            name bytes : ?
+            arg
+              list : List<Byte>
+        let count
+          call : Int [len call]
+            name len : ?
+            arg
+              name packed : Bytes [local]
+        if
+          binary and : Bool
+            binary gt : Bool
+              name count : Int [local]
+              int 0 : Int
+            binary eq : Bool
+              index : Byte
+                name packed : Bytes [local]
+                int 0 : Int
+              index : Byte
+                name raw : Bytes [local]
+                int 0 : Int
+          then
+            return
+              wrap Ok : Result<Bytes, Int>
+                binary add : Bytes
+                  name packed : Bytes [local]
+                  call : Bytes
+                    name bytes : ?
+                    arg
+                      name label : String [local]
+        return
+          wrap Ok : Result<Bytes, Int>
+            binary add : Bytes
+              name seed : Bytes [vow]
+              name empty : Bytes [local]
+    pledge row 3 decode(data: Bytes) -> Option<String> loose
+      mangled __geas_ash_6Buffer_6decode_5936b5add715a0d0_v1
+      signature (X)->O(S) hash 0x5936b5add715a0d0
+      body
+        return
+          call : Option<String>
+            name text : ?
+            arg
+              name data : Bytes [local]
+    pledge row 4 maybe(data: Bytes) -> Option<Bytes> loose
+      mangled __geas_ash_6Buffer_5maybe_5947b5add7241403_v1
+      signature (X)->O(X) hash 0x5947b5add7241403
+      body
+        return
+          wrap Some : Option<Bytes>
+            name data : Bytes [local]
+    pledge row 5 compare(left: Bytes, right: Bytes) -> Result<Bool, Int> loose
+      mangled __geas_ash_6Buffer_7compare_9ed2428630730bb1_v1
+      signature (X,X)->R(B,I) hash 0x9ed2428630730bb1
+      body
+        return
+          wrap Ok : Result<Bool, Int>
+            binary and : Bool
+              binary eq : Bool
+                name left : Bytes [local]
+                name right : Bytes [local]
+              unary not : Bool
+                binary ne : Bool
+                  name left : Bytes [local]
+                  name right : Bytes [local]
+    pledge row 6 containers(data: Bytes) -> Result<Tuple<Packet, List<Bytes>, Map<String, Bytes>>, Int> loose
+      mangled __geas_ash_6Buffer_10containers_d5ed29b78b7a4c31_v1
+      signature (X)->R(T(NPacket,L(X),M(S,X)),I) hash 0xd5ed29b78b7a4c31
+      body
+        let mut table
+          map new Map<String, Bytes> : Map<String, Bytes>
+        assign
+          index : ?
+            name table : Map<String, Bytes> [local]
+            string "data" : String
+          name data : Bytes [local]
+        return
+          wrap Ok : Result<Tuple<Packet, List<Bytes>, Map<String, Bytes>>, Int>
+            tuple : Tuple<Packet, List<Bytes>, Map<String, Bytes>>
+              record Packet : Packet
+                field data
+                  name data : Bytes [local]
+              list : List<Bytes>
+                name data : Bytes [local]
+              name table : Map<String, Bytes> [local]
+    pledge row 7 payload(data: Bytes) -> Result<PacketPayload, Bytes> loose
+      mangled __geas_ash_6Buffer_7payload_7e21f2d6edfdfcb0_v1
+      signature (X)->R(NPacketPayload,X) hash 0x7e21f2d6edfdfcb0
+      body
+        return
+          wrap Ok : Result<PacketPayload, Bytes>
+            call : PacketPayload [variant call]
+              name Data : ?
+              arg
+                name data : Bytes [local]
+    signal row 8 received(data: Bytes) -> Unit loose
+    remedy 0 observe_raw(data: Bytes) -> Unit for raw row 0
+      mangled __geas_ash_6Buffer_11observe_raw_dc5b7928a2ad78e3_v1
+      signature (X)->V hash 0xdc5b7928a2ad78e3
+      body
+        let count
+          call : Int [len call]
+            name len : ?
+            arg
+              name data : Bytes [local]
+        return
+    members
+      compare pledge 5 loose
+      containers pledge 6 loose
+      convert pledge 2 loose
+      decode pledge 3 loose
+      host pledge 1 loose
+      maybe pledge 4 loose
+      observe_raw remedy 0 loose
+      payload pledge 7 loose
+      raw pledge 0 loose
+      received signal 0 loose
+      seed vow 0 loose
+    requirements default
+      atom 0 raw fulfilled sub -1 row 0
+      atom 1 host fulfilled sub -1 row 1
+      atom 2 convert fulfilled sub -1 row 2
+      atom 3 decode fulfilled sub -1 row 3
+      atom 4 maybe fulfilled sub -1 row 4
+      atom 5 compare fulfilled sub -1 row 5
+      atom 6 containers fulfilled sub -1 row 6
+      atom 7 payload fulfilled sub -1 row 7
+      atom 8 received fulfilled sub -1 row 8
+      atom 9 raw broken sub -1 row 0
+      atom 10 host broken sub -1 row 1
+      atom 11 convert broken sub -1 row 2
+      atom 12 decode broken sub -1 row 3
+      atom 13 maybe broken sub -1 row 4
+      atom 14 compare broken sub -1 row 5
+      atom 15 containers broken sub -1 row 6
+      atom 16 payload broken sub -1 row 7
+      atom 17 received broken sub -1 row 8
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and atom 7 and atom 8 and
+      partial
+      break atom 9 atom 10 and atom 11 and atom 12 and atom 13 and atom 14 and atom 15 and atom 16 and atom 17 and
+    types
+      node 0 GEAS_TY_BYTES []
+      node 1 GEAS_TY_RESULT [0, 0]
+      node 2 GEAS_TY_STRING []
+      node 3 GEAS_TY_RESULT [0, 4]
+      node 4 GEAS_TY_INT []
+      node 5 GEAS_TY_OPTION [2]
+      node 6 GEAS_TY_OPTION [0]
+      node 7 GEAS_TY_RESULT [8, 4]
+      node 8 GEAS_TY_BOOL []
+      node 9 GEAS_TY_RESULT [10, 4]
+      node 10 GEAS_TY_TUPLE [11, 12, 13]
+      node 11 GEAS_TY_RECORD Packet [0]
+      node 12 GEAS_TY_LIST [0]
+      node 13 GEAS_TY_MAP [2, 0]
+      node 14 GEAS_TY_RESULT [15, 0]
+      node 15 GEAS_TY_SUM PacketPayload []
+        variant NoData []
+        variant Data [0]
+      node 16 GEAS_TY_UNIT []
+      item [0] -> 0
+      item [0] -> 1
+      item [0, 2] -> 3
+      item [0] -> 5
+      item [0] -> 6
+      item [0, 0] -> 7
+      item [0] -> 9
+      item [0] -> 14
+      item [0] -> none
+      vows [0]
+      remedy [] -> 16
+      course slots []

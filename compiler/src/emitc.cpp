@@ -118,9 +118,8 @@ std::string clauseFunctionName(std::string_view contract, std::string_view claus
                   contract, "_", clause);
 }
 
-CEmitter::CEmitter(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics)
-    : lookup_{checked, diagnostics},
-      lowering_{checked.program.ast, checked.resolved, checked.types, scratch_} {}
+CEmitter::CEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics)
+    : lookup_{ir, diagnostics} {}
 
 TyNode CEmitter::nodeOf(TyId type) const {
     return type.isSet() ? types().node(type) : TyNode{};

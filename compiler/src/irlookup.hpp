@@ -1,9 +1,13 @@
-// What every emitter asks of a checked program: where a named type was
-// declared, which slot a record field or a sum variant sits in, the ABI tag
-// and the union field of a type, and the lowered signature of a member. One
-// EmitLookup rides through an emitter with the fault vector code generation
-// errors land in. A construct an emitter does not lower is a build error
-// here, never silently wrong output
+// What every emitter asks of the contract IR: which declared record, sum,
+// or contract a type names, which slot a record field or a sum variant
+// sits in, the ABI tag and the union field of a type, and the contracts a
+// module publishes. One IRLookup rides through an emitter with the fault
+// vector code generation errors land in. A construct an emitter does not
+// lower is a build error here, never silently wrong output.
+//
+// The lookup reads the IR and nothing else. Emitters intern the composite
+// types they build into the IR's arena as they go, which only ever appends,
+// so every id the builder handed out keeps its meaning
 #pragma once
 
 #include <cstdint>
@@ -12,8 +16,8 @@
 #include <string_view>
 #include <vector>
 
-#include "check.hpp"
 #include "diagnostics.hpp"
+#include "ir.hpp"
 
 namespace geas {
 
@@ -24,21 +28,20 @@ struct FieldSlot {
 };
 
 // A variant resolved by name: its declaration index within the owning sum,
-// which is the ABI tag a sum value carries, and its payload
+// which is the ABI tag a sum value carries, the variant, and the sum
 struct VariantSlot {
     std::int64_t index;
-    const VariantSig* sig;
+    const IRVariant* variant;
+    const IRSum* sum;
 };
 
-class EmitLookup {
+class IRLookup {
 public:
-    EmitLookup(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics);
+    IRLookup(ModuleIR& ir, std::vector<Diagnostic>& diagnostics);
 
-    const Ast& ast() const { return checked_.program.ast; }
-    const Resolved& resolved() const { return checked_.resolved; }
-    const Sigs& sigs() const { return checked_.sigs; }
-    TypeArena& types() const { return checked_.types; }
-    const CheckTables& tables() const { return checked_.tables; }
+    const ModuleIR& ir() const { return ir_; }
+    const BodyArena& bodies() const { return ir_.bodies; }
+    TypeArena& types() const { return ir_.types; }
 
     // Records a build fault over a span
     void fault(std::int64_t lo, std::int64_t hi, std::string message) const;
@@ -51,28 +54,28 @@ public:
     /**
      * The contracts a module publishes, in declaration order. An internal
      * contract stays inside its package, so no emitter names it.
-     * @returns {std::vector<const ContractShape*>} - the shapes of the public contracts
+     * @returns {std::vector<const IRContract*>} - the public contracts
      */
-    std::vector<const ContractShape*> publicContracts() const;
-
-    // The package of the file that declared a contract
-    int packageOf(const ContractDecl& contract) const;
+    std::vector<const IRContract*> publicContracts() const;
 
     // Reports a version attribute that is not an integer literal
-    void checkVersionAttr(const ContractDecl& contract) const;
+    void checkVersionAttr(const IRContract& contract) const;
 
     // The kind of a checked type, Unknown for an unset id
     TyKind kindOf(TyId type) const;
 
     // The global kind behind a named type, nullopt for any other type or a
     // name nothing declares
-    std::optional<GlobalKind> namedKind(TyId type) const;
+    std::optional<IRGlobalKind> namedKind(TyId type) const;
 
     // The contract behind an instance type, null when the program declares none
-    const ContractDecl* contractOf(TyId type) const;
+    const IRContract* contractOf(TyId type) const;
 
     // The sum a named type was declared as, null for anything else
-    const SumDecl* sumOf(TyId type) const;
+    const IRSum* sumOf(TyId type) const;
+
+    // The declared record or schema row a named type names, null for anything else
+    const IRRecord* recordOf(TyId type) const;
 
     // A field of a record or a schema row by name
     std::optional<FieldSlot> fieldOf(std::string_view record, std::string_view field) const;
@@ -94,15 +97,8 @@ public:
      */
     std::string_view unionFieldOf(TyId type) const;
 
-    // The lowered signatures, unknown typed for a declaration the tables miss
-    TyId vowType(const VowDecl& vow) const;
-    CallableSig pledgeSig(const PledgeDecl& pledge) const;
-    CallableSig clauseSig(const ClauseDecl& clause) const;
-    CallableSig remedySig(const RemedyDecl& remedy) const;
-    CallableSig signalSig(const SignalDecl& signal) const;
-
 private:
-    CheckedProgram& checked_;
+    ModuleIR& ir_;
     std::vector<Diagnostic>& diagnostics_;
 };
 

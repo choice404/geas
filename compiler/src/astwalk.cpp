@@ -41,7 +41,7 @@ void addSelect(NodeChildren& children, const SelectExpr& select) {
 
 }  // namespace
 
-NodeChildren exprChildren(const Ast& ast, ExprId id) {
+NodeChildren exprChildren(const BodyArena& ast, ExprId id) {
     NodeChildren children;
     std::visit(Overloaded{
         [&](const UnaryExpr& node) { children.exprs.push_back(node.operand); },
@@ -69,7 +69,7 @@ NodeChildren exprChildren(const Ast& ast, ExprId id) {
     return children;
 }
 
-NodeChildren stmtChildren(const Ast& ast, StmtId id) {
+NodeChildren stmtChildren(const BodyArena& ast, StmtId id) {
     NodeChildren children;
     std::visit(Overloaded{
         [&](const LetStmt& node) { children.exprs.push_back(node.value); },

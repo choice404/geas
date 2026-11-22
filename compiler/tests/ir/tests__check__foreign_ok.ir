@@ -1,0 +1,83 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PayError
+    tag 0 Declined
+    tag 1 Upstream(code: Int)
+  globals
+    Declined variant 0 tag 0 package 0
+    Gateway contract 0 package 0
+    PartialResult record 0 package 0
+    PayError sum 0 package 0
+    Upstream variant 0 tag 1 package 0
+  contract Gateway version 1 package 0
+    shape hash 0xde8af5e359587a89
+    shape contract Gateway;pledge charge:(I)->R(I,NPayError);pledge audit:()->V;pledge quote:(I)->O(I);pledge ship:()->R(V,NPayError);signal delivered:()->V;remedy refund:charge:(I)->V;sub Shipping:ship,delivered;type PayError=Declined|Upstream(code:I);
+    layout PayError =Declined|Upstream(code:I)
+    pledge row 0 charge(amount: Int) -> Result<Int, PayError> loose
+      mangled __geas_ash_7Gateway_6charge_781854246c80fb06_v1
+      signature (I)->R(I,NPayError) hash 0x781854246c80fb06
+      attr abi = string "c" builtin
+      attr symbol = string "gateway_charge" builtin
+      abstract
+    pledge row 1 audit() -> Unit loose
+      mangled __geas_ash_7Gateway_5audit_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    pledge row 2 quote(amount: Int) -> Option<Int> loose
+      mangled __geas_ash_7Gateway_5quote_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      body
+        return
+          wrap Some : Option<Int>
+            binary add : Int
+              name amount : Int [local]
+              int 1 : Int
+    pledge row 3 ship() -> Result<Unit, PayError> sub 0
+      mangled __geas_ash_7Gateway_4ship_06465d9a174d3296_v1
+      signature ()->R(V,NPayError) hash 0x06465d9a174d3296
+      attr symbol = string "gateway_ship" builtin
+      attr abi = string "c" builtin
+      abstract
+    signal row 4 delivered() -> Unit sub 0
+    sub 0 Shipping
+    remedy 0 refund(receipt: Int) -> Unit for charge row 0 takes value
+      mangled __geas_ash_7Gateway_6refund_38a3aab7fdf5db00_v1
+      signature (I)->V hash 0x38a3aab7fdf5db00
+      attr abi = string "c" builtin
+      attr symbol = string "gateway_refund" builtin
+      abstract
+    members
+      Shipping subcontract 0 loose
+      audit pledge 1 loose
+      charge pledge 0 loose
+      quote pledge 2 loose
+      refund remedy 0 loose
+    requirements default
+      atom 0 Shipping fulfilled sub 0 row -1
+      atom 1 charge fulfilled sub -1 row 0
+      atom 2 audit fulfilled sub -1 row 1
+      atom 3 quote fulfilled sub -1 row 2
+      atom 4 Shipping broken sub 0 row -1
+      atom 5 charge broken sub -1 row 0
+      atom 6 audit broken sub -1 row 1
+      atom 7 quote broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial atom 0
+      break atom 4 atom 5 and atom 6 and atom 7 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM PayError []
+        variant Declined []
+        variant Upstream [0]
+      node 3 GEAS_TY_UNIT []
+      node 4 GEAS_TY_OPTION [0]
+      node 5 GEAS_TY_RESULT [3, 2]
+      item [0] -> 1
+      item [] -> 3
+      item [0] -> 4
+      item [] -> 5
+      item [] -> none
+      vows []
+      remedy [0] -> 3
+      course slots []

@@ -1,0 +1,334 @@
+module
+  record 0 Card { number: String }
+  record 1 AuthId { token: String }
+  record 2 Receipt { id: String, amount: Int }
+  record 3 Reservation { id: String, sku: String, hold: Duration }
+  record 4 Tracking { carrier: String, code: String }
+  record 5 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PayError
+    tag 0 Declined(reason: String)
+    tag 1 Timeout
+    tag 2 Gateway(code: Int)
+  sum 1 StockError
+    tag 0 OutOfStock(sku: String)
+    tag 1 Unavailable
+  sum 2 ShipError
+    tag 0 NoCarrier
+    tag 1 Refused(reason: String)
+  globals
+    AuthId record 1 package 0
+    Card record 0 package 0
+    Declined variant 0 tag 0 package 0
+    Gateway variant 0 tag 2 package 0
+    NoCarrier variant 2 tag 0 package 0
+    OrderCourse contract 0 package 0
+    OutOfStock variant 1 tag 0 package 0
+    PartialResult record 5 package 0
+    PayError sum 0 package 0
+    Receipt record 2 package 0
+    Refused variant 2 tag 1 package 0
+    Reservation record 3 package 0
+    ShipError sum 2 package 0
+    StockError sum 1 package 0
+    Timeout variant 0 tag 1 package 0
+    Tracking record 4 package 0
+    Unavailable variant 1 tag 1 package 0
+  contract OrderCourse version 1 package 0
+    shape hash 0xa5fa4f6bf483ba55
+    shape contract OrderCourse;vow card:S;vow amount:I;vow sku:S;vow hold:D;vow grace:D;pledge authorize:(NCard)->R(NAuthId,NPayError);pledge capture:(NAuthId)->R(NReceipt,NPayError);pledge plan:(D)->R(D,NStockError);pledge reserve:(S,D)->R(NReservation,NStockError);pledge ship:(NReservation)->R(NTracking,NShipError);pledge chase:(NTracking,D)->R(V,NShipError);signal delivered:(NTracking)->V;remedy refund:capture:(NReceipt)->R(V,NPayError);remedy release:reserve:(NReservation)->R(V,NStockError);terms pledge authorize:within=30000,retry=3/every=2000/backoff=2/cap=30000/on=Timeout+Gateway;terms pledge capture:after=authorize,within=60000;terms pledge ship:after=Payment+reserve;terms pledge chase:after=ship;terms signal delivered:after=ship,within=259200000;terms remedy refund:retry=2/every=60000;course;term 604800000;sub Payment:authorize,capture;requirements fulfill=(((Payment&reserve)&ship)&delivered),partial=(Payment|reserve),break=(((!Payment|!reserve)|!ship)|!delivered);type AuthId{token:S};type Card{number:S};type PayError=Declined(reason:S)|Timeout|Gateway(code:I);type Receipt{id:S,amount:I};type Reservation{id:S,sku:S,hold:D};type ShipError=NoCarrier|Refused(reason:S);type StockError=OutOfStock(sku:S)|Unavailable;type Tracking{carrier:S,code:S};
+    course hash 0x9fb3ca94771a30a3
+    term 604800000ms
+    layout AuthId {token:S}
+    layout Card {number:S}
+    layout PayError =Declined(reason:S)|Timeout|Gateway(code:I)
+    layout Receipt {id:S,amount:I}
+    layout Reservation {id:S,sku:S,hold:D}
+    layout ShipError =NoCarrier|Refused(reason:S)
+    layout StockError =OutOfStock(sku:S)|Unavailable
+    layout Tracking {carrier:S,code:S}
+    attr version = int 1 builtin
+    attr term = duration 604800000ms builtin
+    vow 0 card: String default
+      string "4111" : String
+    vow 1 amount: Int default
+      int 100 : Int
+    vow 2 sku: String default
+      string "sku-1" : String
+    vow 3 hold: Duration default
+      duration 3600000ms : Duration
+    vow 4 grace: Duration default
+      duration 1800000ms : Duration
+    pledge row 0 authorize(card: Card) -> Result<AuthId, PayError> sub 0
+      mangled __geas_ash_11OrderCourse_9authorize_3d078794604bf824_v1
+      signature (NCard)->R(NAuthId,NPayError) hash 0x3d078794604bf824
+      within 30000ms
+      retry 3 every 2000ms backoff 2.0 cap 30000ms on Timeout tag 1, Gateway tag 2
+      abstract
+    pledge row 1 capture(auth: AuthId) -> Result<Receipt, PayError> sub 0
+      mangled __geas_ash_11OrderCourse_7capture_5f7fe51731b3dd09_v1
+      signature (NAuthId)->R(NReceipt,NPayError) hash 0x5f7fe51731b3dd09
+      within 60000ms
+      after row 0
+      abstract
+    pledge row 2 plan(asked: Duration) -> Result<Duration, StockError> loose
+      mangled __geas_ash_11OrderCourse_4plan_30ee672754834e1e_v1
+      signature (D)->R(D,NStockError) hash 0x30ee672754834e1e
+      body
+        let total
+          binary add : Duration
+            name asked : Duration [local]
+            name grace : Duration [vow]
+        if
+          binary gt : Bool
+            name total : Duration [local]
+            duration 86400000ms : Duration
+          then
+            return
+              wrap Err : Result<Duration, StockError>
+                name Unavailable : StockError [variant value]
+        return
+          wrap Ok : Result<Duration, StockError>
+            name total : Duration [local]
+    pledge row 3 reserve(sku: String, hold: Duration) -> Result<Reservation, StockError> loose
+      mangled __geas_ash_11OrderCourse_7reserve_164137f834809cbf_v1
+      signature (S,D)->R(NReservation,NStockError) hash 0x164137f834809cbf
+      abstract
+    pledge row 4 ship(res: Reservation) -> Result<Tracking, ShipError> loose
+      mangled __geas_ash_11OrderCourse_4ship_ad537d643b4ebed9_v1
+      signature (NReservation)->R(NTracking,NShipError) hash 0xad537d643b4ebed9
+      after sub 0
+      after row 3
+      abstract
+    pledge row 5 chase(tracking: Tracking, waited: Duration) -> Result<Unit, ShipError> loose
+      mangled __geas_ash_11OrderCourse_5chase_e0012bf58579e307_v1
+      signature (NTracking,D)->R(V,NShipError) hash 0xe0012bf58579e307
+      after row 4
+      abstract
+    signal row 6 delivered(tracking: Tracking) -> Unit loose
+      within 259200000ms
+      after row 4
+    sub 0 Payment
+    remedy 0 refund(receipt: Receipt) -> Result<Unit, PayError> for capture row 1 takes value
+      mangled __geas_ash_11OrderCourse_6refund_2a5cbc30109a1eac_v1
+      signature (NReceipt)->R(V,NPayError) hash 0x2a5cbc30109a1eac
+      retry 2 every 60000ms
+      abstract
+    remedy 1 release(res: Reservation) -> Result<Unit, StockError> for reserve row 3 takes value
+      mangled __geas_ash_11OrderCourse_7release_193ad2efdb97ef80_v1
+      signature (NReservation)->R(V,NStockError) hash 0x193ad2efdb97ef80
+      body
+        if
+          binary or : Bool
+            binary ne : Bool
+              member .sku : String [record field]
+                name res : Reservation [local]
+              name sku : String [vow]
+            binary lt : Bool
+              member .hold : Duration [record field]
+                name res : Reservation [local]
+              name grace : Duration [vow]
+          then
+            return
+              wrap Err : Result<Unit, StockError>
+                name Unavailable : StockError [variant value]
+        return
+          wrap Ok : Result<Unit, StockError>
+            call : Unit [clause call]
+              name released : ?
+    clause released() -> Unit
+      body
+        return
+    members
+      Payment subcontract 0 loose
+      amount vow 1 loose
+      card vow 0 loose
+      chase pledge 5 loose
+      delivered signal 0 loose
+      grace vow 4 loose
+      hold vow 3 loose
+      plan pledge 2 loose
+      refund remedy 0 loose
+      release remedy 1 loose
+      released clause 0 loose
+      reserve pledge 3 loose
+      ship pledge 4 loose
+      sku vow 2 loose
+    requirements written
+      atom 0 Payment fulfilled sub 0 row -1
+      atom 1 reserve fulfilled sub -1 row 3
+      atom 2 ship fulfilled sub -1 row 4
+      atom 3 delivered fulfilled sub -1 row 6
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial atom 0 atom 1 or
+      break atom 0 not atom 1 not or atom 2 not or atom 3 not or
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RECORD Card [0]
+      node 3 GEAS_TY_RESULT [4, 5]
+      node 4 GEAS_TY_RECORD AuthId [0]
+      node 5 GEAS_TY_SUM PayError []
+        variant Declined [0]
+        variant Timeout []
+        variant Gateway [1]
+      node 6 GEAS_TY_RESULT [7, 5]
+      node 7 GEAS_TY_RECORD Receipt [0, 1]
+      node 8 GEAS_TY_RESULT [1, 9]
+      node 9 GEAS_TY_SUM StockError []
+        variant OutOfStock [0]
+        variant Unavailable []
+      node 10 GEAS_TY_RESULT [11, 9]
+      node 11 GEAS_TY_RECORD Reservation [0, 0, 1]
+      node 12 GEAS_TY_RESULT [13, 14]
+      node 13 GEAS_TY_RECORD Tracking [0, 0]
+      node 14 GEAS_TY_SUM ShipError []
+        variant NoCarrier []
+        variant Refused [0]
+      node 15 GEAS_TY_RESULT [16, 14]
+      node 16 GEAS_TY_UNIT []
+      node 17 GEAS_TY_RESULT [16, 5]
+      node 18 GEAS_TY_RESULT [16, 9]
+      item [2] -> 3
+      item [4] -> 6
+      item [1] -> 8
+      item [0, 1] -> 10
+      item [11] -> 12
+      item [13, 1] -> 15
+      item [13] -> none
+      vows [0, 1, 0, 1, 1]
+      remedy [7] -> 17
+      remedy [11] -> 18
+      course slots [1, 8, 1, 2, 3, 4, 4, 6, 7, 0, 1, 10, 11, 11, 12, 13, 1, 1, 13, 13, 13, 13, 1, 15, 13, 13]
+    course 3903 4700
+    Course "OrderCourse" {
+        hash: 0x9fb3ca94771a30a3,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Duration (temporary),
+            Slot(1) "$hidden1": Result<Duration, StockError> (temporary),
+            Slot(2) "window": Duration (local),
+            Slot(3) "$hidden3": Card (temporary),
+            Slot(4) "$hidden4": Result<AuthId, PayError> (temporary),
+            Slot(5) "auth": AuthId (local),
+            Slot(6) "$hidden6": AuthId (temporary),
+            Slot(7) "$hidden7": Result<Receipt, PayError> (temporary),
+            Slot(8) "receipt": Receipt (local),
+            Slot(9) "$hidden9": String (temporary),
+            Slot(10) "$hidden10": Duration (temporary),
+            Slot(11) "$hidden11": Result<Reservation, StockError> (temporary),
+            Slot(12) "held": Reservation (local),
+            Slot(13) "$hidden13": Reservation (temporary),
+            Slot(14) "$hidden14": Result<Tracking, ShipError> (temporary),
+            Slot(15) "tracking": Tracking (local),
+            Slot(16) "shipped": Time (local),
+            Slot(17) "$hidden17": Int (choice),
+            Slot(18) "$hidden18": Tracking (payload),
+            Slot(19) "$hidden19": Tracking (temporary),
+            Slot(20) "parcel": Tracking (local),
+            Slot(21) "$hidden21": Tracking (temporary),
+            Slot(22) "$hidden22": Duration (temporary),
+            Slot(23) "$hidden23": Result<Unit, ShipError> (temporary),
+            Slot(24) "$hidden24": Tracking (temporary),
+            Slot(25) "parcel": Tracking (local),
+        ],
+        steps: [
+            Step 1 call {
+                pledge: 2,
+                arguments: [Slot(0)],
+                result: Slot(1),
+                question: true,
+            },
+            Step 2 call {
+                pledge: 0,
+                arguments: [Slot(3)],
+                result: Slot(4),
+                question: true,
+            },
+            Step 3 together {
+                arguments: [],
+                result: None,
+                question: false,
+                Call {
+                    pledge: 1,
+                    arguments: [Slot(6)],
+                    result: Slot(7),
+                    question: true,
+                },
+                Call {
+                    pledge: 3,
+                    arguments: [Slot(9), Slot(10)],
+                    result: Slot(11),
+                    question: true,
+                },
+            },
+            Step 4 call {
+                pledge: 4,
+                arguments: [Slot(13)],
+                result: Slot(14),
+                question: true,
+            },
+            Step 5 select {
+                arguments: [],
+                result: Slot(17),
+                question: false,
+                Await(signal: 6, payload: Slot(18)),
+                Timeout(172800000),
+            },
+            Step 6 call {
+                pledge: 5,
+                arguments: [Slot(21), Slot(22)],
+                result: Slot(23),
+                question: true,
+            },
+            Step 7 await {
+                signal: 6,
+                arguments: [],
+                result: Slot(24),
+                question: false,
+                within: None,
+            },
+        ],
+        statements: [
+            Branch Le(Ident("amount"), Int(0)) ? Label(0) : Label(1),
+            Label(0):
+            Return,
+            Jump Label(2),
+            Label(1):
+            Label(2):
+            Store Slot(0) = Ident("hold"),
+            Resume 1,
+            Store Slot(2) = Question(Slot(1)),
+            Store Slot(3) = Record("Card", [number: Ident("card")]),
+            Resume 2,
+            Store Slot(5) = Question(Slot(4)),
+            Store Slot(6) = Slot(5),
+            Store Slot(9) = Ident("sku"),
+            Store Slot(10) = Slot(2),
+            Resume 3,
+            Store Slot(8) = Question(Slot(7)),
+            Store Slot(12) = Question(Slot(11)),
+            Store Slot(13) = Slot(12),
+            Resume 4,
+            Store Slot(15) = Question(Slot(14)),
+            Store Slot(16) = Call(Ident("now"), []),
+            Resume 5,
+            Select 5 {
+                Arm 0 parcel -> Label(4) [parcel -> Slot(20)],
+                Arm 1 _ -> Label(5) [],
+            },
+            Label(4):
+            Store Slot(19) = Slot(20),
+            Jump Label(3),
+            Label(5):
+            Store Slot(21) = Slot(15),
+            Store Slot(22) = Sub(Call(Ident("now"), []), Slot(16)),
+            Resume 6,
+            Evaluate Question(Slot(23)),
+            Resume 7,
+            Store Slot(19) = Slot(24),
+            Jump Label(3),
+            Label(3):
+            Store Slot(25) = Slot(19),
+            Return,
+        ],
+    },

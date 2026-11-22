@@ -19,11 +19,11 @@ namespace geas {
 // Whether a bind pattern names a variant of the scrutinee's sum, the one
 // case where a bare identifier pattern tests instead of binding
 bool CEmitter::isVariantBind(std::string_view name, TyId scrutinee) const {
-    if (lookup_.namedKind(scrutinee) != GlobalKind::Sum) {
+    if (lookup_.namedKind(scrutinee) != IRGlobalKind::Sum) {
         return false;
     }
     const std::optional<VariantSlot> variant = lookup_.variantOf(name);
-    return variant && variant->sig->owner == types().nameOf(scrutinee);
+    return variant && variant->sum->name == types().nameOf(scrutinee);
 }
 
 // Whether the pattern matches every value of its type, which lets the arm
@@ -70,8 +70,8 @@ void CEmitter::collectBinds(PatternId id, TyId scrutinee, std::vector<PatternBin
     }
     const std::optional<VariantSlot> slot = lookup_.variantOf(variant->name);
     for (std::size_t i = 0; i < variant->fields.size(); ++i) {
-        const bool hasField = slot && i < slot->sig->fields.size();
-        collectBinds(variant->fields[i], hasField ? slot->sig->fields[i].type : unknown(), binds);
+        const bool hasField = slot && i < slot->variant->fields.size();
+        collectBinds(variant->fields[i], hasField ? slot->variant->fields[i].type : unknown(), binds);
     }
 }
 
@@ -114,7 +114,7 @@ std::size_t CEmitter::genVariantTest(const VariantPattern& pattern, std::string_
     }
     line(joined("if (", value, ".tag != ", decimal(slot->index), ") break;"));
     for (std::size_t i = 0; i < pattern.fields.size(); ++i) {
-        const TyId type = i < slot->sig->fields.size() ? slot->sig->fields[i].type : unknown();
+        const TyId type = i < slot->variant->fields.size() ? slot->variant->fields[i].type : unknown();
         const std::string payload = freshName();
         line(joined("GeasValue ", payload, " = ((const GeasValue*)", value, ".as.list.data)[",
                     decimal(static_cast<std::int64_t>(i)), "];"));

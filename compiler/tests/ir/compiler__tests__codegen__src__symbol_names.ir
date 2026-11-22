@@ -1,0 +1,129 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Ledger contract 0 package 0
+    Ledger_item contract 2 package 0
+    Ledger_note contract 3 package 0
+    Ledger_types contract 1 package 0
+    PartialResult record 0 package 0
+  contract Ledger version 1 package 0
+    shape hash 0x5549e0e5af57eca1
+    shape contract Ledger;vow opening:I;pledge post:(I)->R(I,S);
+    vow 0 opening: Int default
+      int 1 : Int
+    pledge row 0 post(amount: Int) -> Result<Int, String> loose
+      mangled __geas_ash_6Ledger_4post_a821ae9487abd245_v1
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      body
+        return
+          wrap Ok : Result<Int, String>
+            call : Int [clause call]
+              name note_entry : ?
+              arg
+                name amount : Int [local]
+    clause note_entry(amount: Int) -> Int
+      body
+        return
+          binary add : Int
+            name amount : Int [local]
+            name opening : Int [vow]
+    members
+      note_entry clause 0 loose
+      opening vow 0 loose
+      post pledge 0 loose
+    requirements default
+      atom 0 post fulfilled sub -1 row 0
+      atom 1 post broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [0] -> 1
+      vows [0]
+      course slots []
+  contract Ledger_types version 1 package 0
+    shape hash 0x7285415cb88f7295
+    shape contract Ledger_types;pledge post:(I)->R(I,S);
+    pledge row 0 post(amount: Int) -> Result<Int, String> loose
+      mangled __geas_ash_12Ledger_types_4post_a821ae9487abd245_v1
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      body
+        return
+          wrap Ok : Result<Int, String>
+            name amount : Int [local]
+    members
+      post pledge 0 loose
+    requirements default
+      atom 0 post fulfilled sub -1 row 0
+      atom 1 post broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Ledger_item version 1 package 0
+    shape hash 0xc26ad639d0c216f9
+    shape contract Ledger_item;pledge post:(I)->R(I,S);
+    pledge row 0 post(amount: Int) -> Result<Int, String> loose
+      mangled __geas_ash_11Ledger_item_4post_a821ae9487abd245_v1
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      body
+        return
+          wrap Ok : Result<Int, String>
+            name amount : Int [local]
+    members
+      post pledge 0 loose
+    requirements default
+      atom 0 post fulfilled sub -1 row 0
+      atom 1 post broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Ledger_note version 1 package 0
+    shape hash 0x4338830f9c5e104c
+    shape contract Ledger_note;pledge post:(I)->R(I,S);
+    pledge row 0 post(amount: Int) -> Result<Int, String> loose
+      mangled __geas_ash_11Ledger_note_4post_a821ae9487abd245_v1
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      body
+        return
+          wrap Ok : Result<Int, String>
+            call : Int [clause call]
+              name entry : ?
+              arg
+                name amount : Int [local]
+    clause entry(amount: Int) -> Int
+      body
+        return
+          name amount : Int [local]
+    members
+      entry clause 0 loose
+      post pledge 0 loose
+    requirements default
+      atom 0 post fulfilled sub -1 row 0
+      atom 1 post broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_STRING []
+      item [0] -> 1
+      vows []
+      course slots []

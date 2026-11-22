@@ -39,4 +39,34 @@ LineColumn lineColumnAt(std::string_view text, std::int64_t offset);
 std::string renderDiagnostic(std::string_view path, std::string_view text,
                              const Diagnostic& diagnostic);
 
+/**
+ * Renders a fault whose span indexes a program buffer, many files end to
+ * end, against the file the span falls in. A span outside every file falls
+ * back to the first file at offset zero so the message is never lost.
+ * @params text - the whole buffer, files - each file's path, base, and length, diagnostic - the
+ * fault
+ * @returns {std::string} - the rendered block, no trailing newline
+ */
+template <typename Files>
+std::string renderBufferDiagnostic(std::string_view text, const Files& files,
+                                   const Diagnostic& diagnostic) {
+    for (const auto& file : files) {
+        if (diagnostic.lo < file.base || diagnostic.lo > file.base + file.length) {
+            continue;
+        }
+        const std::string_view body =
+            text.substr(static_cast<std::size_t>(file.base), static_cast<std::size_t>(file.length));
+        return renderDiagnostic(
+            file.path, body,
+            Diagnostic{diagnostic.lo - file.base, diagnostic.hi - file.base, diagnostic.message});
+    }
+    if (files.empty()) {
+        return diagnostic.message;
+    }
+    const auto& first = files.front();
+    const std::string_view body =
+        text.substr(static_cast<std::size_t>(first.base), static_cast<std::size_t>(first.length));
+    return renderDiagnostic(first.path, body, Diagnostic{0, 0, diagnostic.message});
+}
+
 }  // namespace geas

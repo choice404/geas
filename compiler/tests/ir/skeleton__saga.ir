@@ -1,0 +1,198 @@
+module
+  record 0 Card { number: String }
+  record 1 AuthId { token: String }
+  record 2 Receipt { id: String, amount: Int }
+  record 3 Reservation { id: String, sku: String, hold: Duration }
+  record 4 Tracking { carrier: String, code: String }
+  record 5 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 PayError
+    tag 0 Declined(reason: String)
+    tag 1 Timeout
+    tag 2 Gateway(code: Int)
+  sum 1 StockError
+    tag 0 OutOfStock(sku: String)
+    tag 1 Unavailable
+  sum 2 ShipError
+    tag 0 NoCarrier
+    tag 1 Refused(reason: String)
+  globals
+    AuthId record 1 package 0
+    Card record 0 package 0
+    Declined variant 0 tag 0 package 0
+    Gateway variant 0 tag 2 package 0
+    NoCarrier variant 2 tag 0 package 0
+    OrderSaga contract 0 package 0
+    OutOfStock variant 1 tag 0 package 0
+    PartialResult record 5 package 0
+    PayError sum 0 package 0
+    Receipt record 2 package 0
+    Refused variant 2 tag 1 package 0
+    Reservation record 3 package 0
+    ShipError sum 2 package 0
+    StockError sum 1 package 0
+    Timeout variant 0 tag 1 package 0
+    Tracking record 4 package 0
+    Unavailable variant 1 tag 1 package 0
+  contract OrderSaga version 1 package 0
+    shape hash 0x4636836322acf73d
+    shape contract OrderSaga;vow amount:I;vow grace:D;pledge authorize:(NCard)->R(NAuthId,NPayError);pledge capture:(NAuthId)->R(NReceipt,NPayError);pledge reserve:(S,D)->R(NReservation,NStockError);pledge ship:(NReservation)->R(NTracking,NShipError);signal delivered:(NTracking)->V;remedy refund:capture:(NReceipt)->R(V,NPayError);remedy release:reserve:(NReservation)->R(V,NStockError);terms pledge authorize:within=30000,retry=3/every=2000/backoff=2/cap=30000/on=Timeout+Gateway;terms pledge capture:after=authorize,within=60000;terms pledge ship:after=Payment+reserve;terms signal delivered:after=ship,within=259200000;terms remedy refund:retry=2/every=60000;term 604800000;sub Payment:authorize,capture;requirements fulfill=(((Payment&reserve)&ship)&delivered),partial=(Payment|reserve),break=(((!Payment|!reserve)|!ship)|!delivered);type AuthId{token:S};type Card{number:S};type PayError=Declined(reason:S)|Timeout|Gateway(code:I);type Receipt{id:S,amount:I};type Reservation{id:S,sku:S,hold:D};type ShipError=NoCarrier|Refused(reason:S);type StockError=OutOfStock(sku:S)|Unavailable;type Tracking{carrier:S,code:S};
+    term 604800000ms
+    layout AuthId {token:S}
+    layout Card {number:S}
+    layout PayError =Declined(reason:S)|Timeout|Gateway(code:I)
+    layout Receipt {id:S,amount:I}
+    layout Reservation {id:S,sku:S,hold:D}
+    layout ShipError =NoCarrier|Refused(reason:S)
+    layout StockError =OutOfStock(sku:S)|Unavailable
+    layout Tracking {carrier:S,code:S}
+    attr version = int 1 builtin
+    attr term = duration 604800000ms builtin
+    vow 0 amount: Int default
+      int 100 : Int
+    vow 1 grace: Duration default
+      duration 1800000ms : Duration
+    pledge row 0 authorize(card: Card) -> Result<AuthId, PayError> sub 0
+      mangled __geas_ash_9OrderSaga_9authorize_3d078794604bf824_v1
+      signature (NCard)->R(NAuthId,NPayError) hash 0x3d078794604bf824
+      within 30000ms
+      retry 3 every 2000ms backoff 2.0 cap 30000ms on Timeout tag 1, Gateway tag 2
+      abstract
+    pledge row 1 capture(auth: AuthId) -> Result<Receipt, PayError> sub 0
+      mangled __geas_ash_9OrderSaga_7capture_5f7fe51731b3dd09_v1
+      signature (NAuthId)->R(NReceipt,NPayError) hash 0x5f7fe51731b3dd09
+      within 60000ms
+      after row 0
+      abstract
+    pledge row 2 reserve(sku: String, hold: Duration) -> Result<Reservation, StockError> loose
+      mangled __geas_ash_9OrderSaga_7reserve_164137f834809cbf_v1
+      signature (S,D)->R(NReservation,NStockError) hash 0x164137f834809cbf
+      body
+        if
+          binary eq : Bool
+            name sku : String [local]
+            string "" : String
+          then
+            return
+              wrap Err : Result<Reservation, StockError>
+                call : StockError [variant call]
+                  name OutOfStock : ?
+                  arg
+                    name sku : String [local]
+        let total
+          binary add : Duration
+            name hold : Duration [local]
+            name grace : Duration [vow]
+        if
+          binary gt : Bool
+            name total : Duration [local]
+            duration 86400000ms : Duration
+          then
+            return
+              wrap Err : Result<Reservation, StockError>
+                name Unavailable : StockError [variant value]
+        return
+          wrap Ok : Result<Reservation, StockError>
+            record Reservation : Reservation
+              field id
+                binary add : String
+                  string "R-" : String
+                  name sku : String [local]
+              field sku
+                name sku : String [local]
+              field hold
+                name total : Duration [local]
+    pledge row 3 ship(res: Reservation) -> Result<Tracking, ShipError> loose
+      mangled __geas_ash_9OrderSaga_4ship_ad537d643b4ebed9_v1
+      signature (NReservation)->R(NTracking,NShipError) hash 0xad537d643b4ebed9
+      after sub 0
+      after row 2
+      abstract
+    signal row 4 delivered(tracking: Tracking) -> Unit loose
+      within 259200000ms
+      after row 3
+    sub 0 Payment
+    remedy 0 refund(receipt: Receipt) -> Result<Unit, PayError> for capture row 1 takes value
+      mangled __geas_ash_9OrderSaga_6refund_2a5cbc30109a1eac_v1
+      signature (NReceipt)->R(V,NPayError) hash 0x2a5cbc30109a1eac
+      retry 2 every 60000ms
+      abstract
+    remedy 1 release(res: Reservation) -> Result<Unit, StockError> for reserve row 2 takes value
+      mangled __geas_ash_9OrderSaga_7release_193ad2efdb97ef80_v1
+      signature (NReservation)->R(V,NStockError) hash 0x193ad2efdb97ef80
+      body
+        if
+          binary or : Bool
+            binary ne : Bool
+              member .id : String [record field]
+                name res : Reservation [local]
+              binary add : String
+                string "R-" : String
+                member .sku : String [record field]
+                  name res : Reservation [local]
+            binary lt : Bool
+              member .hold : Duration [record field]
+                name res : Reservation [local]
+              name grace : Duration [vow]
+          then
+            return
+              wrap Err : Result<Unit, StockError>
+                name Unavailable : StockError [variant value]
+        return
+          wrap Ok : Result<Unit, StockError>
+            call : Unit [clause call]
+              name released : ?
+    clause released() -> Unit
+      body
+        return
+    members
+      Payment subcontract 0 loose
+      amount vow 0 loose
+      delivered signal 0 loose
+      grace vow 1 loose
+      refund remedy 0 loose
+      release remedy 1 loose
+      released clause 0 loose
+      reserve pledge 2 loose
+      ship pledge 3 loose
+    requirements written
+      atom 0 Payment fulfilled sub 0 row -1
+      atom 1 reserve fulfilled sub -1 row 2
+      atom 2 ship fulfilled sub -1 row 3
+      atom 3 delivered fulfilled sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and
+      partial atom 0 atom 1 or
+      break atom 0 not atom 1 not or atom 2 not or atom 3 not or
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RECORD Card [2]
+      node 2 GEAS_TY_STRING []
+      node 3 GEAS_TY_RESULT [4, 5]
+      node 4 GEAS_TY_RECORD AuthId [2]
+      node 5 GEAS_TY_SUM PayError []
+        variant Declined [2]
+        variant Timeout []
+        variant Gateway [0]
+      node 6 GEAS_TY_RESULT [7, 5]
+      node 7 GEAS_TY_RECORD Receipt [2, 0]
+      node 8 GEAS_TY_RESULT [9, 10]
+      node 9 GEAS_TY_RECORD Reservation [2, 2, 0]
+      node 10 GEAS_TY_SUM StockError []
+        variant OutOfStock [2]
+        variant Unavailable []
+      node 11 GEAS_TY_RESULT [12, 13]
+      node 12 GEAS_TY_RECORD Tracking [2, 2]
+      node 13 GEAS_TY_SUM ShipError []
+        variant NoCarrier []
+        variant Refused [2]
+      node 14 GEAS_TY_RESULT [15, 5]
+      node 15 GEAS_TY_UNIT []
+      node 16 GEAS_TY_RESULT [15, 10]
+      item [1] -> 3
+      item [4] -> 6
+      item [2, 0] -> 8
+      item [9] -> 11
+      item [12] -> none
+      vows [0, 0]
+      remedy [7] -> 14
+      remedy [9] -> 16
+      course slots []

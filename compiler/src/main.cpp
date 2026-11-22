@@ -4,6 +4,7 @@
 // against. The exit codes and the messages are part of the surface, the
 // golden suites pin both
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -13,6 +14,8 @@
 #include "build.hpp"
 #include "check.hpp"
 #include "diagnostics.hpp"
+#include "irbuild.hpp"
+#include "irdump.hpp"
 #include "lexdump.hpp"
 #include "lexer.hpp"
 #include "parser.hpp"
@@ -23,7 +26,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.4.0";
+constexpr std::string_view versionString = "geas 1.5.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -118,55 +121,51 @@ int runCheck(std::string_view path) {
     return exitSuccess;
 }
 
-// The hidden debug command: checks the program, then prints every shape
-// string, shape hash, and mangled name on stdout
-int runDumpShape(std::string_view path) {
-    const auto checked = geas::checkProgram(path);
-    if (!checked) {
-        for (const std::string& fault : checked.error()) {
-            printError(fault);
-        }
-        return exitFailure;
-    }
-    const std::string listing = geas::dumpShapes(*checked);
-    std::fwrite(listing.data(), 1, listing.size(), stdout);
-    std::fflush(stdout);
-    return exitSuccess;
-}
-
-int runDumpCourse(std::string_view path) {
-    const auto checked = geas::checkProgram(path);
-    if (!checked) {
-        for (const std::string& fault : checked.error()) {
-            printError(fault);
-        }
-        return exitFailure;
-    }
-    const std::string listing = geas::dumpCourses(*checked);
-    std::fwrite(listing.data(), 1, listing.size(), stdout);
-    std::fflush(stdout);
-    return exitSuccess;
-}
-
-// The hidden debug command: checks the program, then prints the type table
-// of every contract in readable form on stdout
-int runDumpTypes(std::string_view path) {
+// Checks the program and lowers it into the contract IR, every fault on
+// stderr and nothing handed back when the program does not check
+std::optional<geas::ModuleIR> lowerOrReport(std::string_view path) {
     auto checked = geas::checkProgram(path);
     if (!checked) {
         for (const std::string& fault : checked.error()) {
             printError(fault);
         }
+        return std::nullopt;
+    }
+    return geas::buildIR(std::move(*checked));
+}
+
+void printListing(std::string_view listing) {
+    std::fwrite(listing.data(), 1, listing.size(), stdout);
+    std::fflush(stdout);
+}
+
+// The hidden debug commands over the contract IR: dump-shape prints every
+// shape string, shape hash, and mangled name, dump-course every lowered
+// course, and dump-ir the whole IR. None is a stable surface
+int runDumpListing(std::string_view path, std::string (*listingOf)(const geas::ModuleIR&)) {
+    const std::optional<geas::ModuleIR> ir = lowerOrReport(path);
+    if (!ir) {
         return exitFailure;
     }
-    const auto listing = geas::dumpTypes(*checked);
+    printListing(listingOf(*ir));
+    return exitSuccess;
+}
+
+// The hidden debug command: prints the type table of every contract in
+// readable form on stdout
+int runDumpTypes(std::string_view path) {
+    const std::optional<geas::ModuleIR> ir = lowerOrReport(path);
+    if (!ir) {
+        return exitFailure;
+    }
+    const auto listing = geas::dumpTypes(*ir);
     if (!listing) {
         for (const geas::Diagnostic& fault : listing.error()) {
-            printError(geas::renderProgramDiagnostic(checked->program, fault));
+            printError(geas::renderIRDiagnostic(ir->source, fault));
         }
         return exitFailure;
     }
-    std::fwrite(listing->data(), 1, listing->size(), stdout);
-    std::fflush(stdout);
+    printListing(*listing);
     return exitSuccess;
 }
 
@@ -255,10 +254,13 @@ int runFileCommand(std::span<char*> args, std::string_view command) {
         return runCheck(args[2]);
     }
     if (command == "dump-shape") {
-        return runDumpShape(args[2]);
+        return runDumpListing(args[2], geas::dumpShapes);
     }
     if (command == "dump-course") {
-        return runDumpCourse(args[2]);
+        return runDumpListing(args[2], geas::dumpCourses);
+    }
+    if (command == "dump-ir") {
+        return runDumpListing(args[2], geas::dumpIR);
     }
     if (command == "dump-types") {
         return runDumpTypes(args[2]);
@@ -288,7 +290,8 @@ int main(int argc, char** argv) {
     }
     const bool isFrontEnd =
         command == "lex" || command == "parse" || command == "check" ||
-        command == "dump-shape" || command == "dump-course" || command == "dump-types";
+        command == "dump-shape" || command == "dump-course" || command == "dump-types" ||
+        command == "dump-ir";
     const bool isArtifact = command == "build" || command == "emit-header" ||
                             command == "emit-proto" || command == "record";
     if (isFrontEnd || isArtifact) {

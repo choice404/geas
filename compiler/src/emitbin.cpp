@@ -10,7 +10,7 @@
 #include <algorithm>
 
 #include "codegen.hpp"
-#include "emitlookup.hpp"
+#include "irlookup.hpp"
 #include "emittext.hpp"
 
 namespace geas {
@@ -112,21 +112,20 @@ int main(int argc, char** argv) {
 
 // The run pledge Main declares outside any subcontract, the last one when
 // the name repeats, null when there is none
-const PledgeDecl* findRunPledge(const ContractDecl& contract) {
-    const PledgeDecl* run = nullptr;
-    for (const Member& member : contract.members) {
-        const auto* pledge = std::get_if<PledgeDecl>(&member);
-        if (pledge != nullptr && pledge->name == runPledgeName) {
-            run = pledge;
+const IRPledge* findRunPledge(const IRContract& contract) {
+    const IRPledge* run = nullptr;
+    for (const IRPledge& pledge : contract.pledges) {
+        if (pledge.subOrdinal < 0 && pledge.name == runPledgeName) {
+            run = &pledge;
         }
     }
     return run;
 }
 
 // Holds the run pledge to (List<String>) -> Result<Int, E>, concrete
-void checkRunPledge(const EmitLookup& lookup, const PledgeDecl& run) {
+void checkRunPledge(const IRLookup& lookup, const IRPledge& run) {
     TypeArena& types = lookup.types();
-    const CallableSig sig = lookup.pledgeSig(run);
+    const CallableSig& sig = run.sig;
     const TyId wanted = types.list(types.scalar(TyKind::String));
     if (sig.params.size() != 1 || sig.params[0] != wanted) {
         lookup.fault(run.lo, run.hi,
@@ -144,13 +143,14 @@ void checkRunPledge(const EmitLookup& lookup, const PledgeDecl& run) {
 
 }  // namespace
 
-std::vector<Diagnostic> checkMainContract(CheckedProgram& checked) {
+std::vector<Diagnostic> checkMainContract(ModuleIR& ir) {
     std::vector<Diagnostic> faults;
-    const EmitLookup lookup{checked, faults};
-    const GlobalEntry* global = lookup.resolved().global(mainContractName);
-    const ContractDecl* contract = global == nullptr || global->kind != GlobalKind::Contract
-                                       ? nullptr
-                                       : contractAt(lookup.ast(), global->declIndex);
+    const IRLookup lookup{ir, faults};
+    const IRGlobal* global = ir.global(mainContractName);
+    const bool isContract =
+        global != nullptr && global->kind == IRGlobalKind::Contract && global->index >= 0;
+    const IRContract* contract =
+        isContract ? &ir.contracts[static_cast<std::size_t>(global->index)] : nullptr;
     if (contract == nullptr) {
         lookup.fault(0, 0, "a --bin build needs exactly one Main contract");
         return faults;
@@ -162,14 +162,12 @@ std::vector<Diagnostic> checkMainContract(CheckedProgram& checked) {
     }
     // The entry wrapper fulfills run itself, which an engine driven contract
     // refuses, since its course runs its pledges
-    const bool hasCourse = std::any_of(contract->members.begin(), contract->members.end(),
-        [](const Member& member) { return std::holds_alternative<CourseDecl>(member); });
-    if (hasCourse) {
+    if (contract->course) {
         lookup.fault(contract->lo, contract->hi,
                      "the Main contract cannot carry a course: the entry wrapper fulfills run itself");
         return faults;
     }
-    const PledgeDecl* run = findRunPledge(*contract);
+    const IRPledge* run = findRunPledge(*contract);
     if (run == nullptr) {
         lookup.fault(contract->lo, contract->hi,
                      "the Main contract must declare a run pledge outside any subcontract");

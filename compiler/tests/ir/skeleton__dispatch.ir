@@ -1,0 +1,187 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 StepError
+    tag 0 Busy
+    tag 1 Failed(reason: String)
+  globals
+    Busy variant 0 tag 0 package 0
+    Dispatch contract 0 package 0
+    Failed variant 0 tag 1 package 0
+    PartialResult record 0 package 0
+    Relay contract 1 package 0
+    StepError sum 0 package 0
+  contract Dispatch version 1 package 0
+    shape hash 0x74b9f3ae09c5952e
+    shape contract Dispatch;pledge fetch:(I)->R(I,NStepError);pledge shape:(I)->R(I,NStepError);pledge store:(I)->R(I,NStepError);terms pledge fetch:retry=3/every=50/on=Busy;terms pledge shape:retry=3/every=50/on=Busy;terms pledge store:retry=1/every=50/on=Busy;type StepError=Busy|Failed(reason:S);
+    layout StepError =Busy|Failed(reason:S)
+    pledge row 0 fetch(job: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_8Dispatch_5fetch_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      retry 3 every 50ms on Busy tag 0
+      abstract
+    pledge row 1 shape(job: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_8Dispatch_5shape_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      retry 3 every 50ms on Busy tag 0
+      abstract
+    pledge row 2 store(job: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_8Dispatch_5store_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      retry 1 every 50ms on Busy tag 0
+      abstract
+    members
+      fetch pledge 0 loose
+      shape pledge 1 loose
+      store pledge 2 loose
+    requirements default
+      atom 0 fetch fulfilled sub -1 row 0
+      atom 1 shape fulfilled sub -1 row 1
+      atom 2 store fulfilled sub -1 row 2
+      atom 3 fetch broken sub -1 row 0
+      atom 4 shape broken sub -1 row 1
+      atom 5 store broken sub -1 row 2
+      fulfill atom 0 atom 1 and atom 2 and
+      partial
+      break atom 3 atom 4 and atom 5 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM StepError []
+        variant Busy []
+        variant Failed [3]
+      node 3 GEAS_TY_STRING []
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Relay version 1 package 0
+    shape hash 0xfe56b8782291d988
+    shape contract Relay;pledge forward:(I)->R(I,NStepError);pledge settle:(I)->R(T(S,L(S)),NStepError);type StepError=Busy|Failed(reason:S);
+    layout StepError =Busy|Failed(reason:S)
+    pledge row 0 forward(job: Int) -> Result<Int, StepError> loose
+      mangled __geas_ash_5Relay_7forward_6940b539b85093c4_v1
+      signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
+      body
+        let dispatch
+          call : Dispatch [sign call]
+            member .sign : ?
+              name Dispatch : ?
+        let answer
+          call : Result<Int, StepError> [clause call]
+            name drive : ?
+            arg
+              call : List<pledge(Int) -> Result<Int, StepError>> [clause call]
+                name steps : ?
+                arg
+                  name dispatch : Dispatch [local]
+            arg
+              name job : Int [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name dispatch : Dispatch [local]
+        return
+          name answer : Result<Int, StepError> [local]
+    pledge row 1 settle(job: Int) -> Result<Tuple<String, List<String>>, StepError> loose
+      mangled __geas_ash_5Relay_6settle_5adb48e28bfab66b_v1
+      signature (I)->R(T(S,L(S)),NStepError) hash 0x5adb48e28bfab66b
+      body
+        let dispatch
+          call : Dispatch [sign call]
+            member .sign : ?
+              name Dispatch : ?
+        let answer
+          call : Result<Int, StepError> [clause call]
+            name drive : ?
+            arg
+              call : List<pledge(Int) -> Result<Int, StepError>> [clause call]
+                name steps : ?
+                arg
+                  name dispatch : Dispatch [local]
+            arg
+              name job : Int [local]
+        let walked
+          call : PartialResult [instance builtin call]
+            member .partial : ?
+              name dispatch : Dispatch [local]
+        expr
+          call : Unit [instance builtin call]
+            member .break : ?
+              name dispatch : Dispatch [local]
+        let state
+          match : String
+            name answer : Result<Int, StepError> [local]
+            arm
+              pattern Ok : Result<Int, StepError>
+                pattern _ : Int
+              string "landed" : String
+            arm
+              pattern Err : Result<Int, StepError>
+                pattern _ : StepError
+              string "stopped" : String
+        return
+          wrap Ok : Result<Tuple<String, List<String>>, StepError>
+            new Tuple<String, List<String>> : Tuple<String, List<String>>
+              arg
+                name state : String [local]
+              arg
+                member .broken : List<String> [record field]
+                  name walked : PartialResult [local]
+    clause steps(dispatch: Dispatch) -> List<pledge(Int) -> Result<Int, StepError>>
+      body
+        return
+          new List<pledge(Int) -> Result<Int, StepError>> : List<pledge(Int) -> Result<Int, StepError>>
+            arg
+              member .fetch : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name dispatch : Dispatch [local]
+            arg
+              member .shape : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name dispatch : Dispatch [local]
+            arg
+              member .store : pledge(Int) -> Result<Int, StepError> [instance pledge value]
+                name dispatch : Dispatch [local]
+    clause drive(steps: List<pledge(Int) -> Result<Int, StepError>>, job: Int) -> Result<Int, StepError>
+      body
+        let mut value
+          name job : Int [local]
+        for step
+          name steps : List<pledge(Int) -> Result<Int, StepError>> [local]
+          do
+            assign
+              name value : Int [local]
+              question : Int
+                call : Result<Int, StepError> [pledge value call]
+                  name step : pledge(Int) -> Result<Int, StepError> [local]
+                  arg
+                    name value : Int [local]
+        return
+          wrap Ok : Result<Int, StepError>
+            name value : Int [local]
+    members
+      drive clause 1 loose
+      forward pledge 0 loose
+      settle pledge 1 loose
+      steps clause 0 loose
+    requirements default
+      atom 0 forward fulfilled sub -1 row 0
+      atom 1 settle fulfilled sub -1 row 1
+      atom 2 forward broken sub -1 row 0
+      atom 3 settle broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM StepError []
+        variant Busy []
+        variant Failed [3]
+      node 3 GEAS_TY_STRING []
+      node 4 GEAS_TY_RESULT [5, 2]
+      node 5 GEAS_TY_TUPLE [3, 6]
+      node 6 GEAS_TY_LIST [3]
+      item [0] -> 1
+      item [0] -> 4
+      vows []
+      course slots []

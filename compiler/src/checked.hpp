@@ -13,35 +13,10 @@
 #include "amenddiff.hpp"
 #include "ast.hpp"
 #include "course.hpp"
+#include "expruse.hpp"
 #include "types.hpp"
 
 namespace geas {
-
-// What an expression turned out to be, beyond its type. None covers every
-// expression whose syntax already says it all
-enum class ExprUse : std::uint8_t {
-    None,
-    Local,
-    Vow,
-    VariantValue,
-    PriorInstance,
-    ClauseCall,
-    VariantCall,
-    CoursePledgeCall,
-    LenCall,
-    NowCall,
-    SignCall,
-    ResumeCall,
-    InstancePledgeCall,
-    InstanceSignalCall,
-    InstanceBuiltinCall,
-    PledgeValueCall,
-    StoreCall,
-    InstanceVow,
-    InstancePledgeValue,
-    RecordField,
-    PriorVow,
-};
 
 // An item an after term waits on
 using OrderTarget = std::variant<const PledgeDecl*, const SignalDecl*, const SubcontractDecl*>;

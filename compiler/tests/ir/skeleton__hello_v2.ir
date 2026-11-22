@@ -1,0 +1,44 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 GreetError2
+    tag 0 Empty
+  globals
+    Empty variant 0 tag 0 package 0
+    GreetError2 sum 0 package 0
+    Greeter2 contract 0 package 0
+    PartialResult record 0 package 0
+  contract Greeter2 version 2 package 0
+    shape hash 0xed0ccb47c5176d84
+    shape contract Greeter2;vow prefix:S;pledge greet:(S,S)->R(S,NGreetError2);type GreetError2=Empty;
+    layout GreetError2 =Empty
+    attr version = int 2 builtin
+    vow 0 prefix: String default
+      string "hello, " : String
+    pledge row 0 greet(name: String, suffix: String) -> Result<String, GreetError2> loose
+      mangled __geas_ash_8Greeter2_5greet_0b2357619b406722_v2
+      signature (S,S)->R(S,NGreetError2) hash 0x0b2357619b406722
+      body
+        return
+          wrap Ok : Result<String, GreetError2>
+            binary add : String
+              binary add : String
+                name prefix : String [vow]
+                name name : String [local]
+              name suffix : String [local]
+    members
+      greet pledge 0 loose
+      prefix vow 0 loose
+    requirements default
+      atom 0 greet fulfilled sub -1 row 0
+      atom 1 greet broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM GreetError2 []
+        variant Empty []
+      item [0, 0] -> 1
+      vows [0]
+      course slots []

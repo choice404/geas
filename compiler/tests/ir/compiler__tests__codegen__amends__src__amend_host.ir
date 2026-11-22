@@ -1,0 +1,131 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    HostLedger contract 0 package 0
+    PartialResult record 0 package 0
+  contract HostLedger version 3 package 0
+    shape hash 0xa6f37a3513f67d66
+    shape contract HostLedger;vow account:S;vow limit:I;vow ratio:F;vow owner:S;vow strict:B;pledge capture:(I)->R(I,S);pledge log:()->V;pledge reserve:()->R(I,S);pledge ship:()->V;signal approved:(S)->V;signal cancelled:()->V;remedy refund:capture:(I)->V;remedy free:reserve:(I)->V;sub Payment:capture;sub #1:log;
+    attr version = int 3 builtin
+    vow 0 account: String
+    vow 1 limit: Int default
+      int 100 : Int
+    vow 2 ratio: Float default
+      float 0.5 : Float
+    vow 3 owner: String
+    vow 4 strict: Bool default
+      bool false : Bool
+    pledge row 0 capture(amount: Int) -> Result<Int, String> sub 0
+      mangled __geas_ash_10HostLedger_7capture_a821ae9487abd245_v3
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      abstract
+    pledge row 1 log() -> Unit sub 1
+      mangled __geas_ash_10HostLedger_3log_0e2ba22315b89a85_v3
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    pledge row 2 reserve() -> Result<Int, String> loose
+      mangled __geas_ash_10HostLedger_7reserve_db846a825aeadfc2_v3
+      signature ()->R(I,S) hash 0xdb846a825aeadfc2
+      abstract
+    pledge row 3 ship() -> Unit loose
+      mangled __geas_ash_10HostLedger_4ship_0e2ba22315b89a85_v3
+      signature ()->V hash 0x0e2ba22315b89a85
+      abstract
+    signal row 4 approved(by: String) -> Unit loose
+    signal row 5 cancelled() -> Unit loose
+    sub 0 Payment
+    sub 1 (anonymous)
+    remedy 0 refund(id: Int) -> Unit for capture row 0 takes value
+      mangled __geas_ash_10HostLedger_6refund_38a3aab7fdf5db00_v3
+      signature (I)->V hash 0x38a3aab7fdf5db00
+      abstract
+    remedy 1 free(id: Int) -> Unit for reserve row 2 takes value
+      mangled __geas_ash_10HostLedger_4free_38a3aab7fdf5db00_v3
+      signature (I)->V hash 0x38a3aab7fdf5db00
+      abstract
+    members
+      Payment subcontract 0 loose
+      account vow 0 loose
+      approved signal 0 loose
+      cancelled signal 1 loose
+      free remedy 1 loose
+      limit vow 1 loose
+      log pledge 1
+      owner vow 3 loose
+      ratio vow 2 loose
+      refund remedy 0 loose
+      reserve pledge 2 loose
+      ship pledge 3 loose
+      strict vow 4 loose
+    requirements default
+      atom 0 Payment fulfilled sub 0 row -1
+      atom 1 (anonymous) fulfilled sub 1 row -1
+      atom 2 reserve fulfilled sub -1 row 2
+      atom 3 ship fulfilled sub -1 row 3
+      atom 4 approved fulfilled sub -1 row 4
+      atom 5 cancelled fulfilled sub -1 row 5
+      atom 6 Payment broken sub 0 row -1
+      atom 7 (anonymous) broken sub 1 row -1
+      atom 8 reserve broken sub -1 row 2
+      atom 9 ship broken sub -1 row 3
+      atom 10 approved broken sub -1 row 4
+      atom 11 cancelled broken sub -1 row 5
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and
+      partial atom 0 atom 1 or
+      break atom 6 atom 7 and atom 8 and atom 9 and atom 10 and atom 11 and
+    amends 1 from shape hash 0x97ecb39c00c54f42
+      vow map [0, 1, -1]
+      item map [0, 1, 2, -1, 4]
+      sub map [0, 1]
+      remedy map [0, 1]
+      latch row 3 fulfilled
+      latch row 5 pending
+      prior vow account: String
+      prior vow limit: Int
+      prior vow note: String
+      vow 3
+        binary add : String
+          binary add : String
+            member .note : String [prior vow]
+              name prior : ? [prior instance]
+            string "@" : String
+          member .account : String [prior vow]
+            name prior : ? [prior instance]
+      vow 1
+        binary mul : Int
+          member .limit : Int [prior vow]
+            name prior : ? [prior instance]
+          int 2 : Int
+    amends 2 from shape hash 0xcec2ba68ef8be341
+      vow map [0, 1, 2]
+      item map [0, 1, 2, 4]
+      sub map [0, 1]
+      remedy map [0]
+      latch row 3 broken
+      prior vow account: String
+      prior vow limit: Int
+      prior vow ratio: Float
+      vow 3
+        name account : String [vow]
+      vow 4
+        binary gt : Bool
+          member .ratio : Float [prior vow]
+            name prior : ? [prior instance]
+          float 0.75 : Float
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_FLOAT []
+      node 3 GEAS_TY_BOOL []
+      node 4 GEAS_TY_RESULT [1, 0]
+      node 5 GEAS_TY_UNIT []
+      item [1] -> 4
+      item [] -> 5
+      item [] -> 4
+      item [] -> 5
+      item [0] -> none
+      item [] -> none
+      vows [0, 1, 2, 0, 3]
+      remedy [1] -> 5
+      remedy [1] -> 5
+      course slots []

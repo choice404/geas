@@ -1,0 +1,49 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 GreetError
+    tag 0 Empty
+  globals
+    Empty variant 0 tag 0 package 0
+    GreetError sum 0 package 0
+    Greeter contract 0 package 0
+    PartialResult record 0 package 0
+  contract Greeter version 1 package 0
+    shape hash 0x8b67a53d561ff526
+    shape contract Greeter;vow prefix:S;pledge greet:(S)->R(S,NGreetError);pledge shout:(S)->R(S,NGreetError);type GreetError=Empty;
+    layout GreetError =Empty
+    vow 0 prefix: String default
+      string "hello, " : String
+    pledge row 0 greet(name: String) -> Result<String, GreetError> loose
+      mangled __geas_ash_7Greeter_5greet_5155c52e95ed821d_v1
+      signature (S)->R(S,NGreetError) hash 0x5155c52e95ed821d
+      body
+        return
+          wrap Ok : Result<String, GreetError>
+            binary add : String
+              name prefix : String [vow]
+              name name : String [local]
+    pledge row 1 shout(name: String) -> Result<String, GreetError> loose
+      mangled __geas_ash_7Greeter_5shout_5155c52e95ed821d_v1
+      signature (S)->R(S,NGreetError) hash 0x5155c52e95ed821d
+      abstract
+    members
+      greet pledge 0 loose
+      prefix vow 0 loose
+      shout pledge 1 loose
+    requirements default
+      atom 0 greet fulfilled sub -1 row 0
+      atom 1 shout fulfilled sub -1 row 1
+      atom 2 greet broken sub -1 row 0
+      atom 3 shout broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [0, 2]
+      node 2 GEAS_TY_SUM GreetError []
+        variant Empty []
+      item [0] -> 1
+      item [0] -> 1
+      vows [0]
+      course slots []

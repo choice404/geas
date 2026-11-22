@@ -101,7 +101,7 @@ std::optional<LSlot> CEmitter::genMemberSlot(const Expr& expr, const MemberExpr&
         return std::nullopt;
     }
     std::optional<FieldSlot> field;
-    if (lookup_.namedKind(base->type) == GlobalKind::Record) {
+    if (lookup_.namedKind(base->type) == IRGlobalKind::Record) {
         field = lookup_.fieldOf(types().nameOf(base->type), member.name);
     }
     if (!field) {

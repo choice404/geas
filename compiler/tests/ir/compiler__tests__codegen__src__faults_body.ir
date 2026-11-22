@@ -1,0 +1,99 @@
+module
+  record 0 Pair { a: Int, b: Int }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Faulty contract 2 package 0
+    Other contract 1 package 0
+    Pair record 0 package 0
+    PartialResult record 1 package 0
+    Secret contract 0 package 0
+  contract Secret version 1 internal package 0
+    shape hash 0xe7aa9a44d469cb9d
+    shape contract Secret;pledge peek:(I)->R(I,I);
+    pledge row 0 peek(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_6Secret_4peek_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name x : Int [local]
+    members
+      peek pledge 0 loose
+    requirements default
+      atom 0 peek fulfilled sub -1 row 0
+      atom 1 peek broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 0]
+      item [0] -> 1
+      vows []
+      course slots []
+  contract Other version 1 package 0
+    shape hash 0x9bce6870d0a627ed
+    shape contract Other;vow items:L(I);pledge get:(I)->R(I,I);
+    vow 0 items: List<Int>
+    pledge row 0 get(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_5Other_3get_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        return
+          wrap Ok : Result<Int, Int>
+            name x : Int [local]
+    members
+      get pledge 0 loose
+      items vow 0 loose
+    requirements default
+      atom 0 get fulfilled sub -1 row 0
+      atom 1 get broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_LIST [1]
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 1]
+      item [1] -> 2
+      vows [0]
+      course slots []
+  contract Faulty version 1 package 0
+    shape hash 0x6d5a7a0aed67378a
+    shape contract Faulty;vow pair:NPair;vow fine:I;pledge hidden:(I)->R(I,I);type Pair{a:I,b:I};
+    layout Pair {a:I,b:I}
+    attr version = string "two" builtin
+    vow 0 pair: Pair
+    vow 1 fine: Int default
+      int 1 : Int
+    pledge row 0 hidden(x: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_6Faulty_6hidden_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      body
+        let s
+          call : Secret [sign call]
+            member .sign : ?
+              name Secret : ?
+        return
+          call : Result<Int, Int> [instance pledge call]
+            member .peek : ?
+              name s : Secret [local]
+            arg
+              name x : Int [local]
+    members
+      fine vow 1 loose
+      hidden pledge 0 loose
+      pair vow 0 loose
+    requirements default
+      atom 0 hidden fulfilled sub -1 row 0
+      atom 1 hidden broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_RECORD Pair [1, 1]
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 1]
+      item [1] -> 2
+      vows [0, 1]
+      course slots []

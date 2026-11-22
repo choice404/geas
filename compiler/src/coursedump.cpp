@@ -181,17 +181,6 @@ void CourseDumper::renderBody() {
     line(2, "],");
 }
 
-std::string dumpCourses(const CheckedProgram& checked) {
-    std::string result = "Courses [\n";
-    for (const ContractShape& contract : checked.contracts) {
-        const auto found = checked.tables.courses.find(contract.decl);
-        if (found != checked.tables.courses.end()) {
-            result += CourseDumper{found->second, checked.types}.run(contract.decl->name);
-        }
-    }
-    return result + "]\n";
-}
-
 namespace {
 
 constexpr std::array binaryNames = {"Add", "Sub", "Mul", "Div", "Mod", "Eq", "Ne", "Lt",

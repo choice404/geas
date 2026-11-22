@@ -20,8 +20,8 @@ std::string countOf(std::size_t count) {
 }  // namespace
 
 // The value binding one pledge on the instance handle given as C text
-CValue CEmitter::genPledgeValue(std::string_view handle, const PledgeDecl& pledge) {
-    const CallableSig sig = lookup_.pledgeSig(pledge);
+CValue CEmitter::genPledgeValue(std::string_view handle, const IRPledge& pledge) {
+    const CallableSig& sig = pledge.sig;
     std::string value = newValue();
     setTag(value, "GEAS_TY_PLEDGE_REF");
     line(joined(value, ".as.box = ", handle, ";"));
@@ -32,8 +32,8 @@ CValue CEmitter::genPledgeValue(std::string_view handle, const PledgeDecl& pledg
 // instance.pledge named without a call
 CValue CEmitter::genInstancePledgeValue(const Expr& expr, const MemberExpr& member,
                                         const CValue& base) {
-    const ContractDecl* contract = lookup_.contractOf(base.type);
-    const PledgeDecl* pledge = lookup_.resolved().findPledge(contract, member.name);
+    const IRContract* contract = lookup_.contractOf(base.type);
+    const IRPledge* pledge = contract == nullptr ? nullptr : contract->pledgeNamed(member.name);
     if (contract == nullptr || pledge == nullptr) {
         unsupportedAt(expr, joined("member access '.", member.name, "' on this instance"));
         return badValue();

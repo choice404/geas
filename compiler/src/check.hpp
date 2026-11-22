@@ -56,13 +56,4 @@ std::expected<CheckedProgram, std::vector<std::string>> checkProgram(std::string
  */
 std::vector<Diagnostic> checkAmendCourses(const CheckedProgram& checked);
 
-/**
- * The debug listing behind geas dump-shape: for every contract that is not
- * internal, its shape string as a comment, its shape hash, and the mangled
- * name of each pledge and remedy, spelled the way the C header spells them.
- * @params checked - a checked program
- * @returns {std::string} - the listing, one line per entry
- */
-std::string dumpShapes(const CheckedProgram& checked);
-
 }  // namespace geas

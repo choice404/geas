@@ -4,7 +4,7 @@
 // GEAS_MANGLED_{Contract}_{name} define per pledge and remedy carrying the exact
 // mangled string the module registered, each under a comment spelling the
 // signature the way the surface language wrote it. The hashes and mangled
-// names come from the same contract shapes the module emitter reads, so a
+// names come from the same contract IR the module emitter reads, so a
 // header and the module it describes can never disagree. The mangled names
 // carry each name's length and never collide, but a macro name joins the
 // contract and the item with a bare underscore, so two pairs can spell one
@@ -14,7 +14,7 @@
 #include <unordered_map>
 
 #include "codegen.hpp"
-#include "emitlookup.hpp"
+#include "irlookup.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
 
@@ -42,12 +42,12 @@ std::string guardOf(std::string_view stem) {
 
 // The human readable signature of one pledge or remedy, the surface
 // spelling: (name: Type, ...) -> Ret
-std::string signatureText(const EmitLookup& lookup, const std::vector<Field>& params,
+std::string signatureText(const IRLookup& lookup, const std::vector<std::string>& params,
                           const CallableSig& sig) {
     std::string out{"("};
     for (std::size_t i = 0; i < params.size(); ++i) {
         out.append(i > 0 ? ", " : "");
-        out.append(joined(params[i].name, ": "));
+        out.append(joined(params[i], ": "));
         if (i < sig.params.size()) {
             out.append(lookup.types().render(sig.params[i]));
         }
@@ -87,54 +87,54 @@ private:
 };
 
 // The comment naming a contract with its version and vow table
-void emitContractComment(std::string& out, const EmitLookup& lookup, const ContractShape& shape) {
+void emitContractComment(std::string& out, const IRLookup& lookup, const IRContract& contract) {
     const std::string head =
-        joined("/* contract ", shape.decl->name, ", version ", decimal(shape.version));
-    if (shape.vows.empty()) {
+        joined("/* contract ", contract.name, ", version ", decimal(contract.version));
+    if (contract.vows.empty()) {
         line(out, joined(head, " */"));
         return;
     }
     line(out, head);
-    for (const VowDecl* vow : shape.vows) {
-        line(out, joined(" * vow ", vow->name, ": ", lookup.types().render(lookup.vowType(*vow)),
-                         vow->init ? " (default)" : " (no default)"));
+    for (const IRVow& vow : contract.vows) {
+        line(out, joined(" * vow ", vow.name, ": ", lookup.types().render(vow.type),
+                         vow.init ? " (default)" : " (no default)"));
     }
     line(out, " */");
 }
 
 // One contract's block: its comment, the shape hash define, then a
 // commented define per pledge
-void emitContractBlock(std::string& out, const EmitLookup& lookup, const ContractShape& shape,
+void emitContractBlock(std::string& out, const IRLookup& lookup, const IRContract& contract,
                        MacroNames& macros) {
-    const std::string& name = shape.decl->name;
-    lookup.checkVersionAttr(*shape.decl);
-    emitContractComment(out, lookup, shape);
+    const std::string& name = contract.name;
+    lookup.checkVersionAttr(contract);
+    emitContractComment(out, lookup, contract);
     const std::string hashMacro = joined("GEAS_HASH_", name);
-    macros.claim(hashMacro, joined("contract ", name), shape.decl->lo, shape.decl->hi);
-    line(out, joined("#define ", hashMacro, " 0x", hashHex16(shape.shapeHash), "ULL"));
+    macros.claim(hashMacro, joined("contract ", name), contract.lo, contract.hi);
+    line(out, joined("#define ", hashMacro, " 0x", hashHex16(contract.shapeHash), "ULL"));
     line(out, "");
-    for (const PledgeShape& pledge : shape.pledges) {
-        const PledgeDecl& decl = *pledge.decl;
-        const std::string text = signatureText(lookup, decl.params, lookup.pledgeSig(decl));
-        const std::string macro = joined("GEAS_MANGLED_", name, "_", decl.name);
-        macros.claim(macro, joined("pledge ", decl.name, " of contract ", name), decl.lo, decl.hi);
-        line(out, joined("/* pledge ", decl.name, text, decl.body ? " */" : ", abstract */"));
+    for (const IRPledge& pledge : contract.pledges) {
+        const std::string text = signatureText(lookup, pledge.params, pledge.sig);
+        const std::string macro = joined("GEAS_MANGLED_", name, "_", pledge.name);
+        macros.claim(macro, joined("pledge ", pledge.name, " of contract ", name), pledge.lo,
+                     pledge.hi);
+        line(out, joined("/* pledge ", pledge.name, text, pledge.body ? " */" : ", abstract */"));
         line(out, joined("#define ", macro, " \"", pledge.mangled, "\""));
         line(out, "");
     }
     // A remedy binds the way a pledge does, so a host gets its mangled name
     // beside the pledges'
-    for (const RemedyShape& remedy : shape.remedies) {
-        const RemedyDecl& decl = *remedy.decl;
-        std::vector<Field> params;
-        if (decl.param) {
-            params.push_back(*decl.param);
+    for (const IRRemedy& remedy : contract.remedies) {
+        std::vector<std::string> params;
+        if (remedy.param) {
+            params.push_back(*remedy.param);
         }
-        const std::string text = signatureText(lookup, params, lookup.remedySig(decl));
-        const std::string macro = joined("GEAS_MANGLED_", name, "_", decl.name);
-        macros.claim(macro, joined("remedy ", decl.name, " of contract ", name), decl.lo, decl.hi);
-        line(out, joined("/* remedy ", decl.name, " for ", decl.target, text,
-                         decl.body ? " */" : ", abstract */"));
+        const std::string text = signatureText(lookup, params, remedy.sig);
+        const std::string macro = joined("GEAS_MANGLED_", name, "_", remedy.name);
+        macros.claim(macro, joined("remedy ", remedy.name, " of contract ", name), remedy.lo,
+                     remedy.hi);
+        line(out, joined("/* remedy ", remedy.name, " for ", remedy.targetName, text,
+                         remedy.body ? " */" : ", abstract */"));
         line(out, joined("#define ", macro, " \"", remedy.mangled, "\""));
         line(out, "");
     }
@@ -142,10 +142,10 @@ void emitContractBlock(std::string& out, const EmitLookup& lookup, const Contrac
 
 }  // namespace
 
-std::expected<std::string, std::vector<Diagnostic>> emitHeader(CheckedProgram& checked,
+std::expected<std::string, std::vector<Diagnostic>> emitHeader(ModuleIR& ir,
                                                                std::string_view stem) {
     std::vector<Diagnostic> faults;
-    const EmitLookup lookup{checked, faults};
+    const IRLookup lookup{ir, faults};
     const std::string guard = guardOf(stem);
     std::string out;
     line(out, joined("/* ", stem, ".geas.h: generated by geas emit-header, do not edit."));
@@ -155,8 +155,8 @@ std::expected<std::string, std::vector<Diagnostic>> emitHeader(CheckedProgram& c
     line(out, joined("#define ", guard));
     line(out, "");
     MacroNames macros{faults};
-    for (const ContractShape* shape : lookup.publicContracts()) {
-        emitContractBlock(out, lookup, *shape, macros);
+    for (const IRContract* contract : lookup.publicContracts()) {
+        emitContractBlock(out, lookup, *contract, macros);
     }
     line(out, joined("#endif /* ", guard, " */"));
     if (!faults.empty()) {

@@ -61,17 +61,16 @@ std::unordered_set<std::int32_t> referencedLabels(const LoweredCourse& course) {
 
 /**
  * Emits the course function of one contract.
- * @params shape - the contract whose lowered course is emitted
+ * @params contract - the contract whose lowered course is emitted
  * @returns {std::string} - the function's name, empty when the contract has no course
  */
-std::string CEmitter::emitCourse(const ContractShape& shape) {
-    const auto found = lookup_.tables().courses.find(shape.decl);
-    if (found == lookup_.tables().courses.end()) {
+std::string CEmitter::emitCourse(const IRContract& contract) {
+    if (!contract.course) {
         return "";
     }
-    const LoweredCourse& course = found->second;
-    const std::string function = joined(contractStem(shape.decl->name), "_course");
-    beginBody(TyId{}, shape.course->lo, shape.course->hi);
+    const LoweredCourse& course = contract.course->lowered;
+    const std::string function = joined(contractStem(contract.name), "_course");
+    beginBody(TyId{}, contract.course->lo, contract.course->hi);
     course_ = &course;
     const std::unordered_set<std::int32_t> labels = referencedLabels(course);
     for (const CourseInstruction& instruction : course.instructions) {
@@ -108,15 +107,14 @@ void CEmitter::emitCourseDispatch(const LoweredCourse& course) {
  * The descriptor line that carries the course: its function, slot count, and
  * fingerprint, written with designators so every tail field before it reads
  * as zero when the contract declares no other workflow surface.
- * @params shape - the contract, function - the course function's name
+ * @params contract - the contract, function - the course function's name
  * @returns {std::string} - the line, empty when the contract has no course
  */
-std::string CEmitter::emitCourseTail(const ContractShape& shape, std::string_view function) {
-    const auto found = lookup_.tables().courses.find(shape.decl);
-    if (function.empty() || found == lookup_.tables().courses.end()) {
+std::string CEmitter::emitCourseTail(const IRContract& contract, std::string_view function) {
+    if (function.empty() || !contract.course) {
         return "";
     }
-    const LoweredCourse& course = found->second;
+    const LoweredCourse& course = contract.course->lowered;
     return joined("    .course_fn = ", function, ", .course_nslots = ",
                   decimal(static_cast<std::int64_t>(course.slots.size())), ", .course_hash = 0x",
                   hashHex16(course.courseHash), "ULL,");

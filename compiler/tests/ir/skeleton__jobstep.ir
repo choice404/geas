@@ -1,0 +1,73 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 CopyError
+    tag 0 CopyFailed
+  globals
+    CopyError sum 0 package 0
+    CopyFailed variant 0 tag 0 package 0
+    Job contract 0 package 0
+    PartialResult record 0 package 0
+  contract Job version 1 package 0
+    shape hash 0xbbd73e1e06b95eff
+    shape contract Job;pledge copy:(S)->R(V,NCopyError);pledge flush:()->V;signal ready:()->V;remedy undo:copy:()->V;sub Finish:flush,ready;type CopyError=CopyFailed;
+    layout CopyError =CopyFailed
+    attr queue = string "batch"
+    attr priority = unary neg
+    attr weight = unary neg
+    attr enabled = bool true
+    attr delay = unary neg
+    pledge row 0 copy(target: String) -> Result<Unit, CopyError> loose
+      mangled __geas_ash_3Job_4copy_acb18827992a1a53_v1
+      signature (S)->R(V,NCopyError) hash 0xacb18827992a1a53
+      attr program = string "/bin/copy"
+      attr region = int 67108864 size
+      attr region_max = int 536870912 size
+      attr threads = int 1
+      body
+        return
+          wrap Ok : Result<Unit, CopyError>
+            call : Unit [clause call]
+              name complete : ?
+    pledge row 1 flush() -> Unit sub 0
+      mangled __geas_ash_3Job_5flush_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      body
+        return
+    signal row 2 ready() -> Unit sub 0
+      attr channel = string "job.ready"
+    sub 0 Finish
+      attr pool = string "local"
+    remedy 0 undo() -> Unit for copy row 0
+      mangled __geas_ash_3Job_4undo_0e2ba22315b89a85_v1
+      signature ()->V hash 0x0e2ba22315b89a85
+      attr program = string "/bin/remove"
+      body
+        return
+    clause complete() -> Unit
+      body
+        return
+    members
+      Finish subcontract 0 loose
+      complete clause 0 loose
+      copy pledge 0 loose
+      undo remedy 0 loose
+    requirements default
+      atom 0 Finish fulfilled sub 0 row -1
+      atom 1 copy fulfilled sub -1 row 0
+      atom 2 Finish broken sub 0 row -1
+      atom 3 copy broken sub -1 row 0
+      fulfill atom 0 atom 1 and
+      partial atom 0
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RESULT [2, 3]
+      node 2 GEAS_TY_UNIT []
+      node 3 GEAS_TY_SUM CopyError []
+        variant CopyFailed []
+      item [0] -> 1
+      item [] -> 2
+      item [] -> none
+      vows []
+      remedy [] -> 2
+      course slots []
