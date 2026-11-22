@@ -133,7 +133,7 @@ static void case_claim_generation(void) {
     int64_t first_gen = sql_int(dsn, "SELECT gen FROM geas_park WHERE pkey = CAST('k' AS BLOB)", 0);
     CHECK(first_gen != 0, "a park writes a generation");
     GeasResumed a;
-    GeasStatus st = geas_rt_resume_read(dsn, "k", &a);
+    GeasStatus st = geas_rt_resume_read(rt, dsn, "k", &a);
     if (st == GEAS_OK) st = geas_rt_resume_build(rt, 0, &a);
     CHECK(st == GEAS_OK, "claimer a reads and builds");
     GeasContract* b = NULL;
@@ -142,7 +142,7 @@ static void case_claim_generation(void) {
     CHECK(sql_int(dsn, "SELECT gen FROM geas_park WHERE pkey = CAST('k' AS BLOB)", 0) != first_gen,
           "under a generation of its own");
     int is_taken = 1;
-    CHECK(geas_rt_claim_take(dsn, "k", &a, &is_taken) == GEAS_OK, "a's delete runs");
+    CHECK(geas_rt_claim_take(rt, dsn, "k", &a, &is_taken) == GEAS_OK, "a's delete runs");
     CHECK(!is_taken, "and takes nothing, the row it read is gone");
     CHECK(sql_int(dsn, "SELECT COUNT(*) FROM geas_park", -1) == 1, "b's row is still there");
     geas_rt_resume_discard(&a);

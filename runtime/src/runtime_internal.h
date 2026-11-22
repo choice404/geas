@@ -479,6 +479,15 @@ struct GeasRuntime {
     uint32_t               ticker_ms;
     pthread_mutex_t        ticker_mu;
     pthread_cond_t         ticker_cv;
+
+    /* The store backends a host registered, by scheme. The table grows only
+     * while the runtime is not frozen and is read by every open; schemes_mu
+     * is a leaf lock over it, taken inside the runtime lock by a
+     * registration and alone by an open */
+    struct GeasStoreScheme* schemes;
+    size_t                 nschemes;
+    size_t                 scheme_cap;
+    pthread_mutex_t        schemes_mu;
 };
 
 /* ---- shared by every unit ---- */
@@ -1045,11 +1054,11 @@ typedef struct GeasResumed {
     uint8_t       is_amended;
 } GeasResumed;
 
-GEAS_INTERNAL GeasStatus geas_rt_resume_read(const char* dsn, const char* key,
-                                           GeasResumed* r);
+GEAS_INTERNAL GeasStatus geas_rt_resume_read(GeasRuntime* rt, const char* dsn,
+                                           const char* key, GeasResumed* r);
 /* Deletes the row r read when it is still that row, generation included.
  * *is_taken is 1 when this call took it */
-GEAS_INTERNAL GeasStatus geas_rt_claim_take(const char* dsn, const char* key,
+GEAS_INTERNAL GeasStatus geas_rt_claim_take(GeasRuntime* rt, const char* dsn, const char* key,
                                           const GeasResumed* r, int* is_taken);
 GEAS_INTERNAL GeasStatus geas_rt_resume_build(GeasRuntime* rt, uint64_t expected_hash,
                                             GeasResumed* r);

@@ -86,6 +86,7 @@
 #include <unistd.h>
 
 #include "runtime_internal.h"
+#include "store_internal.h"
 
 typedef GeasStatus (*GeasRegisterFn)(GeasRuntime*);
 
@@ -511,18 +512,25 @@ GeasStatus geas_runtime_init(const GeasRuntimeConfig* cfg, GeasRuntime** out) {
     }
     GeasRuntime* rt = calloc(1, sizeof(GeasRuntime));
     if (!rt) return GEAS_ERR_OOM;
+    if (!geas_store_schemes_init(rt)) {
+        free(rt);
+        return GEAS_ERR_OOM;
+    }
     if (pthread_mutex_init(&rt->lock, NULL) != 0) {
+        geas_store_schemes_free(rt);
         free(rt);
         return GEAS_ERR_OOM;
     }
     if (pthread_mutex_init(&rt->qmu, NULL) != 0) {
         pthread_mutex_destroy(&rt->lock);
+        geas_store_schemes_free(rt);
         free(rt);
         return GEAS_ERR_OOM;
     }
     if (pthread_cond_init(&rt->qcv, NULL) != 0) {
         pthread_mutex_destroy(&rt->qmu);
         pthread_mutex_destroy(&rt->lock);
+        geas_store_schemes_free(rt);
         free(rt);
         return GEAS_ERR_OOM;
     }
@@ -531,6 +539,7 @@ GeasStatus geas_runtime_init(const GeasRuntimeConfig* cfg, GeasRuntime** out) {
         pthread_cond_destroy(&rt->qcv);
         pthread_mutex_destroy(&rt->qmu);
         pthread_mutex_destroy(&rt->lock);
+        geas_store_schemes_free(rt);
         free(rt);
         return GEAS_ERR_OOM;
     }
@@ -547,6 +556,7 @@ GeasStatus geas_runtime_init(const GeasRuntimeConfig* cfg, GeasRuntime** out) {
             pthread_cond_destroy(&rt->qcv);
             pthread_mutex_destroy(&rt->qmu);
             pthread_mutex_destroy(&rt->lock);
+            geas_store_schemes_free(rt);
             free(rt);
             return GEAS_ERR_OOM;
         }
@@ -632,6 +642,7 @@ void geas_runtime_shutdown(GeasRuntime* rt) {
     pthread_cond_destroy(&rt->qcv);
     pthread_mutex_destroy(&rt->qmu);
     pthread_mutex_destroy(&rt->lock);
+    geas_store_schemes_free(rt);
     free(rt);
 }
 
@@ -1120,7 +1131,7 @@ static GeasStatus store_sign_reconcile(GeasContract* c) {
     dsn[d->as.s.len] = 0;
 
     GeasStore* s = NULL;
-    GeasStatus st = geas_store_open(dsn, &s);
+    GeasStatus st = geas_store_open_rt(c->rt, dsn, &s);
     free(dsn);
     if (st != GEAS_OK) return st;
 
@@ -1150,19 +1161,6 @@ static size_t store_cols_span(const GeasSchemaDesc* s) {
     size_t n = 0;
     for (uint32_t i = 0; i < s->ncols; i++) n += strlen(s->cols[i].name) + 4;
     return n;
-}
-
-/* SELECT c0, c1, ... FROM table WHERE pk=?, the one row lookup by primary key. */
-static char* store_sql_select(const GeasSchemaDesc* s) {
-    size_t need = 48 + strlen(s->table) + strlen(s->cols[0].name) + store_cols_span(s);
-    char* q = (char*)malloc(need);
-    if (!q) return NULL;
-    size_t n = 0;
-    n += (size_t)snprintf(q + n, need - n, "SELECT ");
-    for (uint32_t i = 0; i < s->ncols; i++)
-        n += (size_t)snprintf(q + n, need - n, "%s%s", i ? ", " : "", s->cols[i].name);
-    snprintf(q + n, need - n, " FROM %s WHERE %s=?", s->table, s->cols[0].name);
-    return q;
 }
 
 /* SELECT c0, c1, ... FROM table WHERE col=?1, the equality lookup by column. */
@@ -1448,35 +1446,6 @@ static char* store_sql_avg_any(const GeasSchemaDesc* s,
     return q;
 }
 
-/* INSERT INTO table(c0, ...) VALUES(?, ...), every column bound positionally. */
-static char* store_sql_insert(const GeasSchemaDesc* s) {
-    size_t need = 48 + strlen(s->table) + store_cols_span(s) + (size_t)s->ncols * 3;
-    char* q = (char*)malloc(need);
-    if (!q) return NULL;
-    size_t n = 0;
-    n += (size_t)snprintf(q + n, need - n, "INSERT INTO %s(", s->table);
-    for (uint32_t i = 0; i < s->ncols; i++)
-        n += (size_t)snprintf(q + n, need - n, "%s%s", i ? ", " : "", s->cols[i].name);
-    n += (size_t)snprintf(q + n, need - n, ") VALUES(");
-    for (uint32_t i = 0; i < s->ncols; i++)
-        n += (size_t)snprintf(q + n, need - n, "%s?", i ? ", " : "");
-    snprintf(q + n, need - n, ")");
-    return q;
-}
-
-/* UPDATE table SET c0=?, c1=?, ... WHERE pk=?, the row's columns then the key. */
-static char* store_sql_update(const GeasSchemaDesc* s) {
-    size_t need = 48 + strlen(s->table) + strlen(s->cols[0].name) + store_cols_span(s) * 2;
-    char* q = (char*)malloc(need);
-    if (!q) return NULL;
-    size_t n = 0;
-    n += (size_t)snprintf(q + n, need - n, "UPDATE %s SET ", s->table);
-    for (uint32_t i = 0; i < s->ncols; i++)
-        n += (size_t)snprintf(q + n, need - n, "%s%s=?", i ? ", " : "", s->cols[i].name);
-    snprintf(q + n, need - n, " WHERE %s=?", s->cols[0].name);
-    return q;
-}
-
 /* Wraps a payload value into Ok(payload), the Result the store surface returns
  * on success; the Err arm is the surface's and a backend failure never reaches
  * it, riding the status instead. */
@@ -1533,34 +1502,21 @@ GeasStatus geas_store_find(GeasContract* c, const GeasSchemaDesc* schema,
     geas_rt_lock(c);
     GeasStatus st = GEAS_ERR_STORE;
     if (c->store && schema->ncols > 0) {
-        char* sql = store_sql_select(schema);
-        uint32_t* cts = store_col_types(schema);
-        if (!sql || !cts) {
-            st = GEAS_ERR_OOM;
-        } else {
-            GeasStoreAlloc alloc = { instance_store_bytes, c };
-            GeasValue rows;
-            st = geas_store_query(c->store, sql, key, 1, cts, NULL,
-                                 schema->ncols, &alloc, &rows);
-            if (st == GEAS_OK) {
-                GeasValue opt;
-                memset(&opt, 0, sizeof(opt));
-                opt.ty = GEAS_TY_OPTION;
-                if (rows.as.list.len > 0) {
-                    GeasValue* box = geas_box(c);
-                    if (!box) {
-                        st = GEAS_ERR_OOM;
-                    } else {
-                        *box = ((GeasValue*)rows.as.list.data)[0];
-                        opt.tag = 1;
-                        opt.as.box = box;
-                    }
-                }
-                if (st == GEAS_OK) st = store_ok(c, &opt, out);
-            }
+        GeasStoreAlloc alloc = { instance_store_bytes, c };
+        GeasValue row;
+        int is_found = 0;
+        st = geas_store_row_find(c->store, schema, key, &alloc, &row, &is_found);
+        GeasValue opt;
+        memset(&opt, 0, sizeof(opt));
+        opt.ty = GEAS_TY_OPTION;
+        if (st == GEAS_OK && is_found) {
+            GeasValue* box = geas_box(c);
+            if (!box) st = GEAS_ERR_OOM;
+            else *box = row;
+            opt.tag = 1;
+            opt.as.box = box;
         }
-        free(sql);
-        free(cts);
+        if (st == GEAS_OK) st = store_ok(c, &opt, out);
     }
     geas_rt_unlock(c);
     return st;
@@ -2172,14 +2128,8 @@ GeasStatus geas_store_insert(GeasContract* c, const GeasSchemaDesc* schema,
     geas_rt_lock(c);
     GeasStatus st = GEAS_ERR_STORE;
     if (c->store) {
-        char* sql = store_sql_insert(schema);
-        if (!sql) {
-            st = GEAS_ERR_OOM;
-        } else {
-            st = geas_store_exec_params(c->store, sql, params, schema->ncols, NULL);
-            if (st == GEAS_OK) st = store_ok_unit(c, out);
-        }
-        free(sql);
+        st = geas_store_row_insert(c->store, schema, params);
+        if (st == GEAS_OK) st = store_ok_unit(c, out);
     }
     geas_rt_unlock(c);
     return st;
@@ -2196,20 +2146,8 @@ GeasStatus geas_store_update(GeasContract* c, const GeasSchemaDesc* schema,
     geas_rt_lock(c);
     GeasStatus st = GEAS_ERR_STORE;
     if (c->store) {
-        char* sql = store_sql_update(schema);
-        GeasValue* params = (GeasValue*)malloc((size_t)(schema->ncols + 1) *
-                                             sizeof(GeasValue));
-        if (!sql || !params) {
-            st = GEAS_ERR_OOM;
-        } else {
-            memcpy(params, rowp, (size_t)schema->ncols * sizeof(GeasValue));
-            params[schema->ncols] = *key;
-            st = geas_store_exec_params(c->store, sql, params,
-                                       (size_t)schema->ncols + 1, NULL);
-            if (st == GEAS_OK) st = store_ok_unit(c, out);
-        }
-        free(sql);
-        free(params);
+        st = geas_store_row_update(c->store, schema, key, rowp);
+        if (st == GEAS_OK) st = store_ok_unit(c, out);
     }
     geas_rt_unlock(c);
     return st;
@@ -2223,17 +2161,8 @@ GeasStatus geas_store_delete(GeasContract* c, const GeasSchemaDesc* schema,
     geas_rt_lock(c);
     GeasStatus st = GEAS_ERR_STORE;
     if (c->store && schema->ncols > 0) {
-        size_t need = 48 + strlen(schema->table) + strlen(schema->cols[0].name);
-        char* sql = (char*)malloc(need);
-        if (!sql) {
-            st = GEAS_ERR_OOM;
-        } else {
-            snprintf(sql, need, "DELETE FROM %s WHERE %s=?", schema->table,
-                     schema->cols[0].name);
-            st = geas_store_exec_params(c->store, sql, key, 1, NULL);
-            if (st == GEAS_OK) st = store_ok_unit(c, out);
-        }
-        free(sql);
+        st = geas_store_row_delete(c->store, schema, key);
+        if (st == GEAS_OK) st = store_ok_unit(c, out);
     }
     geas_rt_unlock(c);
     return st;
@@ -3771,79 +3700,6 @@ static void park_arena_free(ParkChunk* head) {
     }
 }
 
-/* The park row's schema, one table the runtime owns in whatever database the
- * caller names. The blobs are the wire codec's canonical encoding, the same
- * bytes the network trusts, so a parked value round trips exactly and the
- * codec's goldens stand guard over the park format for free. */
-static const char* PARK_DDL =
-    "CREATE TABLE IF NOT EXISTS geas_park ("
-    "pkey TEXT PRIMARY KEY, contract TEXT, version INTEGER, "
-    "shape_hash INTEGER, state INTEGER, signed_at INTEGER, "
-    "vows BLOB, latches BLOB, errs BLOB, subtxn BLOB, flow BLOB, gen INTEGER)";
-
-/* Whether the park table has a column, the count query naming it read from
- * the table's schema */
-static GeasStatus park_has_column(GeasStore* s, const char* count_sql, int* has) {
-    *has = 0;
-    ParkChunk* arena = NULL;
-    GeasStoreAlloc alloc = { park_arena_bytes, &arena };
-    static const uint32_t cols[1] = { GEAS_TY_INT };
-    GeasValue rows;
-    memset(&rows, 0, sizeof(rows));
-    GeasStatus st = geas_store_query(s, count_sql, NULL, 0, cols, NULL, 1, &alloc, &rows);
-    if (st == GEAS_OK && rows.as.list.len == 1) {
-        const GeasValue* row = (const GeasValue*)rows.as.list.data;
-        *has = ((const GeasValue*)row[0].as.list.data)[0].as.i > 0;
-    }
-    park_arena_free(arena);
-    return st;
-}
-
-/* Adds a column the table lacks, looked for first so the ALTER is never
- * fired blind. Another connection, in this process or another, may add the
- * same column between the look and the ALTER, so an ALTER that fails is
- * followed by a second look: the column there now is success, and anything
- * else is the ALTER's own failure, never swallowed */
-static GeasStatus park_add_column(GeasStore* s, const char* count_sql, const char* alter) {
-    int has = 0;
-    GeasStatus st = park_has_column(s, count_sql, &has);
-    if (st != GEAS_OK || has) return st;
-    GeasStatus altered = geas_store_exec(s, alter);
-    if (altered == GEAS_OK) return GEAS_OK;
-    st = park_has_column(s, count_sql, &has);
-    if (st == GEAS_OK && has) return GEAS_OK;
-    return altered;
-}
-
-/* The row format grows by tail columns, and a table made by an earlier
- * format is brought forward in place with one ADD COLUMN per column it
- * lacks, its rows kept as they are.
- *
- * flow is the workflow state, one versioned blob flowpark.c writes and
- * reads. A row from before it reads an empty blob, the spelling flowpark.c
- * takes for "a row from before the workflow state".
- *
- * gen is the write's generation, a fresh nonzero random number every park
- * writes, which a claim's delete matches beside the row's content. A row
- * claimed and parked again with the same bytes is a different write, so a
- * claimer that read the earlier one takes nothing. A row from before the
- * column reads generation 0 and is claimed by its content alone, as it
- * always was */
-static GeasStatus park_ensure_table(GeasStore* s) {
-    GeasStatus st = geas_store_exec(s, PARK_DDL);
-    if (st == GEAS_OK) {
-        st = park_add_column(s,
-            "SELECT COUNT(*) FROM pragma_table_info('geas_park') WHERE name = 'flow'",
-            "ALTER TABLE geas_park ADD COLUMN flow BLOB");
-    }
-    if (st == GEAS_OK) {
-        st = park_add_column(s,
-            "SELECT COUNT(*) FROM pragma_table_info('geas_park') WHERE name = 'gen'",
-            "ALTER TABLE geas_park ADD COLUMN gen INTEGER");
-    }
-    return st;
-}
-
 /* Whether a stored Err payload is present: an explicit break zeroes the
  * struct, and a pledge that never broke never wrote one, so all zero is the
  * absent spelling here exactly as it is on the partial surface. */
@@ -3921,21 +3777,14 @@ static GeasStatus park_encode_errs(const GeasContract* c,
     return GEAS_OK;
 }
 
-static GeasValue park_str_param(const uint8_t* p, size_t n) {
-    GeasValue v;
-    memset(&v, 0, sizeof(v));
-    v.ty = GEAS_TY_STRING;
-    v.as.s.ptr = (uint8_t*)(n ? p : (const uint8_t*)"");
-    v.as.s.len = n;
-    return v;
+/* A park column's bytes, borrowed for the one write */
+static GeasString park_blob(const uint8_t* p, size_t n) {
+    GeasString b = { (uint8_t*)p, n };
+    return b;
 }
 
-static GeasValue park_int_param(int64_t i) {
-    GeasValue v;
-    memset(&v, 0, sizeof(v));
-    v.ty = GEAS_TY_INT;
-    v.as.i = i;
-    return v;
+static GeasString park_text(const char* s) {
+    return park_blob((const uint8_t*)s, strlen(s));
 }
 
 GeasStatus geas_rt_park_ready(GeasContract* c) {
@@ -3983,27 +3832,19 @@ GeasStatus geas_rt_park_write(GeasContract* c, const char* dsn, const char* key)
         st = park_encode_errs(c, &errs_buf, &errs_len);
     }
     GeasStore* s = NULL;
-    if (st == GEAS_OK) st = geas_store_open(dsn, &s);
-    if (st == GEAS_OK) st = park_ensure_table(s);
+    if (st == GEAS_OK) st = geas_store_open_rt(c->rt, dsn, &s);
     if (st == GEAS_OK) {
-        GeasValue params[11];
-        params[0] = park_str_param((const uint8_t*)key, strlen(key));
-        params[1] = park_str_param((const uint8_t*)c->desc->name,
-                                   strlen(c->desc->name));
-        params[2] = park_int_param((int64_t)c->desc->version);
-        params[3] = park_int_param((int64_t)c->desc->shape_hash);
-        params[4] = park_int_param((int64_t)c->state);
-        params[5] = park_int_param(c->signed_at);
-        params[6] = park_str_param(vows_buf, vows_len);
-        params[7] = park_str_param(c->pledge_state, c->desc->npledges);
-        params[8] = park_str_param(errs_buf, errs_len);
-        params[9] = park_str_param(c->sub_txn, c->desc->nsubs);
-        params[10] = park_str_param(flow_buf, flow_len);
-        st = geas_store_exec_params(s,
-            "INSERT OR REPLACE INTO geas_park (pkey, contract, version, "
-            "shape_hash, state, signed_at, vows, latches, errs, subtxn, flow, gen) "
-            "VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,random() | 1)",
-            params, 11, NULL);
+        GeasStoreParkRow row = {
+            .key = park_text(key), .contract = park_text(c->desc->name),
+            .version = (int64_t)c->desc->version, .shape_hash = c->desc->shape_hash,
+            .state = (int64_t)c->state, .signed_at = c->signed_at,
+            .vows = park_blob(vows_buf, vows_len),
+            .latches = park_blob(c->pledge_state, c->desc->npledges),
+            .errs = park_blob(errs_buf, errs_len),
+            .subtxn = park_blob(c->sub_txn, c->desc->nsubs),
+            .flow = park_blob(flow_buf, flow_len),
+        };
+        st = geas_store_park_put(s, &row);
     }
     geas_store_close(s);
     free(vows_buf);
@@ -4163,41 +4004,27 @@ static GeasStatus resume_amended(GeasContract* c, const GeasAmendDesc* amend,
  * struct keeps, so the build and a claim's compare read the same bytes. A
  * key with no row is GEAS_ERR_NAME and a state outside the parkable ones is
  * GEAS_ERR_TYPE */
-GeasStatus geas_rt_resume_read(const char* dsn, const char* key, GeasResumed* r) {
+GeasStatus geas_rt_resume_read(GeasRuntime* rt, const char* dsn, const char* key,
+                               GeasResumed* r) {
     memset(r, 0, sizeof(*r));
     GeasStore* s = NULL;
-    GeasStatus st = geas_store_open(dsn, &s);
+    GeasStatus st = geas_store_open_rt(rt, dsn, &s);
     if (st != GEAS_OK) return st;
-    st = park_ensure_table(s);
     ParkChunk* arena = NULL;
-    GeasValue rows;
-    memset(&rows, 0, sizeof(rows));
-    if (st == GEAS_OK) {
-        GeasValue kv = park_str_param((const uint8_t*)key, strlen(key));
-        static const uint32_t cols[11] = {
-            GEAS_TY_STRING, GEAS_TY_INT, GEAS_TY_UINT, GEAS_TY_INT, GEAS_TY_INT,
-            GEAS_TY_STRING, GEAS_TY_STRING, GEAS_TY_STRING, GEAS_TY_STRING,
-            GEAS_TY_STRING, GEAS_TY_INT
-        };
-        GeasStoreAlloc alloc = { park_arena_bytes, &arena };
-        st = geas_store_query(s,
-            "SELECT contract, version, shape_hash, state, signed_at, "
-            "vows, latches, errs, subtxn, flow, coalesce(gen, 0) "
-            "FROM geas_park WHERE pkey = ?1",
-            &kv, 1, cols, NULL, 11, &alloc, &rows);
-    }
+    GeasStoreAlloc alloc = { park_arena_bytes, &arena };
+    GeasString kv = park_text(key);
+    GeasStoreParkRow row;
+    int is_found = 0;
+    st = geas_store_park_get(s, &kv, &alloc, &row, &is_found);
     geas_store_close(s);
     r->arena = arena;
     if (st != GEAS_OK) return st;
-    if (rows.as.list.len == 0) return GEAS_ERR_NAME;
-    const GeasValue* f = (const GeasValue*)((const GeasValue*)rows.as.list.data)[0]
-                            .as.list.data;
-    r->contract = f[0].as.s;
+    if (!is_found) return GEAS_ERR_NAME;
+    r->contract = row.contract;
     r->row = (GeasParkRow){
-        .version = f[1].as.i, .shape_hash = f[2].as.u, .state = f[3].as.i,
-        .signed_at = f[4].as.i, .vows = f[5].as.s, .latches = f[6].as.s,
-        .errs = f[7].as.s, .subtxn = f[8].as.s, .flow = f[9].as.s,
-        .gen = f[10].as.i,
+        .version = row.version, .shape_hash = row.shape_hash, .state = row.state,
+        .signed_at = row.signed_at, .vows = row.vows, .latches = row.latches,
+        .errs = row.errs, .subtxn = row.subtxn, .flow = row.flow, .gen = row.gen,
     };
     if (r->row.state < (int64_t)GEAS_SIGNED || r->row.state > (int64_t)GEAS_REMEDYING) {
         return GEAS_ERR_TYPE;
@@ -4338,7 +4165,7 @@ GeasStatus geas_instance_resume(GeasRuntime* rt, const char* dsn, const char* ke
     if (!rt || !dsn || !key || !out) return GEAS_ERR_TYPE;
     *out = NULL;
     GeasResumed r;
-    GeasStatus st = geas_rt_resume_read(dsn, key, &r);
+    GeasStatus st = geas_rt_resume_read(rt, dsn, key, &r);
     if (st == GEAS_OK) st = geas_rt_resume_build(rt, expected_hash, &r);
     GeasContract* c = r.c;
     if (st == GEAS_OK) st = geas_rt_resume_publish(&r, 0);

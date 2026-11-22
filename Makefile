@@ -45,14 +45,18 @@ export PYTHONDONTWRITEBYTECODE := 1
 # wire codec and the store driver with it. The workflow units ride the same
 # list: terms.c carries the clock, ordering, deadlines, and retries, remedy.c
 # the remedy pass, signal.c signal delivery, and flowpark.c the workflow blob
-# of the park row, all over the structs runtime_internal.h shares out.
+# of the park row, all over the structs runtime_internal.h shares out. The
+# store driver is three units: storeseam.c, the backend seam every store call
+# dispatches through, and the built in SQLite backend behind it, store.c its
+# core and storesqlite.c its keyed rows and park rows.
 RT_UNITS := runtime/src/runtime.c runtime/src/wire.c runtime/src/store.c \
+    runtime/src/storesqlite.c runtime/src/storeseam.c \
     runtime/src/events.c runtime/src/terms.c runtime/src/remedy.c runtime/src/signal.c \
     runtime/src/flowpark.c runtime/src/attrs.c runtime/src/bytes.c runtime/src/process.c \
     runtime/src/course.c runtime/src/coursejoin.c runtime/src/coursepark.c \
     runtime/src/amendrow.c runtime/src/amend.c runtime/src/handoff.c runtime/src/conform.c \
     runtime/src/courseslot.c runtime/src/foreign.c
-RT_HEADERS := runtime/src/runtime_internal.h runtime/include/geas/geas.h \
+RT_HEADERS := runtime/src/runtime_internal.h runtime/src/store_internal.h runtime/include/geas/geas.h \
     runtime/include/geas/geas_abi.h runtime/include/geas/geas_wire.h \
     runtime/include/geas/geas_store.h
 
@@ -232,6 +236,9 @@ $(eval $(call rt_test,test_events,$(T)/test_events.c,asan-ub-events))
 $(eval $(call rt_test,test_course_saga,$(T)/test_course_saga.c,asan-ub-ckpt,-rdynamic))
 $(eval $(call rt_test,test_amend_saga,$(T)/test_amend_saga.c,asan-ub-ckpt,-rdynamic))
 $(eval $(call rt_test,test_boundary,$(T)/test_boundary.c,asan-ub-registrar,-rdynamic))
+$(eval $(call rt_test,test_store_seam,$(T)/test_store_seam.c,asan-ub,-rdynamic))
+$(eval $(call rt_test,test_store_seam_fault,$(T)/test_store_seam_fault.c,asan-ub,-rdynamic))
+$(eval $(call rt_test,test_store_rows,$(T)/test_store_rows.c,asan-ub,-rdynamic))
 
 # Under ThreadSanitizer
 $(eval $(call rt_test,test_thread_tsan,$(T)/test_thread.c,tsan))
@@ -256,6 +263,8 @@ $(eval $(call rt_test,test_conform_tsan,$(T)/test_conform.c,tsan))
 $(eval $(call rt_test,test_events_tsan,$(T)/test_events.c,tsan-events))
 $(eval $(call rt_test,test_course_saga_tsan,$(T)/test_course_saga.c,tsan-ckpt,-rdynamic))
 $(eval $(call rt_test,test_amend_saga_tsan,$(T)/test_amend_saga.c,tsan-ckpt,-rdynamic))
+$(eval $(call rt_test,test_store_seam_tsan,$(T)/test_store_seam.c,tsan,-rdynamic))
+$(eval $(call rt_test,test_store_seam_fault_tsan,$(T)/test_store_seam_fault.c,tsan,-rdynamic))
 
 # ---- the compiler ----
 
@@ -341,7 +350,8 @@ LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-
     test-header test-proto test-determinism test-requirements test-python
 RUNTIME_GATES := test-runtime test-wire test-thread test-future test-process test-dusk
 STORE_GATES := test-store-unit test-store test-store-txn test-store-fail test-store-crash \
-    test-store-python test-park test-lifecycle
+    test-store-python test-park test-lifecycle test-store-seam test-store-seam-fault \
+    test-store-rows
 WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-course-slots \
     test-foreign test-desc-sizes test-amend test-events test-events-python test-bytes \
     test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff \
@@ -701,6 +711,31 @@ course-saga-modules: $(MODULE_COURSE_SAGA) $(OUT)/liborder_course_changed.geas.s
 test-course-saga: $(OUT)/test_course_saga course-saga-modules
 	./$(OUT)/test_course_saga
 
+# The store backend seam under ASan, LSan, and UBSan, with
+# tests/runtime/store_memory.h, a backend that keeps its rows in memory and
+# takes no SQL, standing behind it beside the built in SQLite. test-store-seam
+# holds the registration rules and the dsn routing, races registrations
+# against opens, parks the engine driven saga mid course into memory and
+# finishes it on a second runtime, races two claims, and runs the Ledger's
+# keyed Store calls and transfers over memory. test-store-seam-fault wraps
+# each backend in turn in tests/runtime/store_fault.h and fails one call on
+# purpose, a park, an autopark write mid course, a claim's read and take, a
+# begin, a commit, a rollback, each answered the way a SQLite failure is.
+# test-store-rows holds the built in backend to tests/store/park_rows.db, a
+# park table the 1.0.0 runtime wrote: the same DDL, the same row bytes, and
+# the old rows resumed and finished. Every store a gate opens is named by
+# its pid, so the gates and their TSan twins run side by side.
+store-seam-modules: $(MODULE_LEDGER) $(MODULE_COURSE_SAGA)
+
+test-store-seam: $(OUT)/test_store_seam store-seam-modules
+	./$(OUT)/test_store_seam
+
+test-store-seam-fault: $(OUT)/test_store_seam_fault store-seam-modules
+	./$(OUT)/test_store_seam_fault
+
+test-store-rows: $(OUT)/test_store_rows store-seam-modules
+	./$(OUT)/test_store_rows tests/store
+
 # The checked boundary end to end: the compiler builds skeleton/boundary.geas
 # and skeleton/boundary_host.geas, and a C host drives them with values built
 # wrong on purpose, at every argument, answer, signal, vow, remedy, course
@@ -1048,7 +1083,7 @@ tsan-hardening-park: $(OUT)/test_hardening_park_tsan
 # the courses, handwritten and compiled, one gate per test and one round
 # each; soak repeats the ones whose races want many rounds
 TSAN_WORKFLOW := terms remedy cancel handoff bind_user signal workflow_park park_inflight \
-    events course course_park amend course_saga amend_saga conform
+    events course course_park amend course_saga amend_saga conform store_seam store_seam_fault
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
@@ -1062,6 +1097,8 @@ $(foreach name,terms remedy cancel handoff bind_user signal workflow_park park_i
 $(eval $(call tsan_gate,course_saga,course-saga-modules))
 $(eval $(call tsan_gate,amend_saga,amend-saga-modules))
 $(eval $(call tsan_gate,conform,,$(TSAN_CONFORM_ROUNDS)))
+$(eval $(call tsan_gate,store_seam,store-seam-modules))
+$(eval $(call tsan_gate,store_seam_fault,store-seam-modules))
 
 # ---- make soak, the long tail ----
 
@@ -1100,6 +1137,8 @@ $(eval $(call soak_test,tsan-amend,test_amend_tsan,20))
 $(eval $(call soak_test,tsan-course-saga,test_course_saga_tsan,30,,course-saga-modules))
 $(eval $(call soak_test,tsan-amend-saga,test_amend_saga_tsan,30,,amend-saga-modules))
 $(eval $(call soak_test,tsan-conform,test_conform_tsan,10,$(TSAN_CONFORM_ROUNDS)))
+$(eval $(call soak_test,tsan-store-seam,test_store_seam_tsan,20,,store-seam-modules))
+$(eval $(call soak_test,tsan-store-seam-fault,test_store_seam_fault_tsan,20,,store-seam-modules))
 
 # The full fuzz counts and the long reuse case, one run each
 soak-conform: $(OUT)/test_conform
@@ -1596,7 +1635,8 @@ clean:
 	rm -rf target
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan \
-    course-saga-modules boundary-modules amend-saga-modules grpc-venv install uninstall clean \
+    course-saga-modules boundary-modules amend-saga-modules store-seam-modules grpc-venv \
+    install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
     test-store-stress test-store-stress-tsan soak-conform soak-course-slots soak-reuse \

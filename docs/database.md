@@ -8,7 +8,7 @@ This document is normative. It builds on [docs/abi.md](abi.md) and [docs/grammar
 
 A store backed contract holds a connection to a database for the life of its signature. The connection opens at `sign`, the schema is reconciled with the live database in the same call, and the connection closes at `break`. Between those two moments the contract's pledges operate on rows, and every row that crosses into a pledge is an ordinary `GeasValue` owned by the instance, dead at its break, the one ownership rule this project has never bent.
 
-The backend sits behind a small vtable, `GeasStore`, so the runtime speaks to a database through open, exec, query, begin, commit, rollback, and close, and never through a driver's own types. The reference backend is SQLite, linked into the runtime from the amalgamation as a single translation unit, no server and no external dependency, which is what lets the store tests be hermetic and byte deterministic on every build. Postgres is designed for behind the same vtable and lands later; nothing in the frame or the language surface knows which backend answered.
+The backend sits behind a small vtable, `GeasStore`, so the runtime speaks to a database through open, exec, query, begin, commit, rollback, and close, and never through a driver's own types. The reference backend is SQLite, linked into the runtime from the amalgamation as a single translation unit, no server and no external dependency, which is what lets the store tests be hermetic and byte deterministic on every build. Any other backend, Postgres, a key value store, a map in memory, is registered by the host under a scheme and reached by a `dsn` spelled `scheme:rest`, through the backend table docs/abi.md lays out under Store backends; nothing in the frame or the language surface knows which backend answered.
 
 The database a contract binds is named by a vow:
 
@@ -146,8 +146,8 @@ The claim is the same claim the last two layers made, now against a database: a 
 
 Named so nothing is discovered missing by surprise. Each has a place to land later without moving the schema surface or the status numbers.
 
-- **NoSQL and key value stores.** v1 is relational: a schema is a table and a row is flat. A document or key value backend behind the same `GeasStore` vtable, with its own schema shape, is a later layer.
-- **Postgres and other servers.** The vtable is built for a second backend and SQLite is the only one wired in v1. A server backend adds a driver, not a language change.
+- **NoSQL and key value stores.** The schema is relational: a schema is a table and a row is flat. A key value backend registered behind the backend table carries the park row and the keyed `Store` calls through structured entries and refuses the predicate reads; a document backend with a schema shape of its own is a later layer.
+- **Postgres and other servers.** The runtime ships SQLite as its one built in backend. A server backend is a driver a host registers under a scheme, its predicate reads running the SQL subset docs/abi.md lists, not a language change.
 - **Migrations.** A schema reconciles with a live table by create or validate; altering an existing table to a changed schema is a migration, and v1 fails the sign on divergence rather than pretend to migrate.
 - **A richer query surface.** `Store.query` reads by comparisons joined with `&&` and `||`, ordered by one column and bounded to a count when asked, and `Store.count` and `Store.sum` answer the size and the total of the same predicates without the rows. Grouping, an offset, and arbitrary SQL in the language are later steps; a set the predicates cannot name is composed in the pledge from several reads.
 - **Cross instance and distributed transactions.** A transaction lives on one instance's connection. Two instances do not share one transaction, and nothing coordinates a commit across two databases.

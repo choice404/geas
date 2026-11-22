@@ -12,6 +12,6 @@ pkgbase = geas
 	conflicts = geas-git
 	conflicts = geas-bin
 	source = geas-1.0.1.tar.gz::https://github.com/choice404/geas/archive/refs/tags/v1.0.1.tar.gz
-	sha256sums = SKIP
+	sha256sums = 8b26a115a52186a67fd213f428b8d8fd95f85c775c75037c60f797d26cec9f80
 
 pkgname = geas

@@ -1290,7 +1290,7 @@ GeasStatus geas_process_run(void* ctx, const GeasValue* args, size_t nargs,
 
 `libgeasrt` exports two more families than the ones above, and neither one is part of the 1.x ABI, see Stability.
 
-The store driver in `geas_store.h`, `geas_store_open`, `geas_store_close`, `geas_store_exec`, `geas_store_exec_params`, `geas_store_query`, `geas_store_reconcile`, `geas_store_begin`, `geas_store_commit`, and `geas_store_rollback`, is the connection layer the runtime's own store calls and its park table sit on: one connection to one database, statements with positionally bound parameters, and rows handed back as `GeasValue`s allocated through a caller's allocator. No emitted module calls it, and a host that drives a contract never needs it, since a store-backed contract opens, reconciles, and closes its own connection. It is exported so the runtime's gates can test the driver on its own, and its shape is the seam a second backend will plug into, so it may change in a minor release.
+The store driver in `geas_store.h`, `geas_store_open`, `geas_store_close`, `geas_store_exec`, `geas_store_exec_params`, `geas_store_query`, `geas_store_reconcile`, `geas_store_begin`, `geas_store_commit`, and `geas_store_rollback`, is the connection layer the runtime's own store calls and its park table sit on: one connection to one database, statements with positionally bound parameters, and rows handed back as `GeasValue`s allocated through a caller's allocator. No emitted module calls it, and a host that drives a contract never needs it, since a store-backed contract opens, reconciles, and closes its own connection. Every one of those calls dispatches through a backend table, the seam laid out under Store backends, where a host registers a database other than the vendored SQLite, and the driver and the table both grow in a minor release, at their tails and through new calls.
 
 The frame calls in `geas_wire.h`, `geas_wire_frame_write` and `geas_wire_frame_read`, read and write a 20 byte frame header, the magic `ASHW`, a `u32` kind from 1 to 13, a `u64` request id, and a `u32` payload length of at most 64 MiB, all little endian. Nothing in the runtime, the compiler, or the bridge speaks those frames, the bridge rides gRPC, so they stay outside the ABI as well. The value codec in the same header, `geas_wire_encode_value` and `geas_wire_decode_value`, is the format the park row is written in, and that part is frozen, see the next section.
 
@@ -1354,7 +1354,7 @@ CREATE TABLE IF NOT EXISTS geas_park (pkey TEXT PRIMARY KEY, contract TEXT,
     vows BLOB, latches BLOB, errs BLOB, subtxn BLOB, flow BLOB, gen INTEGER)
 ```
 
-and a park writes the whole row with `INSERT OR REPLACE`, so a key holds one row, the latest. The row has two generations and the runtime reads both. Format 1 is the first ten columns, `pkey` through `subtxn`; format 2 adds `flow`, one blob holding the workflow state, and `gen`. Each column holds:
+and a park writes the whole row with `INSERT OR REPLACE`, so a key holds one row, the latest. That is the table the built in SQLite backend keeps, and every row it writes is the bytes 1.0.0 wrote. A backend a host registers, see Store backends, keeps the same twelve columns its own way, through three structured entries, so every column but `gen` holds the same bytes whichever backend holds the row. The row has two generations and the runtime reads both. Format 1 is the first ten columns, `pkey` through `subtxn`; format 2 adds `flow`, one blob holding the workflow state, and `gen`. Each column holds:
 
 | column | contents |
 |---|---|
@@ -1369,7 +1369,7 @@ and a park writes the whole row with `INSERT OR REPLACE`, so a key holds one row
 | `errs` | per pledges table entry, a presence byte, then the `Err` payload's wire value when it is 1 |
 | `subtxn` | one byte per subcontract, see Transactional fates |
 | `flow` | the workflow blob below, empty for a format 1 row |
-| `gen` | a nonzero odd number drawn at every write, `random() \| 1`, read as 0 on a row that has none |
+| `gen` | a nonzero odd number drawn at every write, `random() \| 1` on SQLite and the backend's own draw elsewhere, read as 0 on a row that has none |
 
 `gen` is what makes a claim exact. A row parked twice with the same bytes still carries a fresh `gen`, so a claimer that read the older write matches no row with its `DELETE` and reads the row again, and a row written before the column existed matches on 0.
 
@@ -1434,6 +1434,130 @@ Every column is held to the registered descriptor's counts on a plain resume as 
 **Parking a pass.** An instance that is Remedying parks. That happens when the park is called from inside a remedy body or from another thread while the pass waits out a retry delay. The remedies that finished are recorded with their outcomes and the ones not started are recorded as not started. The one in flight is recorded as running, and on resume it reads `GEAS_REMEDY_FAILED` with status `GEAS_ERR_STATE`: its body may or may not have finished, a remedy never runs twice, so the row answers on the safe side and the host reads it off the partial surface. The resumed instance reads `Remedying` and its first tick, explicit or through a call that ticks, runs the remedies still owed and latches Broken. A Broken record resumes with the pass closed and no remedy runs again.
 
 **Resuming a format 1 row.** The row holds the latches and the signing second, and the workflow state is rebuilt from them. The signing second stands for the millisecond stamp. An item with no `after` is stamped eligible at that signing time, so its deadline counts from the one time the row kept. An item whose `after` has landed is stamped with the time of the resume, the first moment this runtime can vouch for. The fulfilled latches are ordered by declaration. No latch reads as a lapse and no Ok value exists, so a remedy that takes its pledge's Ok value has none to be handed after such a resume and is recorded failed with `GEAS_ERR_TYPE`, its body never run, while a remedy that takes no argument runs as usual.
+
+## Store backends
+
+So every store the runtime touches is named by a dsn, the `dsn` vow a store-backed contract signs against and the dsn a park, an autopark, a resume, or a claim writes and reads its row through, and the dsn picks the backend that holds the rows. The vendored SQLite is built in. A host registers any other backend under a scheme name, and from then on a dsn spelled `scheme:rest` reaches that backend with `rest`, while every dsn that names no registered scheme reaches SQLite exactly as it always did. A contract can keep its rows in one backend and park into another, since the two dsns are read apart.
+
+```c
+typedef struct GeasStoreParkRow {
+    GeasString key;
+    GeasString contract;
+    int64_t    version;
+    uint64_t   shape_hash;
+    int64_t    state;
+    int64_t    signed_at;
+    GeasString vows;
+    GeasString latches;
+    GeasString errs;
+    GeasString subtxn;
+    GeasString flow;
+    int64_t    gen;
+} GeasStoreParkRow;
+
+typedef struct GeasStoreBackend {
+    uint32_t size;
+    GeasStatus (*open)(void* user, const char* target, void** conn_out);
+    void (*close)(void* conn);
+    GeasStatus (*park_put)(void* conn, const GeasStoreParkRow* row);
+    GeasStatus (*park_get)(void* conn, const GeasString* key, const GeasStoreAlloc* alloc,
+                           GeasStoreParkRow* out, int* is_found);
+    GeasStatus (*park_take)(void* conn, const GeasStoreParkRow* expected, int* is_taken);
+    GeasStatus (*begin)(void* conn);
+    GeasStatus (*commit)(void* conn);
+    GeasStatus (*rollback)(void* conn);
+    GeasStatus (*reconcile)(void* conn, const GeasSchemaDesc* schema);
+    GeasStatus (*row_find)(void* conn, const GeasSchemaDesc* schema, const GeasValue* key,
+                           const GeasStoreAlloc* alloc, GeasValue* row_out, int* is_found);
+    GeasStatus (*row_insert)(void* conn, const GeasSchemaDesc* schema, const GeasValue* cols);
+    GeasStatus (*row_update)(void* conn, const GeasSchemaDesc* schema, const GeasValue* key,
+                             const GeasValue* cols);
+    GeasStatus (*row_delete)(void* conn, const GeasSchemaDesc* schema, const GeasValue* key);
+    GeasStatus (*exec)(void* conn, const char* sql);
+    GeasStatus (*exec_params)(void* conn, const char* sql, const GeasValue* params,
+                              size_t nparams, uint64_t* affected);
+    GeasStatus (*query)(void* conn, const char* sql, const GeasValue* params, size_t nparams,
+                        const uint32_t* col_types, size_t ncols, const GeasStoreAlloc* alloc,
+                        GeasValue* rows_out);
+    const char* (*error)(void* conn);
+    void* (*native)(void* conn);
+} GeasStoreBackend;
+
+#define GEAS_STORE_BACKEND_V1_SIZE /* offsetof(native) + sizeof(void*) */
+#define GEAS_STORE_SCHEME_MAX 32
+
+GeasStatus geas_store_register_backend(GeasRuntime* rt, const char* scheme,
+                                       const GeasStoreBackend* backend, void* user);
+GeasStatus geas_store_open_rt(GeasRuntime* rt, const char* dsn, GeasStore** out);
+const GeasStoreBackend* geas_store_sqlite_backend(void);
+void* geas_store_native(GeasStore* s);
+const char* geas_store_error(GeasStore* s);
+
+GeasStatus geas_store_park_put(GeasStore* s, const GeasStoreParkRow* row);
+GeasStatus geas_store_park_get(GeasStore* s, const GeasString* key, const GeasStoreAlloc* alloc,
+                               GeasStoreParkRow* out, int* is_found);
+GeasStatus geas_store_park_take(GeasStore* s, const GeasStoreParkRow* expected, int* is_taken);
+GeasStatus geas_store_row_find(GeasStore* s, const GeasSchemaDesc* schema, const GeasValue* key,
+                               const GeasStoreAlloc* alloc, GeasValue* row_out, int* is_found);
+GeasStatus geas_store_row_insert(GeasStore* s, const GeasSchemaDesc* schema,
+                                 const GeasValue* cols);
+GeasStatus geas_store_row_update(GeasStore* s, const GeasSchemaDesc* schema,
+                                 const GeasValue* key, const GeasValue* cols);
+GeasStatus geas_store_row_delete(GeasStore* s, const GeasSchemaDesc* schema,
+                                 const GeasValue* key);
+```
+
+**The dsn.** A dsn opened through a runtime, `geas_store_open_rt` and every store the runtime opens on its own, is read this way:
+
+| dsn | reaches |
+|---|---|
+| `scheme:rest`, the scheme registered on that runtime | the backend's `open(user, "rest", ...)` |
+| `sqlite:rest` | SQLite, opening `rest` |
+| anything else: `orders.db`, `/var/lib/orders.db`, `:memory:`, `file:orders.db?mode=ro`, `kv:x` with `kv` not registered | SQLite, opening the dsn whole |
+
+A scheme is a lowercase ascii letter followed by lowercase letters, digits, `+`, `-`, or `.`, at most `GEAS_STORE_SCHEME_MAX` bytes, and `sqlite` and `file` belong to SQLite, so no registration takes them and a `file:` URI keeps meaning what SQLite says it means. `geas_store_open` knows no runtime and reaches SQLite only, with the same `sqlite:` prefix read off. Every dsn 1.0.0 opened opens the same database today, save one spelled with a leading `sqlite:`, which 1.0.0 opened as a file of that literal name and which now names the file after the prefix.
+
+**The table.** `size` is the first field and counts the bytes the backend filled in, `sizeof(GeasStoreBackend)` as the backend was compiled. The table grows only at its tail, the way the descriptor did: the runtime copies what `size` covers and reads every entry past it as absent, so a backend compiled against an older header keeps registering, and a table longer than the runtime knows registers with its tail left unread. `open`, `close`, `park_put`, `park_get`, and `park_take` are required, and any other entry may be NULL, in which case a call that reaches it answers `GEAS_ERR_STORE` without touching the backend. The table is copied at registration, `user` stays the backend's and has to outlive the runtime, and `geas_store_sqlite_backend` hands out the built in table itself, so a host can register a backend that wraps SQLite to count, trace, or refuse its calls. `geas_store_register_backend` answers:
+
+| answer | when |
+|---|---|
+| `GEAS_OK` | the scheme is registered for the life of the runtime |
+| `GEAS_ERR_TYPE` | a NULL `rt`, `scheme`, or `backend`, or a required entry left NULL |
+| `GEAS_ERR_VERSION` | `size` below `GEAS_STORE_BACKEND_V1_SIZE` |
+| `GEAS_ERR_NAME` | a malformed scheme, `sqlite` or `file`, or a scheme already registered |
+| `GEAS_ERR_STATE` | the runtime is frozen |
+
+**The two kinds of entry.** The park row and the keyed rows are structured, and the predicate forms of the `Store` surface are SQL, and the line falls there on purpose. A park, a resume, and a claim only ever put a row under a key, read the row under a key, and delete the row under a key when it is still the row a claimer read, and `Store.find`, `insert`, `update`, and `delete` only ever touch the row whose first column is a key, so those are put, get, and a compare and delete, operations any store can do, a key value store and a map in memory among them, and a backend that is no database at all carries the whole park row path and the keyed half of the `Store` surface. A predicate query is another animal: `Store.query`, `count`, `sum`, `min`, `max`, and `avg` over `&&`, `||`, and `!`, ordered and bounded, are exactly a SQL `WHERE`, `ORDER BY`, and `LIMIT`, and handing them over as SQL means a backend with a SQL engine runs them unchanged, while inventing an operator tree would have every such backend translate it straight back. So the predicate forms ride `exec_params` and `query` in the fixed subset below, and a backend without a SQL engine leaves those entries NULL and answers those forms `GEAS_ERR_STORE`, the backend refusing the operation.
+
+The structured entries, each called with the `conn` the backend's own `open` returned:
+
+- `park_put` writes the row under `row->key`, replacing any row there, and gives the write a fresh nonzero odd generation of the backend's own choosing, ignoring `row->gen`.
+- `park_get` reads the row under `key` into `out` with every blob allocated through `alloc` and sets `*is_found`; a key with no row is `GEAS_OK` with `*is_found` 0, which the runtime answers as `GEAS_ERR_NAME`.
+- `park_take` deletes the row under `expected->key` only when every column, the generation among them, equals `expected`'s, and sets `*is_taken` to whether it did, one atomic compare and delete against every other connection to the same store, which is what keeps a claim to exactly one winner.
+- `reconcile` creates a schema's table or checks a present one column for column, a divergence `GEAS_ERR_TYPE`.
+- `row_find` reads the row whose first column equals `key` into `row_out`, a `GEAS_TY_RECORD` of the schema's columns allocated through `alloc`, and sets `*is_found`.
+- `row_insert` writes a new row from `cols`, the schema's columns in order, an existing key `GEAS_ERR_STORE`; `row_update` replaces the row under `key` and `row_delete` removes it, both `GEAS_OK` when no row matches.
+- `begin`, `commit`, and `rollback` bracket the keyed writes on one connection, a transactional episode, and a connection closed with a transaction still open rolls it back.
+
+The SQL subset is the statements the runtime builds and nothing else. Every table and column name is an identifier the compiler chose, every value a positional parameter, `?` or `?N`, every `OP` one of `=`, `<>`, `<`, `<=`, `>`, `>=`, and `ZERO` the literal `0` or `0.0` by the column's type:
+
+```sql
+SELECT c0, ..., cn FROM t WHERE c = ?1
+SELECT c0, ..., cn FROM t WHERE a OP ?1 AND b OP ?2 ...
+SELECT c0, ..., cn FROM t WHERE a OP ?1 AND ... ORDER BY c ASC|DESC
+SELECT c0, ..., cn FROM t WHERE a OP ?1 AND ... ORDER BY c ASC|DESC LIMIT ?N
+SELECT c0, ..., cn FROM t WHERE (a OP ?1 AND ...) OR (...) [ORDER BY c ASC|DESC [LIMIT ?N]]
+SELECT COUNT(*) FROM t WHERE <either where form>
+SELECT COALESCE(SUM(c), ZERO) FROM t WHERE <either where form>
+SELECT COUNT(*), COALESCE(SUM(c), ZERO) FROM t WHERE (...) OR (...)
+SELECT c FROM t WHERE (...) OR (...) ORDER BY c ASC|DESC LIMIT 1
+```
+
+**Threading.** `open` and `close` may run on any thread, many at once, so a backend whose connections share state guards it. One connection is one thread's at a time: an instance's own connection is used under the instance lock, and a park, an autopark, a resume, and a claim each open a connection of their own for the one call and close it after, so the calls on distinct connections run side by side. Registration may come from any thread before `geas_runtime_freeze`, and it races safely with opens on other threads, since the scheme table sits under a leaf lock of its own that an open holds only to copy one entry; the freeze closes registration with `GEAS_ERR_STATE`, the way it closes loads and bindings, and a registered scheme stays until shutdown. A backend's entries run with whatever instance lock the call already holds and with the runtime lock released, so an entry never calls back into the runtime.
+
+**Failure.** The runtime cannot tell a registered backend from SQLite, so a backend that answers anything but `GEAS_OK` is handed on exactly as a SQLite failure is. A failed park write answers `GEAS_ERR_STORE` from `geas_instance_park`, raises no `PARKED` event, and leaves whatever row the key held. A failed autopark write is logged as `[libgeasrt] autopark write for NAME failed: STATUS`, and a course halts with that status at its next operation. A failed read or take answers the claim's `GEAS_ERR_STORE` and leaves the row for the next claim, and a take that matches nothing, the row rewritten since the read, sends the claim round again. A failed `begin` leaves the episode unopened, a failed `commit` rolls the episode back and answers `GEAS_ERR_STORE`, and a failed `rollback` is logged as `[libgeasrt] rollback failed for NAME` and closes the connection, which rolls the episode back in the backend and leaves the instance's later store calls answering `GEAS_ERR_STORE`. `geas_store_error` reads the backend's last error text on a connection, for a host's own logs.
+
+**The handle.** `geas_store_native` answers the backend's own handle for a connection, the `sqlite3*` behind a connection SQLite opened and NULL for a backend that gives none. A host that runs its own SQL beside the runtime opens through `geas_store_open_rt` and takes the handle, rather than opening a second SQLite of its own, and closes it only through `geas_store_close`. The `sqlite3_*` symbols `libgeasrt` exports stay exported through 1.x, see Stability.
 
 ## Amendment
 
@@ -1912,8 +2036,9 @@ The persistent formats follow the same rule. The flow blob takes a new version w
 - Every symbol the emitted C defines other than `geas_module_register`, the one it exports: the `k{len}_{Contract}` table stems, the `geas_clause...` functions, the labels and slots of a course function, and the emitted C's text. The mangled names are frozen as the strings the descriptors carry and the iname table keys, not as C symbols, since every thunk is `static`.
 - The text `geas_value_render` writes, which is for reading and for logs. Its size protocol and its NUL are frozen, its spelling is not.
 - The output of `geas lex`, `geas parse`, and the debug commands the usage line leaves out, `geas dump-shape`, `geas dump-course`, `geas dump-types`, and the rest of the `dump-` family, and the wording of every diagnostic the compiler prints. The shape string `dump-shape` prints is frozen as a string; the lines around it are not.
-- The store driver in `geas_store.h` and the frame calls in `geas_wire.h`, see Calls outside the ABI.
-- The `sqlite3_*` symbols `libgeasrt` exports, which follow the vendored SQLite.
+- The store driver and the backend table in `geas_store.h`, see Calls outside the ABI and Store backends. They grow at their tails and through new calls, and the row the built in SQLite backend writes stays the frozen `geas_park` row above whatever the table around it gains.
+- The frame calls in `geas_wire.h`, see Calls outside the ABI.
+- The `sqlite3_*` symbols `libgeasrt` exports, which follow the vendored SQLite. They stay exported for every 1.x release, since a host may link against them, but `geas_store_native` on a connection the runtime opened is the way in that no SQLite upgrade can move.
 - The binding layers above the C surface, the Python package, the dusk host binding, and the generated protobuf, Go, and TypeScript. They sit on the frozen C surface, so they keep working, but their own spellings may still move in a minor release.
 
 A host that sticks to the two headers and the formats above can treat a 1.x upgrade as a drop in, and that is the whole point of drawing the line here.

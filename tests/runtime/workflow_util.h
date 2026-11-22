@@ -70,7 +70,7 @@ UNUSED_OK static void sleeps_reset(void) {
 }
 
 /* A runtime on the fake clock, two workers. */
-static GeasRuntime* fake_runtime(void) {
+UNUSED_OK static GeasRuntime* fake_runtime(void) {
     GeasRuntimeConfig cfg = { .max_threads = 2 };
     GeasRuntime* rt = NULL;
     if (geas_runtime_init(&cfg, &rt) != GEAS_OK) return NULL;

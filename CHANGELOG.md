@@ -4,6 +4,43 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.1.0] the seam
+
+Geas now keeps its rows behind a seam a host can fill. The vendored SQLite is
+still the backend every contract gets by default, now one implementation of a
+table of calls beside any other a host registers under a `dsn` scheme, so a
+key value store can carry the park row, the claim, and the keyed `Store` calls
+without a SQL engine under it. The frozen surface does not move, so every
+module, host, and parked row built against 1.0.0 runs unchanged, and the rows
+the SQLite backend writes are the same bytes 1.0.0 wrote.
+
+- declare `GeasStoreBackend` in `geas_store.h`, a table of open, close, and
+  park, row, and transaction entries whose `size` is its first field and which
+  grows only at the tail, and register one per runtime with
+  `geas_store_register_backend` before the freeze
+- route a `dsn` spelled `scheme:rest` to the backend registered under that
+  scheme, and every other `dsn` to the vendored SQLite the way it always went,
+  with a `sqlite:` prefix naming the built in backend outright
+- carry the park row, autopark, the claim, the keyed `Store` calls, and
+  transactions through structured entries, so a store that is not SQL can
+  answer them, while the predicate, ordered, and aggregate reads ride a fixed
+  SQL subset a backend may leave unsupplied and refuse with `GEAS_ERR_STORE`
+- add `geas_store_open_rt`, `geas_store_sqlite_backend`, `geas_store_native`,
+  `geas_store_error`, `geas_store_park_put`, `geas_store_park_get`,
+  `geas_store_park_take`, `geas_store_row_find`, `geas_store_row_insert`,
+  `geas_store_row_update`, and `geas_store_row_delete`, new calls beside the
+  frozen ones
+- split the SQLite driver into `store.c`, `storesqlite.c`, and `storeseam.c`,
+  and pin the 1.0.0 park table with `tests/store/park_rows.db`, so every row
+  it writes is compared bit for bit against what 1.0.0 wrote
+- gate the seam with `test-store-seam`, `test-store-seam-fault`,
+  `test-store-rows`, `tsan-store-seam`, and `tsan-store-seam-fault`, run over
+  an in memory backend and a fault injecting wrapper kept under `tests/runtime`,
+  with both TSan gates in `make soak` at twenty rounds each
+- name the Arch packages `geas`, `geas-git`, and `geas-bin`
+- run the store and course gates on a runtime with a worker for the course and
+  one for each call of its `together`
+
 ## [v1.0.1] the shelf
 
 Geas now ships the way a stable language is installed and gated. The gates run

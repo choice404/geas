@@ -1,0 +1,5 @@
+# What makepkg leaves beside a PKGBUILD
+*.tar.gz
+*.pkg.tar.zst
+pkg/
+src/

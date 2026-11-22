@@ -19,7 +19,7 @@ options=('!debug' '!strip')
 # std modules all come from the tagged release, laid out by the same make
 # install the source packages run, so the three packages install the same files
 source_x86_64=("https://github.com/choice404/geas/releases/download/v$pkgver/geas-lang-$pkgver-x86_64-linux.tar.gz")
-sha256sums_x86_64=('SKIP')
+sha256sums_x86_64=('2c7bc96a8980d862e2950d19bacfed0a462b15f91c06a5f5313cee44aa330791')
 
 check() {
   cd "geas-lang-$pkgver-$CARCH-linux"

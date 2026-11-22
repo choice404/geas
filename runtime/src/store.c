@@ -1,10 +1,11 @@
-/* store.c: the SQLite driver behind the GeasStore vtable, docs/database.md's
- * reference backend made executable. This is the one translation unit that
- * calls sqlite3_* directly; everything above it speaks open, exec, query,
- * begin, commit, rollback, and close and never touches a driver type. It is
- * self contained: it leans on SQLite and the GeasValue layout in geas_abi.h and
- * nothing in runtime.c, so a gate can link it against the sqlite amalgamation
- * and the value helpers alone.
+/* store.c: the SQLite core of the built in store backend, docs/database.md's
+ * reference backend made executable. This unit binds, steps, and reads
+ * statements; storesqlite.c builds the keyed row and park row entries on
+ * the calls here, and storeseam.c puts both behind the GeasStoreBackend
+ * table every other backend fills in too, so everything above the seam
+ * speaks open, exec, query, begin, commit, rollback, and close and never
+ * touches a driver type. It leans on SQLite and the GeasValue layout in
+ * geas_abi.h and nothing in runtime.c.
  *
  * The type map is the store's whole vocabulary and it is narrow on purpose. A
  * row is flat, so a parameter or a column that is not a scalar is GEAS_ERR_TYPE
@@ -17,7 +18,7 @@
  * business, which stays a value in the contract's own error type where the
  * language put it. */
 
-#include <geas/geas_store.h>
+#include "store_internal.h"
 
 #include "sqlite3.h"
 
@@ -25,9 +26,10 @@
 #include <stdio.h>
 #include <string.h>
 
-struct GeasStore {
+/* One SQLite connection, the conn the backend table hands back */
+typedef struct SqliteConn {
     sqlite3* db;
-};
+} SqliteConn;
 
 /* ---- the scalar type map ---- */
 
@@ -169,12 +171,13 @@ static GeasStatus read_row(sqlite3_stmt* stmt, const uint32_t* col_types,
 
 /* ---- connection lifecycle ---- */
 
-GeasStatus geas_store_open(const char* dsn, GeasStore** out) {
+GeasStatus geas_sqlite_open(void* user, const char* dsn, void** out) {
+    (void)user;
     if (!out) return GEAS_ERR_TYPE;
     *out = NULL;
     if (!dsn) return GEAS_ERR_STORE;
 
-    GeasStore* s = (GeasStore*)sqlite3_malloc((int)sizeof(GeasStore));
+    SqliteConn* s = (SqliteConn*)sqlite3_malloc((int)sizeof(SqliteConn));
     if (!s) return GEAS_ERR_OOM;
     s->db = NULL;
 
@@ -198,7 +201,8 @@ GeasStatus geas_store_open(const char* dsn, GeasStore** out) {
     return GEAS_OK;
 }
 
-void geas_store_close(GeasStore* s) {
+void geas_sqlite_close(void* conn) {
+    SqliteConn* s = (SqliteConn*)conn;
     if (!s) return;
     sqlite3_close(s->db);
     sqlite3_free(s);
@@ -262,7 +266,7 @@ static int store_ieq(const char* a, const char* b) {
  * first column PRIMARY KEY, the convention the store surface keys against. The
  * SQL is assembled into a heap buffer since a schema's width is not bounded at
  * compile time here. */
-static GeasStatus store_create_table(GeasStore* s, const GeasSchemaDesc* schema) {
+static GeasStatus store_create_table(SqliteConn* s, const GeasSchemaDesc* schema) {
     /* Two passes: size the buffer, then fill it, so no fixed cap can clip a
      * wide schema. */
     size_t need = 64 + strlen(schema->table);
@@ -283,7 +287,7 @@ static GeasStatus store_create_table(GeasStore* s, const GeasSchemaDesc* schema)
                               i == 0 ? " PRIMARY KEY" : "");
     }
     snprintf(sql + n, need - n, ")");
-    GeasStatus st = geas_store_exec(s, sql);
+    GeasStatus st = geas_sqlite_exec(s, sql);
     sqlite3_free(sql);
     return st;
 }
@@ -295,7 +299,7 @@ static GeasStatus store_create_table(GeasStore* s, const GeasSchemaDesc* schema)
  * because it is the one introspection SQLite exposes and a PRAGMA takes no
  * bound parameter; the table name was identifier checked before it was
  * interpolated. */
-static GeasStatus store_validate_table(GeasStore* s, const GeasSchemaDesc* schema) {
+static GeasStatus store_validate_table(SqliteConn* s, const GeasSchemaDesc* schema) {
     char pragma[128 + 64];
     snprintf(pragma, sizeof(pragma), "PRAGMA table_info(%s)", schema->table);
     sqlite3_stmt* stmt = NULL;
@@ -327,7 +331,8 @@ static GeasStatus store_validate_table(GeasStore* s, const GeasSchemaDesc* schem
     return GEAS_OK;
 }
 
-GeasStatus geas_store_reconcile(GeasStore* s, const GeasSchemaDesc* schema) {
+GeasStatus geas_sqlite_reconcile(void* conn, const GeasSchemaDesc* schema) {
+    SqliteConn* s = (SqliteConn*)conn;
     if (!s || !s->db || !schema || !schema->table) return GEAS_ERR_STORE;
     if (schema->ncols == 0) return GEAS_ERR_TYPE;
     if (!store_ident_ok(schema->table)) return GEAS_ERR_STORE;
@@ -349,7 +354,8 @@ GeasStatus geas_store_reconcile(GeasStore* s, const GeasSchemaDesc* schema) {
 
 /* ---- exec ---- */
 
-GeasStatus geas_store_exec(GeasStore* s, const char* sql) {
+GeasStatus geas_sqlite_exec(void* conn, const char* sql) {
+    SqliteConn* s = (SqliteConn*)conn;
     if (!s || !s->db || !sql) return GEAS_ERR_STORE;
     char* err = NULL;
     int rc = sqlite3_exec(s->db, sql, NULL, NULL, &err);
@@ -357,9 +363,10 @@ GeasStatus geas_store_exec(GeasStore* s, const char* sql) {
     return rc == SQLITE_OK ? GEAS_OK : GEAS_ERR_STORE;
 }
 
-GeasStatus geas_store_exec_params(GeasStore* s, const char* sql,
-                                const GeasValue* params, size_t nparams,
-                                uint64_t* affected) {
+GeasStatus geas_sqlite_exec_params(void* conn, const char* sql,
+                                   const GeasValue* params, size_t nparams,
+                                   uint64_t* affected) {
+    SqliteConn* s = (SqliteConn*)conn;
     if (!s || !s->db || !sql) return GEAS_ERR_STORE;
     sqlite3_stmt* stmt = NULL;
     if (sqlite3_prepare_v2(s->db, sql, -1, &stmt, NULL) != SQLITE_OK || !stmt) {
@@ -385,16 +392,11 @@ GeasStatus geas_store_exec_params(GeasStore* s, const char* sql,
 
 /* ---- query ---- */
 
-GeasStatus geas_store_query(GeasStore* s, const char* sql,
-                          const GeasValue* params, size_t nparams,
-                          const uint32_t* col_types,
-                          const GeasString* col_names, size_t ncols,
-                          const GeasStoreAlloc* alloc, GeasValue* rows_out) {
-    /* Names ride the API for S1, which maps a schema's columns; the positional
-     * record repr the ABI pins carries no names of its own, so S0 accepts the
-     * array and does not fold it into the value. */
-    (void)col_names;
-
+GeasStatus geas_sqlite_query(void* conn, const char* sql,
+                             const GeasValue* params, size_t nparams,
+                             const uint32_t* col_types, size_t ncols,
+                             const GeasStoreAlloc* alloc, GeasValue* rows_out) {
+    SqliteConn* s = (SqliteConn*)conn;
     if (!rows_out) return GEAS_ERR_TYPE;
     memset(rows_out, 0, sizeof(*rows_out));
     if (!s || !s->db || !sql || !alloc || !alloc->bytes) return GEAS_ERR_STORE;
@@ -476,14 +478,27 @@ GeasStatus geas_store_query(GeasStore* s, const char* sql,
  * fulfillment of a transactional subcontract and lets the subcontract's fate
  * pick commit or rollback. A backend that refuses any of them, a commit a
  * constraint blocks, a begin over an open transaction, is GEAS_ERR_STORE. */
-GeasStatus geas_store_begin(GeasStore* s) {
-    return geas_store_exec(s, "BEGIN");
+GeasStatus geas_sqlite_begin(void* conn) {
+    return geas_sqlite_exec(conn, "BEGIN");
 }
 
-GeasStatus geas_store_commit(GeasStore* s) {
-    return geas_store_exec(s, "COMMIT");
+GeasStatus geas_sqlite_commit(void* conn) {
+    return geas_sqlite_exec(conn, "COMMIT");
 }
 
-GeasStatus geas_store_rollback(GeasStore* s) {
-    return geas_store_exec(s, "ROLLBACK");
+GeasStatus geas_sqlite_rollback(void* conn) {
+    return geas_sqlite_exec(conn, "ROLLBACK");
+}
+
+/* ---- the connection's own words ---- */
+
+const char* geas_sqlite_error(void* conn) {
+    SqliteConn* s = (SqliteConn*)conn;
+    if (!s || !s->db) return NULL;
+    return sqlite3_errmsg(s->db);
+}
+
+void* geas_sqlite_native(void* conn) {
+    SqliteConn* s = (SqliteConn*)conn;
+    return s ? (void*)s->db : NULL;
 }

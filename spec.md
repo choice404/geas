@@ -1428,6 +1428,15 @@ pledge does. A schema also stands up a record, so a row a pledge reads is an
 ordinary record. Column types are the seven scalars, `Int`, `UInt`, `Float`,
 `Bool`, `Byte`, `Char`, and `String`; a composite column is a type error.
 
+A `dsn` names a SQLite database by default, a path, `:memory:`, or a `file:`
+URI, and one spelled `scheme:rest` names a store in a backend the host
+registered under that scheme, see Store backends in
+[docs/abi.md](docs/abi.md). The language does not change with the backend. A
+backend with no SQL engine still runs `Store.find`, `Store.insert`,
+`Store.update`, `Store.delete`, transactional subcontracts, and parking, and
+answers the predicate reads, `Store.query`, `Store.count`, `Store.sum`,
+`Store.min`, `Store.max`, and `Store.avg`, with `GEAS_ERR_STORE`.
+
 ### The store surface
 
 A pledge body reads and writes through the standard library store module,

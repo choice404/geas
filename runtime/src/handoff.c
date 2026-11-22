@@ -184,62 +184,25 @@ GeasStatus geas_contract_release(GeasContract* c) {
 
 /* ---- the claim ---- */
 
-static GeasValue blob_param(const GeasString* s) {
-    GeasValue v;
-    memset(&v, 0, sizeof(v));
-    v.ty = GEAS_TY_STRING;
-    v.as.s = *s;
-    return v;
-}
-
-static GeasValue text_param(const char* s) {
-    GeasValue v;
-    memset(&v, 0, sizeof(v));
-    v.ty = GEAS_TY_STRING;
-    v.as.s.ptr = (uint8_t*)s;
-    v.as.s.len = strlen(s);
-    return v;
-}
-
-static GeasValue int_param(int64_t i) {
-    GeasValue v;
-    memset(&v, 0, sizeof(v));
-    v.ty = GEAS_TY_INT;
-    v.as.i = i;
-    return v;
-}
-
 /* Takes the row the build read, matched on every column and on the write's
- * generation, one statement and so one transaction of its own. A row another
- * claimer took, or one parked again since the read, the same bytes parked
- * again by whoever claimed it among them, matches nothing, and *is_taken
- * stays 0. A column the reader saw as an empty blob may be NULL in an old
- * row, so the blobs compare through coalesce, and a row from before the
- * generation column reads generation 0 on both sides */
-GeasStatus geas_rt_claim_take(const char* dsn, const char* key, const GeasResumed* r,
-                              int* is_taken) {
+ * generation, one compare and delete in the backend. A row another claimer
+ * took, or one parked again since the read, the same bytes parked again by
+ * whoever claimed it among them, matches nothing, and *is_taken stays 0 */
+GeasStatus geas_rt_claim_take(GeasRuntime* rt, const char* dsn, const char* key,
+                              const GeasResumed* r, int* is_taken) {
     *is_taken = 0;
     GeasStore* s = NULL;
-    GeasStatus st = geas_store_open(dsn, &s);
+    GeasStatus st = geas_store_open_rt(rt, dsn, &s);
     if (st != GEAS_OK) return st;
     const GeasParkRow* row = &r->row;
-    GeasValue params[12] = {
-        text_param(key), blob_param(&r->contract), int_param(row->version),
-        int_param((int64_t)row->shape_hash), int_param(row->state),
-        int_param(row->signed_at), blob_param(&row->vows), blob_param(&row->latches),
-        blob_param(&row->errs), blob_param(&row->subtxn), blob_param(&row->flow),
-        int_param(row->gen),
+    GeasStoreParkRow expected = {
+        .key = { (uint8_t*)key, strlen(key) }, .contract = r->contract,
+        .version = row->version, .shape_hash = row->shape_hash, .state = row->state,
+        .signed_at = row->signed_at, .vows = row->vows, .latches = row->latches,
+        .errs = row->errs, .subtxn = row->subtxn, .flow = row->flow, .gen = row->gen,
     };
-    uint64_t affected = 0;
-    st = geas_store_exec_params(s,
-        "DELETE FROM geas_park WHERE pkey = ?1 AND contract = ?2 AND version = ?3 "
-        "AND shape_hash = ?4 AND state = ?5 AND signed_at = ?6 "
-        "AND coalesce(vows, x'') = ?7 AND coalesce(latches, x'') = ?8 "
-        "AND coalesce(errs, x'') = ?9 AND coalesce(subtxn, x'') = ?10 "
-        "AND coalesce(flow, x'') = ?11 AND coalesce(gen, 0) = ?12",
-        params, 12, &affected);
+    st = geas_store_park_take(s, &expected, is_taken);
     geas_store_close(s);
-    if (st == GEAS_OK) *is_taken = affected == 1;
     return st;
 }
 
@@ -265,7 +228,7 @@ static GeasStatus claim_round(GeasRuntime* rt, const char* dsn, const char* key,
                               uint64_t expected_hash, GeasContract** out, int* is_retry) {
     *is_retry = 0;
     GeasResumed r;
-    GeasStatus st = geas_rt_resume_read(dsn, key, &r);
+    GeasStatus st = geas_rt_resume_read(rt, dsn, key, &r);
     if (st == GEAS_OK) st = geas_rt_resume_build(rt, expected_hash, &r);
     if (st == GEAS_OK) st = claim_reserve(rt);
     if (st != GEAS_OK) {
@@ -273,7 +236,7 @@ static GeasStatus claim_round(GeasRuntime* rt, const char* dsn, const char* key,
         return st;
     }
     int is_taken = 0;
-    st = geas_rt_claim_take(dsn, key, &r, &is_taken);
+    st = geas_rt_claim_take(rt, dsn, key, &r, &is_taken);
     if (st != GEAS_OK || !is_taken) {
         claim_unreserve(rt);
         geas_rt_resume_discard(&r);

@@ -16,7 +16,7 @@ depends=('gcc' 'glibc' 'libstdc++')
 makedepends=('cmake')
 conflicts=('geas-git' 'geas-bin')
 source=("geas-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('8b26a115a52186a67fd213f428b8d8fd95f85c775c75037c60f797d26cec9f80')
 
 build() {
   cd "geas-$pkgver"
