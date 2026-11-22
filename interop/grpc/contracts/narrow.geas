@@ -1,0 +1,75 @@
+// The narrow spelling's walk: a Byte and a Char in every position the gRPC
+// surface has, a parameter, a record field, a sum arm, a list, an Option, a
+// map key and a map value, a tuple item, both arms of a Result, a vow, and
+// a signal parameter. Every body is written here and hands back what it
+// was given, so whatever a client reads crossed the bridge twice and the
+// runtime's checked boundary once each way. Emitted with
+// geas emit-proto --narrow; without the flag the surface is refused
+
+record Glyph {
+    code: Byte
+    letter: Char
+    accent: Option<Char>
+}
+
+Mark is either Plain or Accented(base: Char, weight: Byte)
+
+GlyphError is either Blank
+
+contract Narrow [version: 1] {
+    vow initial: Char = 'g'
+    vow level: Byte = 7
+
+    pledge echo_byte(b: Byte) -> Result<Byte, GlyphError> {
+        return Ok(b)
+    }
+
+    pledge echo_char(c: Char) -> Result<Char, GlyphError> {
+        return Ok(c)
+    }
+
+    pledge echo_glyph(g: Glyph) -> Result<Glyph, GlyphError> {
+        return Ok(g)
+    }
+
+    pledge echo_mark(m: Mark) -> Result<Mark, GlyphError> {
+        return Ok(m)
+    }
+
+    pledge echo_bytes(bs: List<Byte>) -> Result<List<Byte>, GlyphError> {
+        return Ok(bs)
+    }
+
+    pledge echo_chars(cs: List<Char>) -> Result<List<Char>, GlyphError> {
+        return Ok(cs)
+    }
+
+    pledge echo_maybe(c: Option<Char>) -> Option<Char> {
+        return c
+    }
+
+    pledge echo_counts(counts: Map<Char, Int>) -> Result<Map<Char, Int>, GlyphError> {
+        return Ok(counts)
+    }
+
+    pledge echo_table(table: Map<Byte, Char>) -> Result<Map<Byte, Char>, GlyphError> {
+        return Ok(table)
+    }
+
+    pledge echo_pair(pair: Tuple<Char, Int>) -> Result<Tuple<Char, Int>, GlyphError> {
+        return Ok(pair)
+    }
+
+    pledge pick(c: Char, b: Byte, is_char: Bool) -> Result<Char, Byte> {
+        if is_char {
+            return Ok(c)
+        }
+        return Err(b)
+    }
+
+    pledge vows() -> Result<Tuple<Char, Byte>, GlyphError> {
+        return Ok(Tuple<Char, Byte>(initial, level))
+    }
+
+    signal stamped(letter: Char)
+}

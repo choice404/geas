@@ -19,7 +19,7 @@ held back then reach a broken instance that still answers.
 """
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class CallGate:
@@ -82,12 +82,13 @@ class CallGate:
             self._cond.notify_all()
             return True
 
-    def wait_idle(self):
+    def wait_idle(self, timeout=None):
         """Waits out the admitted calls and a drain under way, so the ending
-        runs after the Break that drained."""
+        runs after the Break that drained. With a timeout in seconds it gives
+        up when the time runs out, and answers whether the gate went idle."""
         with self._cond:
-            while self._active or self._is_draining:
-                self._cond.wait()
+            return self._cond.wait_for(
+                lambda: not (self._active or self._is_draining), timeout)
 
     def finish(self):
         """The ending is over; every call held at the gate reads it gone."""
@@ -96,12 +97,30 @@ class CallGate:
             self._cond.notify_all()
 
 
+class Fate:
+    """How a session ended, written once by its ending and read by the
+    stream that held it. over is set when the ending is done, outcome names
+    what it did, and is_handed_over marks a session a drain parked and
+    released for another server to claim."""
+
+    def __init__(self):
+        self.over = threading.Event()
+        self.outcome = ""
+        self.is_handed_over = False
+
+    def settle(self, outcome, is_handed_over=False):
+        self.outcome = outcome
+        self.is_handed_over = is_handed_over
+        self.over.set()
+
+
 @dataclass(frozen=True)
 class Instance:
     """One signed instance, written once at sign and read until the stream
     drops it. done releases the Session handler that holds the stream, and
     has_course marks an engine driven contract, whose ending parks without
-    asking its course to stop first."""
+    asking its course to stop first. fate is what the ending did, which a
+    drain hands back to the stream before it closes."""
     instance_id: int
     contract_name: str
     contract: object
@@ -109,6 +128,7 @@ class Instance:
     gate: CallGate
     done: threading.Event
     has_course: bool = False
+    fate: Fate = field(default_factory=Fate)
 
 
 class UnknownInstance(LookupError):

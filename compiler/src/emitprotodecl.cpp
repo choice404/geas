@@ -42,7 +42,8 @@ std::string snakeCase(std::string_view name) {
 // One message field: the label a container needs, the spelling, the name,
 // and the number. A List field is repeated in place, an Option field is
 // optional where proto tracks presence by label and plain where a message
-// carries presence itself. Empty when the type is refused
+// carries presence itself. A Byte or a Char spelled narrow trails its
+// marker. Empty when the type is refused
 std::string ProtoEmitter::fieldLine(std::string_view name, TyId type, std::int64_t number,
                                     std::int64_t lo, std::int64_t hi) {
     const TyNode node = lookup_.types().node(type);
@@ -61,7 +62,7 @@ std::string ProtoEmitter::fieldLine(std::string_view name, TyId type, std::int64
     if (node.kind == TyKind::Option && tracksPresence(carried)) {
         label = "  optional ";
     }
-    return joined(label, spelling, " ", name, " = ", decimal(number), ";");
+    return joined(label, spelling, " ", name, " = ", decimal(number), ";", narrowTail(carried));
 }
 
 // Builds the field lines of a record or a sum arm, ensuring each field's

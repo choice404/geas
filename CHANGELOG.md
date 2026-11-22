@@ -4,6 +4,53 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.3.0] the hand over
+
+Geas now rides a rolling deploy. A bridge server asked to stop with SIGTERM
+refuses new calls, lets the ones in flight finish, and hands every live
+session over to the park store through the runtime's own park, release, and
+claim, so the next server holding the store picks each session up under its
+park token with every latch the old one set and no remedy run on the way.
+The gRPC surface also learns the narrow spelling, `geas emit-proto --narrow`,
+which puts `Byte` and `Char` on every position of the surface. The frozen
+surface does not move: no runtime call, header, row, or hash changed, and
+every file `geas emit-proto` writes without the flag is byte for byte what
+1.2.0 wrote.
+
+- drain the bridge server on SIGTERM and SIGINT: every new rpc answers
+  UNAVAILABLE with a message that says to try another replica, the calls
+  already admitted and a running course step get up to `--drain-ms`, 10000 by
+  default, and then every live session arms autopark under its park token and
+  is released, its stream ending UNAVAILABLE once the runtime reports
+  `RELEASED`
+- hand over a session in every state a drain meets it in, an idle one, one
+  whose body finished inside the limit, one whose retry landed inside it or
+  whose retry wait the limit cut, one whose remedy pass ran out inside its
+  call, an engine driven one resting at its wait, and one whose first step was
+  still running, each claimed on the next server by `Resume` with exactly one
+  winner among replicas
+- exit 0 when every session was handed over or had already ended, and exit 3
+  when one was not, logging why and leaving it unbroken so its remedies stay
+  owed, while a server with no park store breaks its sessions on SIGTERM the
+  way stopping one always did
+- add `--event-log`, every runtime event as one JSON line beside its
+  session's park token, which servers sharing a park store may share, so the
+  order of a hand off reads off one file
+- add `interop/grpc/handover.py`, a Python client that follows its session
+  from a draining server to the next one, and the `test-grpc-drain`,
+  `test-grpc-drain-limit`, and `test-grpc-drain-unparked` gates over
+  `interop/grpc/contracts/drain.geas` and `drain_course.geas`
+- add `geas emit-proto --narrow`, which spells a `Byte` as `uint32` and a
+  `Char` as a `string` of one Unicode scalar value in every position of the
+  gRPC surface, a `Map<Char, V>` key among them, each such field marked by a
+  trailing comment, while a `List<Byte>` stays `repeated uint32` and the
+  default spelling stays as it was
+- read the narrow markers in the bridge server, refusing a `Byte` past 255 and
+  a `Char` that is not exactly one scalar value with INVALID_ARGUMENT before
+  any body runs, type a `Byte` as `number` and a `Char` as `string` in the
+  TypeScript session wrapper, and add the `test-grpc-narrow` gate over Python,
+  Go, and Node
+
 ## [v1.2.0] the whole basket
 
 Geas now signs on whole values. A vow takes any type a value of the contract

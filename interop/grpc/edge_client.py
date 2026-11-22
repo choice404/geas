@@ -8,6 +8,8 @@ own small contract under interop/grpc/contracts.
   --nested-walk        None, Some(None), and Some(Some(x)) both ways
   --boundary-walk      malformed requests refused INVALID_ARGUMENT, a malformed
                        supplied answer INTERNAL
+  --narrow-walk        Byte and Char in every position of a surface emitted
+                       with --narrow, and the bridge's checks on both
 
 The stubs are protoc's output over the emitted .proto files, generated into
 target/grpc-gen by the make gate. Exit status 0 means every check held.
@@ -39,6 +41,8 @@ def parse_args():
                       help="cross every nesting of an Option of an Option")
     mode.add_argument("--boundary-walk", action="store_true",
                       help="send malformed requests and draw malformed answers")
+    mode.add_argument("--narrow-walk", action="store_true",
+                      help="cross Byte and Char through a surface emitted narrow")
     return ap.parse_args()
 
 
@@ -55,6 +59,9 @@ def run(args, channel):
     elif args.boundary_walk:
         import walk_boundary
         walk_boundary.walk(channel, TALLY)
+    elif args.narrow_walk:
+        import walk_narrow
+        walk_narrow.walk(channel, TALLY)
     else:
         import walk_nested
         walk_nested.walk(channel, TALLY)

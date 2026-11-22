@@ -1,0 +1,30 @@
+// The engine driven contract the bridge's drain walk hands from one server
+// to the next. The course runs prepare for as long as the prepare_ms vow
+// says and then waits for go, so a session signed with no delay rests at
+// the wait and one signed with a long delay is still running its first
+// step when the server is asked to stop. The supplied remedy for prepare
+// writes one line to the ledger file its vow names each time it runs.
+
+DrainError is either Busy or Refused
+
+contract DrainCourse [version: 1] {
+    vow ledger: String = ""
+    vow prepare_ms: Int = 0
+
+    pledge prepare(ms: Int) -> Result<Int, DrainError>
+
+    signal go(note: String)
+
+    remedy unprepare for prepare(done: Int) -> Result<Unit, DrainError>
+
+    requirements {
+        fulfill: prepare && go
+        partial: prepare
+        break: !prepare
+    }
+
+    course {
+        let done = prepare(prepare_ms)?
+        await go
+    }
+}

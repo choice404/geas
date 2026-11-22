@@ -12,9 +12,12 @@ built while the call is admitted, so nothing a reply reads outlives the
 instance it came from.
 """
 
-from geas import GEAS_ERR_TYPE, STATE_NAMES, GeasError
+import grpc
+
+from geas import GEAS_ERR_STATE, GEAS_ERR_TYPE, STATE_NAMES, GeasError
 
 from .convert import ConversionError, error_code, fill_message, request_args
+from .drain import REFUSAL
 from .handlers import ANSWERS
 from .sessions import break_quietly, cancel_quietly
 from .status import abort_argument, abort_reply, abort_status, abort_unknown
@@ -23,27 +26,46 @@ from .table import UnknownInstance
 
 
 class Calls:
-    def __init__(self, table):
+    def __init__(self, table, drain):
         self._table = table
+        self._drain = drain
 
     def handler(self, surface, method):
-        """The behavior of one unary rpc."""
+        """The behavior of one unary rpc. A server that drains refuses every
+        new one with UNAVAILABLE before it reads the request."""
         behaviors = {PLEDGE: self._pledge, SIGNAL: self._signal,
                      PARTIAL: self._partial, BREAK: self._break,
                      COURSE: self._course}
         behavior = behaviors[method.role]
-        return lambda request, context: behavior(surface, method, request, context)
+
+        def run(request, context):
+            self._drain.refuse(context)
+            return behavior(surface, method, request, context)
+        return run
+
+    def _unknown(self, context, instance_id):
+        """An id that names nothing here. While the server drains that is a
+        session being handed over, so the answer is UNAVAILABLE, go elsewhere,
+        rather than NOT_FOUND."""
+        if self._drain.is_draining:
+            context.abort(grpc.StatusCode.UNAVAILABLE, REFUSAL)
+        abort_unknown(context, instance_id)
 
     def _run(self, surface, request, context, what, action):
         """Runs action(contract) with the instance admitted. An unknown id is
-        NOT_FOUND and a Geas status its gRPC code."""
+        NOT_FOUND and a Geas status its gRPC code. A call the drain's release
+        ended answers GEAS_ERR_STATE through its wait, and crosses as
+        UNAVAILABLE: whatever it latched is in the row the session resumes
+        from."""
         try:
             inst = self._table.acquire(request.instance_id, surface.contract)
         except UnknownInstance:
-            abort_unknown(context, request.instance_id)
+            self._unknown(context, request.instance_id)
         try:
             return action(inst.contract)
         except GeasError as e:
+            if e.status == GEAS_ERR_STATE and self._drain.is_draining:
+                context.abort(grpc.StatusCode.UNAVAILABLE, f"{what}: {REFUSAL}")
             abort_status(context, e, what)
         finally:
             inst.gate.leave()

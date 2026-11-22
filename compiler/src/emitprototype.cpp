@@ -4,7 +4,10 @@
 // empty message, and Option, List, Map, and Tuple are wrapper messages
 // named from their element words, IntOption, IntList, StringIntMap,
 // IntStringTuple. A definition is emitted the first time a type is needed
-// and never again. A type outside the bridged set is a named build error
+// and never again. A type outside the bridged set is a named build error.
+// Byte and Char join the set under the narrow spelling, a Byte as uint32
+// and a Char as a string, each field that carries one marked by a trailing
+// comment; without it they cross only as a Map key, both as uint32
 #include "emitproto.hpp"
 #include "emittext.hpp"
 
@@ -12,15 +15,21 @@ namespace geas {
 
 namespace {
 
+// The trailing comments that mark a field spelled narrow. The bridge
+// server reads a field's type back from the words each one begins with
+constexpr std::string_view byteNote = "a Byte, 0 through 255";
+constexpr std::string_view charNote = "a Char, one Unicode scalar value";
+
 // The proto scalar a Map key crosses as. Geas allows six key types and
-// every one has a proto scalar
-std::string_view mapKeyScalar(TyKind kind) {
+// every one has a proto scalar; a Char key is a string under the narrow
+// spelling, the way a Char is everywhere else in it
+std::string_view mapKeyScalar(TyKind kind, bool isNarrow) {
     switch (kind) {
         case TyKind::Int: return "int64";
         case TyKind::UInt: return "uint64";
         case TyKind::Bool: return "bool";
-        case TyKind::Byte:
-        case TyKind::Char: return "uint32";
+        case TyKind::Byte: return "uint32";
+        case TyKind::Char: return isNarrow ? "string" : "uint32";
         case TyKind::String: return "string";
         default: return "";
     }
@@ -39,8 +48,12 @@ std::string_view mapKeyWord(TyKind kind) {
     }
 }
 
-std::string_view scalarWord(TyKind kind) {
+// The word a scalar contributes to a wrapper or result name. Byte and
+// Char have one only under the narrow spelling, where they are bridged
+std::string_view scalarWord(TyKind kind, bool isNarrow) {
     switch (kind) {
+        case TyKind::Byte: return isNarrow ? "Byte" : "";
+        case TyKind::Char: return isNarrow ? "Char" : "";
         case TyKind::Int: return "Int";
         case TyKind::Duration: return "Duration";
         case TyKind::Time: return "Time";
@@ -69,8 +82,30 @@ std::string_view ProtoEmitter::scalarOf(TyId type) const {
         case TyKind::Bool: return "bool";
         case TyKind::String: return "string";
         case TyKind::Bytes: return "bytes";
+        case TyKind::Byte: return isNarrow_ ? "uint32" : "";
+        case TyKind::Char: return isNarrow_ ? "string" : "";
         default: return "";
     }
+}
+
+// The marker a field of this type carries under the narrow spelling, empty
+// for every type but Byte and Char and for every type without the flag
+std::string_view ProtoEmitter::narrowNote(TyId type) const {
+    if (!isNarrow_) {
+        return "";
+    }
+    switch (lookup_.kindOf(type)) {
+        case TyKind::Byte: return byteNote;
+        case TyKind::Char: return charNote;
+        default: return "";
+    }
+}
+
+// The marker as the trailing comment of a field line, empty when the field
+// carries none
+std::string ProtoEmitter::narrowTail(TyId type) const {
+    const std::string_view note = narrowNote(type);
+    return note.empty() ? std::string{} : joined("  // ", note);
 }
 
 std::string ProtoEmitter::tupleWord(const TyNode& node) const {
@@ -107,7 +142,7 @@ std::string ProtoEmitter::wordOf(TyId type) const {
             const bool isDeclared = kind == GlobalKind::Record || kind == GlobalKind::Sum;
             return isDeclared ? node.name : std::string{};
         }
-        default: return std::string{scalarWord(node.kind)};
+        default: return std::string{scalarWord(node.kind, isNarrow_)};
     }
 }
 
@@ -210,7 +245,8 @@ std::string ProtoEmitter::ensureOption(TyId type, std::int64_t lo, std::int64_t 
     seen_.push_back(word);
     top(joined("// Option<", wordOf(inner), "> as a message: an unset value is None."));
     top(joined("message ", word, " {"));
-    top(joined(tracksPresence(inner) ? "  optional " : "  ", spelling, " value = 1;"));
+    top(joined(tracksPresence(inner) ? "  optional " : "  ", spelling, " value = 1;",
+               narrowTail(inner)));
     top("}");
     top("");
     return word;
@@ -227,7 +263,7 @@ std::string ProtoEmitter::ensureList(TyId type, std::int64_t lo, std::int64_t hi
     seen_.push_back(word);
     top(joined("// List<", wordOf(element), "> as a message, so a list can ride a oneof arm."));
     top(joined("message ", word, " {"));
-    top(joined("  repeated ", spelling, " values = 1;"));
+    top(joined("  repeated ", spelling, " values = 1;", narrowTail(element)));
     top("}");
     top("");
     return word;
@@ -238,7 +274,7 @@ std::string ProtoEmitter::ensureList(TyId type, std::int64_t lo, std::int64_t hi
 std::string ProtoEmitter::ensureMap(TyId type, std::int64_t lo, std::int64_t hi) {
     const TyNode node = lookup_.types().node(type);
     const std::string word = wordOf(type);
-    const std::string_view key = mapKeyScalar(lookup_.kindOf(node.args[0]));
+    const std::string_view key = mapKeyScalar(lookup_.kindOf(node.args[0]), isNarrow_);
     const std::string value = ensureType(node.args[1], lo, hi);
     if (key.empty() || value.empty()) {
         return "";
@@ -251,8 +287,8 @@ std::string ProtoEmitter::ensureMap(TyId type, std::int64_t lo, std::int64_t hi)
     top("// ordered and proto's own map type carries no order, so the bridge spells");
     top("// a map as the ordered entry list it actually is.");
     top(joined("message ", entry, " {"));
-    top(joined("  ", key, " key = 1;"));
-    top(joined("  ", value, " value = 2;"));
+    top(joined("  ", key, " key = 1;", narrowTail(node.args[0])));
+    top(joined("  ", value, " value = 2;", narrowTail(node.args[1])));
     top("}");
     top(joined("message ", word, " {"));
     top(joined("  repeated ", entry, " entries = 1;"));
@@ -271,7 +307,8 @@ std::string ProtoEmitter::ensureTuple(TyId type, std::int64_t lo, std::int64_t h
         const std::string spelling = ensureType(node.args[i], lo, hi);
         isOk = isOk && !spelling.empty();
         const std::string number = decimal(static_cast<std::int64_t>(i) + 1);
-        lines.push_back(joined("  ", spelling, " item", number, " = ", number, ";"));
+        lines.push_back(joined("  ", spelling, " item", number, " = ", number, ";",
+                               narrowTail(node.args[i])));
     }
     if (!isOk) {
         return "";

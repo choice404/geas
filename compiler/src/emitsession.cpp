@@ -312,10 +312,13 @@ constexpr std::string_view tsNoDefaultNote =
 
 // The TypeScript spelling a vow or signature field crosses the loader as:
 // every 64 bit integer is a decimal string, a Float a number, a Bool a
-// boolean, and anything else a string
+// boolean, and anything else a string. A Byte and a Char reach here only
+// under the narrow spelling, the Byte's uint32 a number and the Char's one
+// scalar value a string
 std::string_view tsScalar(TyKind kind) {
     switch (kind) {
-        case TyKind::Float: return "number";
+        case TyKind::Float:
+        case TyKind::Byte: return "number";
         case TyKind::Bool: return "boolean";
         case TyKind::Bytes: return "Uint8Array";
         default: return "string";
@@ -344,7 +347,8 @@ std::string_view tsFieldType(const EmitLookup& lookup, TyId type) {
     const TyKind kind = lookup.kindOf(type);
     const bool isScalar = kind == TyKind::Int || kind == TyKind::UInt || kind == TyKind::Float ||
                           kind == TyKind::Bool || kind == TyKind::String || kind == TyKind::Bytes ||
-                          kind == TyKind::Duration || kind == TyKind::Time;
+                          kind == TyKind::Duration || kind == TyKind::Time ||
+                          kind == TyKind::Byte || kind == TyKind::Char;
     return isScalar ? tsScalar(kind) : "unknown";
 }
 
@@ -458,10 +462,11 @@ std::string emitTsSession(const EmitLookup& lookup, std::string_view stem) {
 }  // namespace
 
 std::expected<ProtoFiles, std::vector<Diagnostic>> emitProto(CheckedProgram& checked,
-                                                             std::string_view stem) {
+                                                             std::string_view stem,
+                                                             bool isNarrow) {
     std::vector<Diagnostic> faults;
     ProtoFiles files;
-    files.proto = ProtoEmitter{checked, faults, stem}.emit();
+    files.proto = ProtoEmitter{checked, faults, stem, isNarrow}.emit();
     // The wrappers walk the same surface, so a source the proto refuses
     // would only say every refusal twice
     if (!faults.empty()) {

@@ -5,7 +5,9 @@ generated from it. grpc_tools compiles the file into a descriptor set in a
 scratch directory, the set goes into a pool of the server's own, and every
 message class the surface needs comes out of that pool by reflection. The
 source info rides along, because the emitted comments name a signal in its
-own spelling and a CamelCase rpc alone cannot.
+own spelling and a CamelCase rpc alone cannot, and because a file spelled
+narrow marks each Byte and Char field with a trailing comment, the one
+place a string says it is a Char.
 """
 
 import logging
@@ -16,11 +18,16 @@ from pathlib import Path
 from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 from grpc_tools import protoc
 
+from .shapes import narrow_tag, note_narrow_fields
+
 log = logging.getLogger("bridge_server")
 
 # The descriptor proto path of a message's leading comment: field 4 of a
 # file is message_type
 MESSAGE_TYPE_FIELD = 4
+
+# The path of a field under its message: field 2 of a message is field
+MESSAGE_FIELD_FIELD = 2
 
 
 class ProtoLoadError(RuntimeError):
@@ -65,6 +72,26 @@ def _message_comments(file_proto):
     return comments
 
 
+def _narrow_fields(file_proto):
+    """The Geas tag of every field a file spells narrow, by the field's
+    full name, read from the trailing comment the emitter marks it with.
+    Every emitted message is top level, so a field sits two steps under
+    its message."""
+    tags = {}
+    for location in file_proto.source_code_info.location:
+        path = list(location.path)
+        is_field = (len(path) == 4 and path[0] == MESSAGE_TYPE_FIELD and
+                    path[2] == MESSAGE_FIELD_FIELD)
+        if not is_field:
+            continue
+        tag = narrow_tag(location.trailing_comments)
+        if tag is None:
+            continue
+        message = file_proto.message_type[path[1]]
+        tags[f"{file_proto.package}.{message.name}.{message.field[path[3]].name}"] = tag
+    return tags
+
+
 def load_protos(paths):
     """Compiles every file into one pool and answers the pool and the
     LoadedProto list in argument order."""
@@ -81,6 +108,7 @@ def load_protos(paths):
             raise ProtoLoadError(f"{resolved.name} clashes with a file "
                                  f"already loaded: {e}") from e
         descriptor = pool.FindFileByName(file_proto.name)
+        note_narrow_fields(_narrow_fields(file_proto))
         loaded.append(LoadedProto(resolved, descriptor,
                                   _message_comments(file_proto)))
         log.info("loaded %s, services %s", resolved.name,

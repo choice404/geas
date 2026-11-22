@@ -240,13 +240,13 @@ int runEmitHeader(std::string_view path) {
     return exitSuccess;
 }
 
-int runEmitProto(std::string_view path) {
+int runEmitProto(std::string_view path, bool isNarrow) {
     auto checked = checkForEmit(path);
     if (!checked) {
         return checked.error();
     }
     const std::string stem = stemOf(path);
-    const auto files = emitProto(*checked, stem);
+    const auto files = emitProto(*checked, stem, isNarrow);
     if (!files) {
         return reportFaults(checked->program, files.error());
     }

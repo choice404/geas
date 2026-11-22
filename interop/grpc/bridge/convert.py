@@ -86,15 +86,31 @@ def _element_value(field, value):
 
 
 def _check_narrow(field, tag, value):
-    """A Byte and a Char ride uint32, wider than either, so the value is
-    held to its own range: a Byte to 0 through 255, a Char to a Unicode
-    scalar value, which leaves out the surrogate block."""
+    """A Byte and a Char ride a proto type wider than either, so the value
+    is held to its own range: a Byte to 0 through 255, a Char on uint32 to
+    a Unicode scalar value, which leaves out the surrogate block, and a
+    Char on a string, the narrow spelling, to exactly one of them."""
     if tag == GEAS_TY_BYTE and value > 0xFF:
         raise ConversionError(f"{field.name} is a Byte and {value} is past 255")
+    if tag == GEAS_TY_CHAR and isinstance(value, str):
+        _check_char_string(field, value)
+        return
     is_surrogate = 0xD800 <= value <= 0xDFFF
     if tag == GEAS_TY_CHAR and (value > 0x10FFFF or is_surrogate):
         raise ConversionError(f"{field.name} is a Char and {value} is not a "
                               "Unicode scalar value")
+
+
+def _check_char_string(field, value):
+    """A Char spelled as a string holds one Unicode scalar value, no fewer
+    and no more. A Python string counts code points, so an astral one is
+    still one."""
+    if len(value) != 1:
+        raise ConversionError(f"{field.name} is a Char and carries {len(value)} "
+                              "scalar values, not one")
+    if 0xD800 <= ord(value) <= 0xDFFF:
+        raise ConversionError(f"{field.name} is a Char and {ord(value)} is not "
+                              "a Unicode scalar value")
 
 
 def _option_in(msg):

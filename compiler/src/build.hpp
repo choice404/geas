@@ -35,9 +35,9 @@ int runEmitHeader(std::string_view path);
 
 /**
  * Writes the gRPC .proto and the Go and TypeScript session wrappers.
- * @params path - the root .geas file
+ * @params path - the root .geas file, isNarrow - whether Byte and Char are spelled narrow
  * @returns {int} - the process exit code, 0 on success
  */
-int runEmitProto(std::string_view path);
+int runEmitProto(std::string_view path, bool isNarrow);
 
 }  // namespace geas

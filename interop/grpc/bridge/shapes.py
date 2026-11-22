@@ -9,6 +9,14 @@ arms is an enum in the ABI's tag space, Unit is the empty message, and
 Option, List, Map, and Tuple are wrapper messages named for their element
 words. The wrappers are recognized by their emitted shape, a name suffix and
 the exact fields the emitter writes, so nothing here knows any one contract.
+
+A Byte and a Char cross two ways. In the default spelling they are only
+ever a Map key, both uint32, told apart by the word the map's name leads
+with. In the narrow spelling, geas emit-proto --narrow, they cross in every
+position, a Byte as uint32 and a Char as a string, and since a string
+cannot say it is a Char by its type, the emitter marks each such field with
+a trailing comment. protoload reads the markers at startup and hands them
+here, so a field's tag is still read from the emitted file alone.
 """
 
 from google.protobuf.descriptor import FieldDescriptor as FD
@@ -36,8 +44,34 @@ KIND_TAGS = {
 }
 
 
+# The words the trailing comment of a narrow field begins with, as the
+# emitter writes them, and the tag each names
+NARROW_MARKERS = (("a Char,", GEAS_TY_CHAR), ("a Byte,", GEAS_TY_BYTE))
+
+
 class ConversionError(ValueError):
     """A value that does not fit the shape its descriptor names."""
+
+
+# ---- the fields spelled narrow ----
+
+_narrow_tags = {}
+
+
+def narrow_tag(comment):
+    """The tag a field's trailing comment marks it with, None for a comment
+    that is no marker."""
+    text = comment.strip()
+    for words, tag in NARROW_MARKERS:
+        if text.startswith(words):
+            return tag
+    return None
+
+
+def note_narrow_fields(tags):
+    """Records the marked fields of one loaded file, each field's full name
+    with its tag."""
+    _narrow_tags.update(tags)
 
 
 # ---- recognizing the emitted shapes ----
@@ -131,11 +165,14 @@ def is_optional(field):
             oneof.name == "_" + field.name)
 
 
-def _uint32_tag(owner):
-    """A uint32 is only ever a Map key, Byte or Char, and the map's own name
-    leads with the key's word."""
-    name = owner.name
-    return GEAS_TY_BYTE if name.startswith("Byte") else GEAS_TY_CHAR
+def _uint32_tag(field, marked):
+    """A uint32 is a Byte, but for the one Char the default spelling
+    carries: the key of a map entry whose name leads with the key's word,
+    Char, and which no marker names a Byte."""
+    owner = field.containing_type.name
+    is_char_key = (field.name == "key" and owner.startswith("Char") and
+                   owner.endswith("MapEntry") and marked != GEAS_TY_BYTE)
+    return GEAS_TY_CHAR if is_char_key else GEAS_TY_BYTE
 
 
 def element_tag(field):
@@ -144,8 +181,11 @@ def element_tag(field):
         return KIND_TAGS[shape_of(field.message_type)]
     if field.type == FD.TYPE_ENUM:
         return GEAS_TY_SUM
+    marked = _narrow_tags.get(field.full_name)
     if field.type == FD.TYPE_UINT32:
-        return _uint32_tag(field.containing_type)
+        return _uint32_tag(field, marked)
+    if field.type == FD.TYPE_STRING and marked == GEAS_TY_CHAR:
+        return GEAS_TY_CHAR
     tag = SCALAR_TAGS.get(field.type)
     if tag is None:
         raise ConversionError(f"field {field.name} has a proto type outside "

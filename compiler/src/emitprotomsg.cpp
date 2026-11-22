@@ -10,9 +10,9 @@ namespace geas {
 namespace {
 
 constexpr std::string_view fallbackVowScalar = "int64";
-constexpr std::string_view defaultNote = ";  // the vow; unset takes the declared default";
+constexpr std::string_view defaultNote = "the vow; unset takes the declared default";
 constexpr std::string_view noDefaultNote =
-    ";  // the vow; no default is declared, so unset refuses at sign";
+    "the vow; no default is declared, so unset refuses at sign";
 
 // The field numbers that trail the vows in the Signed message
 constexpr std::int64_t signedHashOffset = 2;
@@ -96,9 +96,12 @@ void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view 
     top(joined("message ", prefix, "SignRequest {"));
     for (std::size_t i = 0; i < shape.vows.size(); ++i) {
         const VowDecl& vow = *shape.vows[i];
-        top(joined("  ", vowLabel(lookup_.vowType(vow)), spellings[i], " ", vow.name, " = ",
-                   decimal(static_cast<std::int64_t>(i) + 1),
-                   vow.init ? defaultNote : noDefaultNote));
+        const TyId type = lookup_.vowType(vow);
+        // A vow spelled narrow leads its comment with the marker
+        const std::string_view marker = narrowNote(type);
+        top(joined("  ", vowLabel(type), spellings[i], " ", vow.name, " = ",
+                   decimal(static_cast<std::int64_t>(i) + 1), ";  // ", marker,
+                   marker.empty() ? "" : "; ", vow.init ? defaultNote : noDefaultNote));
     }
     top(joined("  uint64 expected_hash = ",
                decimal(static_cast<std::int64_t>(shape.vows.size()) + 1), ";"));
@@ -119,7 +122,7 @@ void ProtoEmitter::emitSigned(const ContractShape& shape, std::string_view prefi
     for (std::int64_t i = 0; i < vows; ++i) {
         const VowDecl& vow = *shape.vows[static_cast<std::size_t>(i)];
         top(joined("  ", spellings[static_cast<std::size_t>(i)], " ", vow.name, " = ",
-                   decimal(i + 2), ";"));
+                   decimal(i + 2), ";", narrowTail(lookup_.vowType(vow))));
     }
     top(joined("  uint64 shape_hash = ", decimal(vows + signedHashOffset), ";"));
     top(joined("  int64 signed_at = ", decimal(vows + signedAtOffset), ";"));
@@ -222,8 +225,8 @@ std::string ProtoEmitter::ensureResult(TyId ret, std::int64_t lo, std::int64_t h
     top("// transport error.");
     top(joined("message ", name, " {"));
     top("  oneof result {");
-    top(joined("    ", ok, " ok = 1;"));
-    top(joined("    ", err, " err = 2;"));
+    top(joined("    ", ok, " ok = 1;", narrowTail(node.args[0])));
+    top(joined("    ", err, " err = 2;", narrowTail(node.args[1])));
     top("  }");
     top("}");
     top("");

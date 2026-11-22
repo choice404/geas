@@ -11,7 +11,14 @@
 // its contract's name so the shared file stays unambiguous. Each type
 // definition is emitted once per file, tracked by name in seen_. The member
 // functions are spread over emitproto.cpp, emitprototype.cpp,
-// emitprotodecl.cpp, and emitprotomsg.cpp
+// emitprotodecl.cpp, and emitprotomsg.cpp.
+//
+// The narrow spelling, emit-proto --narrow, brings Byte and Char onto the
+// whole surface: a Byte rides uint32 and a Char rides a string of one
+// Unicode scalar value. A string cannot say it is a Char by its type, so
+// every field spelled narrow carries a trailing comment that names it, the
+// marker the bridge server reads back out of the descriptor's source info.
+// Without the flag the file is the one it always was
 #pragma once
 
 #include <cstdint>
@@ -35,7 +42,7 @@ std::string camelCase(std::string_view name);
 class ProtoEmitter {
 public:
     ProtoEmitter(CheckedProgram& checked, std::vector<Diagnostic>& diagnostics,
-                 std::string_view stem);
+                 std::string_view stem, bool isNarrow);
 
     /**
      * Emits the whole .proto.
@@ -54,6 +61,8 @@ private:
 
     // Types on the wire, emitprototype.cpp
     std::string_view scalarOf(TyId type) const;
+    std::string_view narrowNote(TyId type) const;
+    std::string narrowTail(TyId type) const;
     std::string wordOf(TyId type) const;
     std::string tupleWord(const TyNode& node) const;
     std::string returnName(TyId ret) const;
@@ -99,6 +108,7 @@ private:
     std::string out_;
     std::vector<std::string> seen_;
     bool hasManyContracts_ = false;
+    bool isNarrow_ = false;
 };
 
 }  // namespace geas

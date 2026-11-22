@@ -63,11 +63,16 @@ std::expected<std::string, std::vector<Diagnostic>> emitHeader(CheckedProgram& c
 /**
  * Emits the gRPC surface: the .proto spelling every public contract as a
  * typed service, and the Go and TypeScript session wrappers beside it.
- * @params checked - the checked program, stem - the root file's stem
+ * The narrow spelling brings Byte and Char onto the surface, a Byte as
+ * uint32 and a Char as a string of one scalar value; without it either one
+ * outside a Map key is a build fault.
+ * @params checked - the checked program, stem - the root file's stem, isNarrow - whether Byte
+ * and Char are spelled narrow
  * @returns {std::expected<ProtoFiles, std::vector<Diagnostic>>} - the three files, or the build
  * faults
  */
 std::expected<ProtoFiles, std::vector<Diagnostic>> emitProto(CheckedProgram& checked,
-                                                             std::string_view stem);
+                                                             std::string_view stem,
+                                                             bool isNarrow);
 
 }  // namespace geas

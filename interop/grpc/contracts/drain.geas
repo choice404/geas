@@ -1,0 +1,35 @@
+// The host driven contract the bridge's drain walk hands from one server to
+// the next. open answers at once, slow sleeps for as long as its argument
+// says, flaky answers Busy on its first attempt and lands on the retry a
+// second later, patient answers Busy for a count below one and waits ten
+// seconds before each retry, and fail answers Refused for a count below
+// one, which arms the break line and runs the remedy for open. Every body
+// and the remedy are supplied by the walk's handlers file, and the remedy
+// writes one line to the ledger file its vow names each time it runs, so a
+// walk counts remedy runs by counting lines.
+
+DrainError is either Busy or Refused
+
+contract Drain [version: 1] {
+    vow ledger: String = ""
+
+    pledge open(note: String) -> Result<String, DrainError>
+
+    pledge slow(ms: Int) -> Result<Int, DrainError>
+
+    pledge flaky(n: Int) -> Result<Int, DrainError>
+        retry 3 every 1s on Busy
+
+    pledge fail(n: Int) -> Result<Int, DrainError>
+
+    pledge patient(n: Int) -> Result<Int, DrainError>
+        retry 2 every 10s on Busy
+
+    remedy undo for open(note: String) -> Result<Unit, DrainError>
+
+    requirements {
+        fulfill: open && slow && flaky && fail
+        partial: open
+        break: !fail
+    }
+}

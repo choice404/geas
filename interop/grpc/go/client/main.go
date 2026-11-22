@@ -1,6 +1,6 @@
 // bridge_client_go: the demo_payment.py walk, driven from Go against the
 // generic bridge server, built from nothing but geas's emitted artifacts.
-// The paymentpb, sagapb, and order_coursepb packages this imports are
+// The paymentpb, sagapb, order_coursepb, and narrowpb packages this imports are
 // protoc's output over the emitted .proto files plus the emitted session
 // wrappers, so every symbol the walks touch, the typed pledge calls, the
 // signal helpers, the course read, the signature, the pinned shape hash,
@@ -11,7 +11,8 @@
 // bridge_client.py asserts, reading a row's fate through GetPartial,
 // present until its stream ends and NOT_FOUND after; saga walks the host
 // driven order saga through its signal; course walks the engine driven one
-// through GetCourse. The sign calls pin the wrapper's shape hash, so a run
+// through GetCourse; narrow walks a surface emitted with --narrow, its
+// Byte and Char fields. The sign calls pin the wrapper's shape hash, so a run
 // that reaches the first pledge has already proven the emitted hash is the
 // one the compiled module registered.
 package main
@@ -372,7 +373,7 @@ func runPayment(ctx context.Context, conn *grpc.ClientConn, legacy time.Duration
 func main() {
 	hold := flag.Bool("hold-session", false, "internal: open a session and hold it until killed")
 	legacy := flag.Duration("legacy-ttl", 2*time.Second, "the idle timer the first prototype ran, kept as the yardstick")
-	which := flag.String("walk", "payment", "the walk to run: payment, saga, or course")
+	which := flag.String("walk", "payment", "the walk to run: payment, saga, course, or narrow")
 	flag.StringVar(&flagAddr, "addr", "127.0.0.1:50251", "the bridge server's address")
 	flag.Parse()
 
@@ -392,6 +393,8 @@ func main() {
 		runSaga(ctx, conn)
 	case *which == "course":
 		runCourse(ctx, conn)
+	case *which == "narrow":
+		runNarrow(ctx, conn)
 	default:
 		runPayment(ctx, conn, *legacy)
 	}

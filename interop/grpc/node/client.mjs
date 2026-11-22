@@ -11,8 +11,8 @@
 // automatic break keeping its payload and the explicit break zeroing it,
 // a lying hash refused as ABORTED, a killed client's instance collected in
 // milliseconds, and a session quiet for three times the old timer resuming
-// on latches set before the silence. The saga and course walks live in
-// saga.mjs and course.mjs.
+// on latches set before the silence. The saga, course, and narrow walks
+// live in saga.mjs, course.mjs, and narrow.mjs.
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -296,12 +296,12 @@ async function holdSession(client) {
   await new Promise(() => {});
 }
 
-// -walk picks the contract: payment, the default, or the host driven saga
-// and the engine driven course, each in its own file
+// -walk picks the contract: payment, the default, or the host driven saga,
+// the engine driven course, and the narrow spelling, each in its own file
 async function main() {
   const which = argValue("--walk", "payment");
-  if (which === "saga" || which === "course") {
-    const mod = await import(which === "saga" ? "./saga.mjs" : "./course.mjs");
+  if (which === "saga" || which === "course" || which === "narrow") {
+    const mod = await import(`./${which}.mjs`);
     await mod.walk(addr);
   } else {
     const client = makeClient("payment", "payment", "PaymentService", addr);

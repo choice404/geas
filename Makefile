@@ -1036,10 +1036,16 @@ test-requirements: $(OUT)/test_requirements $(OUT)/librequirements.geas.so
 # types out of one file. The gauntlet closes the set: its Maps cross as
 # ordered entry list wrappers, the insertion order the language pins and
 # proto's own map type would lose, and its tuple as a numbered item
-# message, so the file that was the standing refusal is now a golden. The
-# gate emits into a directory of its own, so the bridge gates' surfaces in
-# target/geas-out are theirs alone.
+# message, so the file that was the standing refusal is now a golden.
+# narrow is the narrow spelling: interop/grpc/contracts/narrow.geas carries
+# a Byte and a Char in every position, so a plain emit-proto has to refuse
+# it, and emit-proto --narrow has to write the pinned file, a Byte as
+# uint32 and a Char as a string, each field trailing its marker, with the
+# TypeScript wrapper typing them number and string. The gate emits into a
+# directory of its own, so the bridge gates' surfaces in target/geas-out
+# are theirs alone.
 PROTO_DIR := $(OUT)/proto-gate
+NARROW_SOURCE := interop/grpc/contracts/narrow.geas
 PROTO_GATE_OUT := $(PROTO_DIR)/$(OUT)
 
 # Runs the compiler from a scratch directory of the gate's own, with lib
@@ -1062,6 +1068,14 @@ test-proto: $(GEAS)
 	diff tests/golden/std_user_session.go $(PROTO_GATE_OUT)/std_user_session.go
 	diff tests/golden/std_user_session.ts $(PROTO_GATE_OUT)/std_user_session.ts
 	diff tests/golden/lang.proto $(PROTO_GATE_OUT)/lang.proto
+	@if ( $(call in_scratch,$(PROTO_DIR)) emit-proto $(CURDIR)/$(NARROW_SOURCE) ) 2>/dev/null; then \
+	    echo "[test-proto] emit-proto took narrow.geas without --narrow"; \
+	    exit 1; \
+	fi
+	( $(call in_scratch,$(PROTO_DIR)) emit-proto $(CURDIR)/$(NARROW_SOURCE) --narrow )
+	diff tests/golden/narrow.proto $(PROTO_GATE_OUT)/narrow.proto
+	diff tests/golden/narrow_session.go $(PROTO_GATE_OUT)/narrow_session.go
+	diff tests/golden/narrow_session.ts $(PROTO_GATE_OUT)/narrow_session.ts
 	@echo "[test-proto] ok"
 
 # The determinism gate: two builds of the same source must emit byte
@@ -1242,7 +1256,8 @@ BRIDGE_CART := --module $(MODULE_CART) --handlers $(GRPC_HANDLERS)/cart.py
 
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
-    test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch
+    test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch test-grpc-narrow \
+    test-grpc-drain test-grpc-drain-limit test-grpc-drain-unparked
 
 check-net: $(NET_GATES)
 	@echo "[check-net] ok"
@@ -1273,6 +1288,12 @@ $(OUT)/%.proto $(OUT)/%_session.go $(OUT)/%_session.ts: skeleton/%.geas $(GEAS)
 
 $(OUT)/%.proto $(OUT)/%_session.go $(OUT)/%_session.ts: interop/grpc/contracts/%.geas $(GEAS)
 	$(GEAS) emit-proto $<
+
+# The narrow contract's surface is the one emitted with --narrow, its Byte
+# and Char fields spelled uint32 and string; the three files are one
+# rule's, written together
+$(OUT)/narrow.proto $(OUT)/narrow_session.go $(OUT)/narrow_session.ts &: $(NARROW_SOURCE) $(GEAS)
+	$(GEAS) emit-proto --narrow $<
 
 # The Python stubs over one emitted surface, left unwritten where no python
 # has grpc, in which case every gate that reads them skips
@@ -1320,7 +1341,7 @@ GRPC_HAS_GO = command -v go >/dev/null 2>&1 && command -v protoc >/dev/null 2>&1
 # tracked, and nothing is built where the toolchain is absent, in which case
 # both Go gates skip.
 GO_DIR := interop/grpc/go
-GO_SURFACES := payment saga order_course
+GO_SURFACES := payment saga order_course narrow
 GO_CLIENT := $(OUT)/bridge_client_go
 
 $(GO_CLIENT): $(foreach s,$(GO_SURFACES),$(OUT)/$(s).proto) $(wildcard $(GO_DIR)/client/*.go $(GO_DIR)/go.mod)
@@ -1432,7 +1453,7 @@ test-grpc-failover: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 # where node is absent.
 GRPC_HAS_NODE = command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1
 NODE_DIR := interop/grpc/node
-NODE_SURFACES := payment saga order_course
+NODE_SURFACES := payment saga order_course narrow
 NODE_GEN := $(OUT)/node-gen.stamp
 
 $(NODE_GEN): $(foreach s,$(NODE_SURFACES),$(OUT)/$(s).proto) $(NODE_DIR)/package.json
@@ -1514,6 +1535,48 @@ test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 	$$py $(BRIDGE_CLIENT) --port 50269 --cart-walk --park; \
 	code=$$?; \
 	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
+	exit $$code
+
+# The narrow spelling over the bridge: interop/grpc/contracts/narrow.geas,
+# emitted with --narrow, served by the generic server, which reads each
+# field's Byte or Char off the marker the emitter trails it with. Every
+# body hands back what it was given, so a Byte and a Char cross both ways
+# as a parameter, a record field, a sum arm, a list, an Option, a map key
+# and value, a tuple item, both arms of a Result, a vow, and a signal
+# parameter. A Byte past 255, a Char that is empty or two scalar values,
+# and a map key sent twice are each INVALID_ARGUMENT with nothing run. One
+# server answers three walks, Python over protoc's stubs, Go over protoc's
+# Go output and the emitted wrapper, and Node over the loader and the
+# emitted TypeScript wrapper; the Go and Node walks are left out where
+# their toolchain is absent.
+NARROW_PORT ?= 50270
+MODULE_NARROW := $(OUT)/libnarrow.geas.so
+
+test-grpc-narrow: $(RT_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
+	@$(GRPC_FIND_PY); \
+	if [ -z "$$py" ]; then \
+	    echo "[test-grpc-narrow] grpcio not found, skipping (make grpc-venv)"; \
+	    exit 0; \
+	fi; \
+	$$py $(BRIDGE_SERVER) --port $(NARROW_PORT) --module $(MODULE_NARROW) & \
+	srv=$$!; \
+	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null' EXIT INT TERM; \
+	$$py $(BRIDGE_EDGE) --port $(NARROW_PORT) --narrow-walk; \
+	code=$$?; \
+	if [ $$code -eq 0 ] && { $(GRPC_HAS_GO); }; then \
+	    ./$(GO_CLIENT) -addr 127.0.0.1:$(NARROW_PORT) -walk narrow; \
+	    code=$$?; \
+	elif [ $$code -eq 0 ]; then \
+	    echo "[test-grpc-narrow] go or the protoc toolchain not found, leaving the Go walk out"; \
+	fi; \
+	if [ $$code -eq 0 ] && { $(GRPC_HAS_NODE); }; then \
+	    node $(NODE_DIR)/client.mjs --addr 127.0.0.1:$(NARROW_PORT) --walk narrow; \
+	    code=$$?; \
+	elif [ $$code -eq 0 ]; then \
+	    echo "[test-grpc-narrow] node or npm not found, leaving the Node walk out"; \
+	fi; \
+	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
+	if [ $$code -eq 0 ]; then echo "[test-grpc-narrow] ok"; fi; \
 	exit $$code
 
 test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
@@ -1641,6 +1704,52 @@ test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 	code=$$?; \
 	if [ $$code -eq 0 ]; then echo "[test-grpc-handoff] ok"; fi; \
 	exit $$code
+
+# The rolling deploy. drain_client.py stands the servers up itself, so it
+# can send SIGTERM and read the exit code. test-grpc-drain holds six
+# sessions on server A, one idle, one with a body running, one inside a
+# retry wait, one inside a remedy pass, a course resting at its wait and one
+# running its first step, signals A, and demands new calls UNAVAILABLE, A
+# exiting 0 with every session handed over, one Resume per token raced on
+# replicas B and C with exactly one winner, every session finishing on the
+# winner, RELEASED on A before RESUMED on the winner in the shared event
+# log, and no remedy run on the way. test-grpc-drain-limit gives a body
+# that never returns a drain it cannot wait out: A exits nonzero, the
+# sessions beside it, a retry wait cut at the limit among them, are handed
+# over, and the stuck one is neither handed over nor broken.
+# test-grpc-drain-unparked drains a server with no park store, which
+# breaks its sessions and runs their remedies. Each gate takes three ports
+# of its own and a scratch directory, so copies run side by side.
+DRAIN_PORTS ?= 50271,50272,50273
+DRAIN_LIMIT_PORTS ?= 50274,50275,50276
+DRAIN_UNPARKED_PORTS ?= 50277,50278,50279
+DRAIN_DEPS := $(RT_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
+    $(call grpc_stubs,drain drain_course)
+
+# One drain walk: $(1) the gate, $(2) the walk's flag, $(3) its ports
+define drain_gate
+	@$(GRPC_FIND_PY); \
+	if [ -z "$$py" ]; then \
+	    echo "[$(1)] grpcio not found, skipping (make grpc-venv)"; \
+	    exit 0; \
+	fi; \
+	scratch=$$(mktemp -d target/ashdrain_XXXXXX); \
+	trap 'rm -rf "$$scratch"' EXIT INT TERM; \
+	$$py interop/grpc/drain_client.py --ports $(3) --scratch "$$scratch" $(2); \
+	code=$$?; \
+	if [ $$code -ne 0 ]; then tail -n 20 "$$scratch"/server_*.log; fi; \
+	if [ $$code -eq 0 ]; then echo "[$(1)] ok"; fi; \
+	exit $$code
+endef
+
+test-grpc-drain: $(DRAIN_DEPS)
+	$(call drain_gate,test-grpc-drain,--handover,$(DRAIN_PORTS))
+
+test-grpc-drain-limit: $(DRAIN_DEPS)
+	$(call drain_gate,test-grpc-drain-limit,--incomplete,$(DRAIN_LIMIT_PORTS))
+
+test-grpc-drain-unparked: $(DRAIN_DEPS)
+	$(call drain_gate,test-grpc-drain-unparked,--unparked,$(DRAIN_UNPARKED_PORTS))
 
 # The flagship example gate: the supervisor whose service state machine is a
 # contract instance. The driver walks the whole story: two services come up

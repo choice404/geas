@@ -23,7 +23,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.2.0";
+constexpr std::string_view versionString = "geas 1.3.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -47,7 +47,8 @@ void printUsage() {
     printError("  build --bin <file>  link a standalone executable around the Main contract");
     printError("  emit-header <file>  write the C header naming the module's hashes and symbols");
     printError(
-        "  emit-proto <file>   write the gRPC .proto and the Go and TypeScript session wrappers");
+        "  emit-proto <file> [--narrow]  write the gRPC .proto and the Go and TypeScript session "
+        "wrappers");
     printError(
         "  record <file> [--force]  write shapes/<Contract>.v<version>.shape beside the file");
 }
@@ -210,6 +211,29 @@ int runRecordCommand(std::span<char*> args) {
     return geas::runRecord(path, isForced);
 }
 
+// emit-proto takes its file and an optional --narrow on either side of it
+int runEmitProtoCommand(std::span<char*> args) {
+    constexpr std::string_view narrowFlag = "--narrow";
+    const std::span<char*> rest = args.subspan(2);
+    std::string_view path;
+    bool isNarrow = false;
+    for (const char* arg : rest) {
+        const std::string_view text{arg};
+        if (text == narrowFlag && !isNarrow) {
+            isNarrow = true;
+        } else if (path.empty()) {
+            path = text;
+        } else {
+            printError("geas: emit-proto takes one file and an optional --narrow");
+            return exitFailure;
+        }
+    }
+    if (path.empty()) {
+        return missingFile("emit-proto");
+    }
+    return geas::runEmitProto(path, isNarrow);
+}
+
 // Runs the command that needs a file argument, or explains it is missing
 int runFileCommand(std::span<char*> args, std::string_view command) {
     if (args.size() < 3) {
@@ -222,7 +246,7 @@ int runFileCommand(std::span<char*> args, std::string_view command) {
         return geas::runEmitHeader(args[2]);
     }
     if (command == "emit-proto") {
-        return geas::runEmitProto(args[2]);
+        return runEmitProtoCommand(args);
     }
     if (command == "parse") {
         return runParse(args[2]);
