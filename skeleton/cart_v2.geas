@@ -1,0 +1,124 @@
+// The cart at version 2, the next version of the Cart in cart.geas. The
+// window gains the name of the basket's owner, so its type moves from a
+// pair to a triple and the amends block works it out of the basket version
+// 1 was signed with; the sku list is renamed catalog and keeps its value;
+// and coupons is new, a list worked out of the parked basket's coupon. The
+// basket keeps its type and its layout, so it carries as it is and prior
+// reads it whole. The recorded version 1 shape sits in shapes/Cart.v1.shape.
+
+record Line {
+    sku: String
+    qty: Int
+}
+
+record Basket {
+    owner: String
+    lines: List<Line>
+    coupon: Option<String>
+    tags: Map<String, Int>
+}
+
+Tier is either Plain or Member(points: Int)
+
+CartError is either Empty or Rejected(reason: String)
+
+contract Cart [version: 2] {
+    vow basket: Basket = Basket { owner: "guest",
+        lines: List<Line>(Line { sku: "tea", qty: 2 }),
+        coupon: Option<String>(), tags: Map<String, Int>() }
+    vow tier: Tier = Plain
+    vow window: Tuple<Int, Int, String> = Tuple<Int, Int, String>(1, 99, "guest")
+    vow catalog: List<String>
+    vow coupons: List<String> = List<String>()
+
+    clause units(b: Basket) -> Int {
+        let mut total = 0
+        for line in b.lines {
+            total = total + line.qty
+        }
+        return total
+    }
+
+    pledge count() -> Result<Int, CartError> {
+        if len(basket.lines) == 0 {
+            return Err(Empty)
+        }
+        let bonus = match tier {
+            Plain -> 0
+            Member(points) -> points
+        }
+        return Ok(units(basket) + bonus)
+    }
+
+    pledge describe(tag: String) -> Result<String, CartError> {
+        if len(basket.lines) == 0 {
+            return Err(Empty)
+        }
+        let coupon = match basket.coupon {
+            Some(code) -> code
+            None -> "none"
+        }
+        let weight = match basket.tags[tag] {
+            Some(n) -> n
+            None -> 0
+        }
+        if weight > 0 {
+            return Ok(basket.lines[0].sku + "/" + coupon + "/" + tag)
+        }
+        return Ok(basket.lines[0].sku + "/" + coupon)
+    }
+
+    pledge add(sku: String, qty: Int) -> Result<Basket, CartError> {
+        if qty <= 0 {
+            return Err(Rejected("qty"))
+        }
+        let mut next = mut(basket)
+        let mut lines = mut(basket.lines)
+        if len(lines) == 0 {
+            lines = List<Line>(Line { sku: sku, qty: qty })
+        } else {
+            lines[0] = Line { sku: sku, qty: lines[0].qty + qty }
+        }
+        next.lines = lines
+        next.tags[sku] = qty
+        return Ok(next)
+    }
+
+    pledge rewrite(code: String) -> Result<Basket, CartError> {
+        let mut next = mut(basket)
+        next = Basket { owner: basket.owner, lines: mut(basket.lines),
+            coupon: Option<String>(code), tags: Map<String, Int>() }
+        if len(next.lines) > 0 {
+            next.lines[0] = Line { sku: next.lines[0].sku, qty: next.lines[0].qty + 1 }
+        }
+        return Ok(next)
+    }
+
+    pledge listed(sku: String) -> Result<Bool, CartError> {
+        if window != (1, 99, basket.owner) {
+            return Err(Rejected("window"))
+        }
+        let mut i = 0
+        while i < len(catalog) {
+            if catalog[i] == sku {
+                return Ok(true)
+            }
+            i = i + 1
+        }
+        return Ok(false)
+    }
+
+    // The coupons the cart carries, worked out at the amendment
+    pledge coupon_count() -> Result<Int, CartError> {
+        return Ok(len(coupons))
+    }
+
+    amends 1 {
+        vow window = Tuple<Int, Int, String>(1, 99, prior.basket.owner)
+        vow coupons = match prior.basket.coupon {
+            Some(code) -> List<String>(code)
+            None -> List<String>()
+        }
+        rename skus -> catalog
+    }
+}

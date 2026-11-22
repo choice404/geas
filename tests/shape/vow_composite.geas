@@ -1,0 +1,15 @@
+// The shape of composite vows: each vow segment spells its canonical type
+// code, and every record and sum a vow reaches lays its layout into the hash
+record Line {
+    sku: String
+    qty: Int
+}
+
+Tier is either Plain or Member(points: Int)
+
+contract Shaped {
+    vow lines: List<Line>
+    vow tier: Option<Tier>
+    vow window: Tuple<Int, String>
+    vow tags: Map<String, Int>
+}

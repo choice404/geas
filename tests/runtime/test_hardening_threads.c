@@ -206,7 +206,8 @@ static void case_ticker_self_stop(void) {
     CHECK(geas_runtime_start_ticker(g_rt, 5) == GEAS_OK, "ticker");
     clock_advance(1000);
     int64_t until = mono_ms() + SETTLE_MS;
-    while (atomic_load(&g_stop_status) == -100 && mono_ms() < until) usleep(SPIN_US);
+    /* The remedy stores the restart status last, so waiting on it sees both */
+    while (atomic_load(&g_restart_status) == -100 && mono_ms() < until) usleep(SPIN_US);
     CHECK(atomic_load(&g_stop_status) == GEAS_ERR_STATE, "the ticker cannot stop itself");
     CHECK(atomic_load(&g_restart_status) == GEAS_ERR_STATE, "and it still runs");
     CHECK(geas_runtime_stop_ticker(g_rt) == GEAS_OK, "another thread stops it");

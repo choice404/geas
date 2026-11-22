@@ -91,6 +91,7 @@ add_executable(geas
     src/emittext.cpp
     src/emitlookup.cpp
     src/emitc.cpp
+    src/emitconst.cpp
     src/emitunread.cpp
     src/emitmodule.cpp
     src/emitdesc.cpp

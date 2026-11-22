@@ -1105,6 +1105,58 @@ without the block, which refuses the row and leaves it for the one that has it.
 `interop/python/demo_amend.py` walks the same deploy from Python, where the
 instance answers `saga.amended_from()`.
 
+## 16. Vows that hold a whole value
+
+So far every vow has been a string or a number, and that is fine for a
+currency or a timeout. Now a cart is a different thing, the thing you sign on
+is the basket itself, a list of lines, maybe a coupon, a few tags, and you want
+the contract locked to that basket the way it is locked to a currency.
+`skeleton/cart.geas` does exactly that:
+
+```text
+record Basket {
+    owner: String
+    lines: List<Line>
+    coupon: Option<String>
+    tags: Map<String, Int>
+}
+
+contract Cart {
+    vow basket: Basket = Basket { owner: "guest",
+        lines: List<Line>(Line { sku: "tea", qty: 2 }),
+        coupon: Option<String>(), tags: Map<String, Int>() }
+    vow tier: Tier = Plain
+    vow window: Tuple<Int, Int> = (1, 99)
+    vow skus: List<String>
+    ...
+}
+```
+
+A default is built of constants alone, so `Basket { .. }` of literals is fine
+and `Basket { owner: name, .. }` is not. A body reads the basket like any
+value, `basket.lines[0].sku`, `match basket.coupon`, `for line in
+basket.lines`, but it never writes into it; the vow stays what it was signed
+as. When a pledge wants a changed basket it copies it first, the same way you
+would copy a config struct before tweaking it:
+
+```text
+let mut next = mut(basket)
+next.lines[0] = Line { sku: sku, qty: next.lines[0].qty + qty }
+next.tags[sku] = qty
+return Ok(next)
+```
+
+From C the host hands sign a `GeasValue` tree, a record's fields in its list
+arm, and the runtime copies it onto the instance and checks it to the bottom,
+so a line a field short or a tag map keyed twice is `GEAS_ERR_TYPE` and
+nothing signs. From Python you pass plain data, a `Record` for the basket, a
+list of `Record`s for its lines, `Some("SAVE")` for the coupon, and a dict for
+the tags, and `cart.vow("basket")` reads it all back. A basket parks with the
+instance and resumes in another process intact, and `skeleton/cart_v2.geas`
+shows an `amends 1` block widening the window with `prior.basket.owner`.
+`make test-cart` runs the C host under the sanitizers, and
+`interop/python/demo_cart.py` walks the same cart from Python.
+
 ## Where to go next
 
 - [docs/grammar.md](grammar.md) is the normative language grammar, every rule

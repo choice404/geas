@@ -1,0 +1,262 @@
+/** demo_cart: composite vows from dusk. skeleton/cart.geas declares a Cart
+ *  that signs on a Basket, a record holding a list of line records, an
+ *  optional coupon, and a map of tags, beside a sum, a tuple, and a list of
+ *  strings. dusk builds each of them as a Value tree, the geas binding
+ *  encodes it into the sign call, and the runtime copies it onto the
+ *  instance and holds it to its declared type all the way down.
+ *
+ *  The walk signs a Cart on the defaults and reads the default basket back,
+ *  signs one on a basket of its own and reads every vow back as a decoded
+ *  tree, drives count, which reads the lines and the tier in place, proves a
+ *  basket a field short refuses the sign with GEAS_ERR_TYPE, then parks the
+ *  Cart and claims it in a second runtime with its basket intact.
+ *
+ *  GEAS_OUT names the directory holding libcart.geas.so, target/geas-out by
+ *  default. Exit status 0 means every check held. */
+
+@paradigm procedural
+
+@import std.string
+@import std.vector
+@import std.os
+@import geas
+@import geas_value
+
+/** How many checks failed */
+struct Checks {
+    failures: int64,
+}
+
+func check(checks: *Checks, is_holding: bool, what: string) -> void {
+    if is_holding {
+        return
+    }
+    printerr("[demo_cart_dusk] FAIL: " + what)
+    (*checks).failures = (*checks).failures + 1
+}
+
+func say(line: string) -> void {
+    println("[demo_cart_dusk] " + line)
+}
+
+func out_dir() -> string {
+    out: string = env("GEAS_OUT")
+    return str_len(out) > 0 ? out : "target/geas-out"
+}
+
+// A runtime with the cart module loaded and frozen; Cart has no abstract
+// pledge, so nothing is bound
+func cart_runtime() -> (Runtime, error) {
+    rt, e := runtime_start(0)
+    if e.exists() {
+        return (rt, e)
+    }
+    le := runtime_load(rt, out_dir() + "/libcart.geas.so")
+    if le.exists() {
+        return (rt, le)
+    }
+    return (rt, runtime_freeze(rt))
+}
+
+/* ---- the values ---- */
+
+func line(sku: string, qty: int64) -> *Value {
+    return value_record(values2(value_text(sku), value_int(qty)))
+}
+
+// The basket ada signs on: two lines, the SAVE coupon, and one tag
+func own_basket() -> *Value {
+    lines: *Value = value_list(ty_record(), values2(line("tea", 2), line("jam", 3)))
+    tags: *Value = value_map(ty_string(), values2(value_text("tea"), value_int(1)))
+    fields: *Vector<*Value> = alloc(vec_new())
+    vec_push(fields, value_text("ada"))
+    vec_push(fields, lines)
+    vec_push(fields, value_some(value_text("SAVE")))
+    vec_push(fields, tags)
+    return value_record(fields)
+}
+
+func skus() -> *Value {
+    return value_list(ty_string(), values2(value_text("tea"), value_text("jam")))
+}
+
+func vows_with(name: string, value: *Value) -> *Vector<Vow> {
+    vows: *Vector<Vow> = alloc(vec_new())
+    vec_push(vows, Vow { name: name, value: value })
+    return vows
+}
+
+/* ---- reading a basket back ---- */
+
+func text_at(v: *Value, i: int64) -> string {
+    field, e := value_at(v, i)
+    if e.exists() {
+        return "<" + e.toString() + ">"
+    }
+    s, te := value_as_text(field)
+    return te.exists() ? "<not text>" : s
+}
+
+func int_at(v: *Value, i: int64) -> int64 {
+    field, e := value_at(v, i)
+    if e.exists() {
+        return -1
+    }
+    n, ie := value_as_int(field)
+    return ie.exists() ? -1 : n
+}
+
+// The owner, the line count, the first line, and the tag count of a basket,
+// a map holding its keys and values interleaved
+func basket_summary(b: *Value) -> string {
+    lines, e := value_at(b, 1)
+    if e.exists() {
+        return "<no lines>"
+    }
+    tags, te := value_at(b, 3)
+    if te.exists() {
+        return "<no tags>"
+    }
+    first, fe := value_at(lines, 0)
+    head: string = fe.exists() ? "-" : text_at(first, 0) + "x" + int_to_string(int_at(first, 1))
+    return text_at(b, 0) + " " + int_to_string(value_len(lines)) + " " + head + " " + int_to_string(value_len(tags) / 2)
+}
+
+func coupon_of(b: *Value) -> string {
+    coupon, e := value_at(b, 2)
+    if e.exists() {
+        return "<no coupon>"
+    }
+    code, pe := value_payload(coupon)
+    if pe.exists() {
+        return "none"
+    }
+    s, te := value_as_text(code)
+    return te.exists() ? "<not text>" : s
+}
+
+/* ---- the walks ---- */
+
+func walk_defaults(checks: *Checks, rt: Runtime) -> error {
+    cart, e := contract_sign(rt, "Cart", vows_with("skus", skus()))
+    if e.exists() {
+        return e
+    }
+    b, ve := contract_vow(cart, "basket")
+    if ve.exists() {
+        return ve
+    }
+    check(checks, basket_summary(b) == "guest 1 teax2 0", "the default basket, got " + basket_summary(b))
+    check(checks, coupon_of(b) == "none", "the default coupon is None")
+    w, we := contract_vow(cart, "window")
+    check(checks, !we.exists() && int_at(w, 0) == 1 && int_at(w, 1) == 99, "the default window")
+    t, te := contract_vow(cart, "tier")
+    check(checks, !te.exists() && value_sum_tag(t) == 0, "the default tier is Plain")
+    value_free(b)
+    return contract_break(cart)
+}
+
+func sign_own(rt: Runtime) -> (Contract, error) {
+    vows: *Vector<Vow> = alloc(vec_new())
+    vec_push(vows, Vow { name: "basket", value: own_basket() })
+    vec_push(vows, Vow { name: "tier", value: value_variant(1, values1(value_int(4))) })
+    vec_push(vows, Vow { name: "window", value: value_tuple(values2(value_int(2), value_int(50))) })
+    vec_push(vows, Vow { name: "skus", value: skus() })
+    return contract_sign(rt, "Cart", vows)
+}
+
+func walk_own(checks: *Checks, rt: Runtime) -> (Contract, error) {
+    cart, e := sign_own(rt)
+    if e.exists() {
+        return (cart, e)
+    }
+    b, ve := contract_vow(cart, "basket")
+    if ve.exists() {
+        return (cart, ve)
+    }
+    say("signed on " + value_render(b))
+    check(checks, basket_summary(b) == "ada 2 teax2 1", "the basket reads back, got " + basket_summary(b))
+    check(checks, coupon_of(b) == "SAVE", "the coupon reads back")
+    value_free(b)
+    count, ce := contract_fulfill_sync(cart, "count", values())
+    if ce.exists() {
+        return (cart, ce)
+    }
+    payload, pe := value_payload(count)
+    n, ie := value_as_int(payload)
+    check(checks, value_is_ok(count) && !pe.exists() && !ie.exists() && n == 9, "count reads the lines and the tier, got " + value_render(count))
+    return (cart, error {})
+}
+
+func walk_refused(checks: *Checks, rt: Runtime) -> void {
+    short: *Value = value_record(values3(value_text("ada"), value_list(ty_record(), values()), value_none()))
+    vows: *Vector<Vow> = vows_with("basket", short)
+    vec_push(vows, Vow { name: "skus", value: skus() })
+    c, e := contract_sign(rt, "Cart", vows)
+    check(checks, is_status(e, status_err_type()) && c.h == 0, "a basket a field short refuses the sign, got " + e.toString())
+}
+
+func walk_park(checks: *Checks, cart: Contract) -> error {
+    dsn: string = out_dir() + "/demo_cart_dusk.db"
+    pe := contract_park(cart, dsn, "dusk-cart")
+    if pe.exists() {
+        return pe
+    }
+    re := contract_release(cart)
+    if re.exists() {
+        return re
+    }
+    rt, e := cart_runtime()
+    if e.exists() {
+        return e
+    }
+    back, ce := contract_claim(rt, dsn, "dusk-cart", uint64(0))
+    if ce.exists() {
+        return ce
+    }
+    b, ve := contract_vow(back, "basket")
+    if ve.exists() {
+        return ve
+    }
+    check(checks, basket_summary(b) == "ada 2 teax2 1", "the basket came back in a second runtime")
+    w, we := contract_vow(back, "window")
+    check(checks, !we.exists() && int_at(w, 0) == 2 && int_at(w, 1) == 50, "the window came back")
+    say("claimed in a second runtime with " + value_render(b))
+    value_free(b)
+    be := contract_break(back)
+    runtime_shutdown(rt)
+    return be
+}
+
+func walk(checks: *Checks) -> error {
+    rt, e := cart_runtime()
+    if e.exists() {
+        return e
+    }
+    de := walk_defaults(checks, rt)
+    if de.exists() {
+        return de
+    }
+    walk_refused(checks, rt)
+    cart, oe := walk_own(checks, rt)
+    if oe.exists() {
+        return oe
+    }
+    pe := walk_park(checks, cart)
+    runtime_shutdown(rt)
+    return pe
+}
+
+func main() -> int32 {
+    checks: *Checks = alloc(Checks { failures: 0 })
+    e := walk(checks)
+    if e.exists() {
+        printerr("[demo_cart_dusk] " + e.toString())
+        return 1
+    }
+    if (*checks).failures > 0 {
+        return 1
+    }
+    say("ok")
+    return 0
+}

@@ -1,0 +1,44 @@
+// Composite vows in a compiled module: every default lowers to static data
+// in the module image, a record's and a tuple's slots, a list's elements,
+// a sum's payload, an Option's and a Result's box, an empty map's key tag,
+// and the gRPC surface spells each vow as the message, wrapper, or enum the
+// pledge surface uses for its type, beside the scalar vows that keep their
+// optional fields
+record Point {
+    x: Int
+    y: Int
+}
+
+Color is either Red or Green
+
+Shape is either Dot or Circle(center: Point, radius: Float)
+
+contract Canvas {
+    vow name: String = "canvas"
+    vow origin: Point = Point { y: -2, x: 1 }
+    vow color: Color = Green
+    vow shape: Shape = Circle(Point { x: 0, y: 0 }, 1.5)
+    vow points: List<Point> = [Point { x: 1, y: 2 }]
+    vow weights: Map<String, Int> = Map<String, Int>()
+    vow pair: Tuple<Int, String> = (7, "seven")
+    vow maybe: Option<Duration> = Some(30s)
+    vow none: Option<Point> = None
+    vow outcome: Result<Unit, Color> = Err(Red)
+    vow table: Map<Int, List<String>>
+    vow scale: Float = 2.5
+
+    pledge area() -> Result<Float, Color> {
+        let r = match shape {
+            Dot -> 0.0
+            Circle(center, radius) -> radius
+        }
+        return Ok(r * r + 0.0 * scale)
+    }
+
+    pledge first() -> Result<Point, Color> {
+        if len(points) == 0 {
+            return Err(color)
+        }
+        return Ok(points[0])
+    }
+}

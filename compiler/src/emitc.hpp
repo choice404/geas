@@ -180,6 +180,23 @@ private:
     void emitSchemas(const ContractShape& shape);
     void emitVows(const ContractShape& shape);
     std::string vowDefaultText(const VowDecl& vow, TyId type) const;
+    std::string scalarConstText(const Expr& expr, TyId type) const;
+    std::vector<std::string> vowDefaultTexts(const ContractShape& shape);
+
+    // The constant composite vow defaults, emitconst.cpp
+    std::string constSymbol(std::string_view stem);
+    std::string emitConstSlots(std::string_view stem, const std::vector<std::string>& slots);
+    std::string constBoxed(std::string_view stem, ExprId inner, TyId innerType,
+                           std::string_view tag, int variant);
+    std::string constRecord(std::string_view stem, const RecordLiteral& record);
+    std::string constVariant(std::string_view stem, std::string_view name,
+                             const std::vector<Argument>& args);
+    std::string constList(std::string_view stem, const std::vector<ExprId>& items, TyId type);
+    std::string constTuple(std::string_view stem, const std::vector<ExprId>& items, TyId type);
+    std::string constWrap(std::string_view stem, const WrapExpr& wrap, TyId type);
+    std::string constGeneric(std::string_view stem, const GenericNewExpr& ctor, TyId type);
+    std::string constValueText(std::string_view stem, ExprId id, TyId type);
+    std::string constLeafText(const Expr& expr, TyId type);
     void emitPledgeTable(const ContractShape& shape);
     std::string emitSubFlags(const ContractShape& shape);
     void emitAttrTail(const ContractShape& shape, std::vector<std::string>& tail);
@@ -424,6 +441,7 @@ private:
     std::string body_;
     std::vector<std::unordered_map<std::string, CValue>> scopes_;
     std::int64_t nextTemporary_ = 0;
+    std::int64_t nextConstant_ = 0;
     int indent_ = 0;
     const ContractShape* shape_ = nullptr;
     const LoweredCourse* course_ = nullptr;

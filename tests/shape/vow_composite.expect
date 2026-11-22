@@ -1,0 +1,2 @@
+// shape Shaped v1: contract Shaped;vow lines:L(NLine);vow tier:O(NTier);vow window:T(I,S);vow tags:M(S,I);type Line{sku:S,qty:I};type Tier=Plain|Member(points:I);
+#define GEAS_HASH_Shaped 0x8134ec6e188f5fa0ULL

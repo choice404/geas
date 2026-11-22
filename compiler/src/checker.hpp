@@ -113,6 +113,9 @@ private:
     void checkIncorporate(const ContractDecl& contract, const IncorporateDecl& incorporate);
     std::string provisionalCanon(const ProvisionalDecl& provisional, std::string_view name) const;
     bool isConstantLiteral(ExprId id) const;
+    bool isConstantValue(ExprId id) const;
+    bool isConstantName(std::string_view name) const;
+    bool areConstantArgs(const std::vector<Argument>& args) const;
     void checkVow(const VowDecl& vow);
     void checkBody(const std::vector<Field>& params, const std::vector<TyId>& paramTypes, TyId ret,
                    BlockId body, std::int64_t lo, std::int64_t hi);

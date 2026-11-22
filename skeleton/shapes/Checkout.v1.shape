@@ -1,0 +1,15 @@
+geas shape 3
+contract Checkout
+version 1
+hash 0x8f4ef1fa78e5aba0
+course 0x39af2facd359e54a
+shape contract Checkout;vow basket:NBasket;vow skus:L(S);pledge price:(NBasket)->R(NLine,NCartError);pledge confirm:(NBasket)->R(NReceipt,NCartError);signal approved:(S)->V;course;term 604800000;type Basket{owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)};type CartError=Empty|Rejected(reason:S);type Line{sku:S,qty:I};type Receipt{id:S,lines:I};
+vow basket NBasket
+vow skus L(S)
+pledge price (NBasket)->R(NLine,NCartError) NLine
+pledge confirm (NBasket)->R(NReceipt,NCartError) NReceipt
+signal approved (S)
+type Basket {owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)}
+type CartError =Empty|Rejected(reason:S)
+type Line {sku:S,qty:I}
+type Receipt {id:S,lines:I}

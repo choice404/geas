@@ -1,0 +1,33 @@
+// Composite vows across an amendment: a list of records, a map, an Option,
+// and a sum keep their types and carry, the tuple widens and is set from
+// prior reads of the vows that kept their types, a Result is renamed with
+// its type, and a new list is worked out of a prior Option
+record Line {
+    sku: String
+    qty: Int
+}
+
+Tier is either Plain or Member(points: Int)
+
+contract AmendComposite [version: 2] {
+    vow lines: List<Line>
+    vow tags: Map<String, Int>
+    vow window: Tuple<Int, Int, Int>
+    vow coupon: Option<String>
+    vow tier: Tier
+    vow result: Result<Int, String>
+    vow spare: List<Int>
+    vow codes: List<String>
+
+    amends 1 {
+        vow window = (len(prior.lines), len(prior.tags), match prior.tier {
+            Plain -> 0
+            Member(points) -> points
+        })
+        rename outcome -> result
+        vow codes = match prior.coupon {
+            Some(code) -> List<String>(code)
+            None -> List<String>()
+        }
+    }
+}

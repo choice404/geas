@@ -307,6 +307,9 @@ def run_other(args):
         elif args.course_walk:
             import walk_course
             walk_course.walk(ch, TALLY, args.park)
+        elif args.cart_walk:
+            import walk_cart
+            walk_cart.walk(ch, TALLY, args.park)
         else:
             import walk_lang
             walk_lang.walk(ch, TALLY)
@@ -323,7 +326,7 @@ def parse_args():
     ap.add_argument("--rounds", type=int, default=DEFAULT_ROUNDS,
                     help="with --race-resume, how many tokens to race")
     ap.add_argument("--park", action="store_true",
-                    help="with --course-walk, also park and resume a course")
+                    help="with --course-walk or --cart-walk, also park and resume a course")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--park-walk", action="store_true",
                       help="park one partly progressed session and print its token")
@@ -336,6 +339,8 @@ def parse_args():
                       help="walk the host driven order saga and its signal")
     mode.add_argument("--course-walk", action="store_true",
                       help="walk the engine driven order saga through GetCourse")
+    mode.add_argument("--cart-walk", action="store_true",
+                      help="walk the composite vows of the cart and its checkout")
     mode.add_argument("--lang-walk", action="store_true",
                       help="walk the language gauntlet's containers")
     mode.add_argument("--hold-session", action="store_true",
@@ -347,7 +352,7 @@ def main():
     args = parse_args()
     if args.hold_session:
         return hold_session(args.port)
-    if args.saga_walk or args.course_walk or args.lang_walk:
+    if args.saga_walk or args.course_walk or args.cart_walk or args.lang_walk:
         run_other(args)
     else:
         run_payment(args)

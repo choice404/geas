@@ -176,11 +176,63 @@ carries a type and an optional default:
 vow currency: String = "USD"
 ```
 
-A vow default is a literal of the vow's type, a negative number or duration
-included, and never an expression to work out. Nothing inside the contract may
-assign to a vow, and a host may override a vow at sign, supplying a value of the
-declared type. A vow with no default and no override at sign is an unbound
-signing and is refused. A pledge body reads a vow by name.
+A vow default is a constant of the vow's type, never an expression to work
+out: a literal, a negative number or duration included, or a composite built
+of nothing but constants. Nothing inside the contract may assign to a vow, and
+a host may override a vow at sign, supplying a value of the declared type. A
+vow with no default and no override at sign is an unbound signing and is
+refused. A pledge body reads a vow by name.
+
+A vow takes any type a value of the contract can carry: a scalar, `String`,
+`Bytes`, `Duration`, `Time`, a record, a sum, a `List`, a `Map`, a `Tuple`,
+an `Option`, a `Result`, and any nesting of them, a recursive record among
+them. A signed instance and a pledge type are refused there, the way they are
+refused everywhere a value crosses. So a whole basket can be the thing a
+contract signs on:
+
+```text
+record Line {
+    sku: String
+    qty: Int
+}
+
+record Basket {
+    owner: String
+    lines: List<Line>
+    coupon: Option<String>
+    tags: Map<String, Int>
+}
+
+contract Cart {
+    vow basket: Basket = Basket { owner: "guest",
+        lines: List<Line>(Line { sku: "tea", qty: 2 }),
+        coupon: Option<String>(), tags: Map<String, Int>() }
+    vow window: Tuple<Int, Int> = (1, 99)
+    vow skus: List<String>
+    ...
+}
+```
+
+A composite default is built of the constant forms alone: record literals, sum
+variants bare or with their payload, `Some`, `None`, `Ok`, `Err`, `Unit`, list
+and tuple literals, the generic constructors `List<T>(..)`, `Tuple<..>(..)`,
+`Option<T>(..)`, and `Result<T, E>(..)`, and the empty `Map<K, V>()`, every
+leaf a literal. A default that reads another vow, calls anything, or does
+arithmetic is refused. The compiler lays the default out as static data in the
+module, and sign deep copies it onto the instance exactly as it copies a
+string default.
+
+A composite vow reads like any other value: a field, `basket.lines[0].sku`, a
+list index, a map index answering an `Option`, a `match` over a sum or an
+`Option`, a `for` over a list, `len`, and `==`, in a pledge, a clause, a
+remedy, and a course, while requirements name items and never vows. A vow
+stays read only all the way down, so `basket.owner = ..`, `skus[0] = ..`, and
+`basket = ..` are each refused with the same message a scalar vow gets. A body
+that wants a changed basket copies it with `mut(basket)` and changes the copy,
+a field, an element, a map key, or the whole value assigned again, and the
+language has no assignment that writes into a vow in place. Every such copy
+lives on the instance's heap and is reclaimed with everything else the
+instance built at its break.
 
 ### Pledges
 
@@ -815,6 +867,18 @@ field therefore moves the shape hash and the mangled names of the pledges
 that carry it, a row written before the change is a row of another shape,
 and an amends block treats a vow, a stored value, or a signal payload whose
 layout changed as a changed type.
+
+*Composite vows.* A record, a list, a map, an `Option`, or any other
+composite vow amends under the same rules a scalar one does, compared by its
+canonical type and the layouts it reaches. One whose type stays carries
+whole, one renamed keeps its value when its type stays, and one whose type
+moved, a pair grown into a triple, is set by a `vow` item. `prior.NAME` reads
+a composite of the older version when its type is the type of the vow being
+set or of this version's vow of that name, and the layouts it reaches held
+still, so `vow window = (1, 99, prior.basket.owner)` reads the parked basket
+while a prior read of a composite this version no longer spells is refused.
+`skeleton/cart_v2.geas` widens the cart's window, renames its sku list, and
+works a list of coupons out of the parked basket's `Option`.
 
 ---
 
@@ -1564,10 +1628,6 @@ So these are the edges version 1.0.0 draws on purpose. Each one is a rule the
 compiler or the runtime holds, never a case that quietly misbehaves, and
 lifting one is a tail addition the stability promise already leaves room for.
 
-- A vow's type is a scalar, `String`, `Bytes`, `Duration`, or `Time`, the
-  values the contract descriptor carries as one `GeasValue`. A vow of a record,
-  a sum, a collection, an `Option`, or a `Result` checks, and `geas build`
-  refuses it.
 - A `together` block holds only single calls of the contract's own pledges,
   one call a statement, bound with `let` or not and with or without `?`.
 - A host call that waits out another thread's event delivery waits on that

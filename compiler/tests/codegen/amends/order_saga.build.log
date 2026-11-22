@@ -1,4 +1,4 @@
-exit 1
-tests/check/order_saga.geas: 44:5: error: codegen: not yet supported: a vow of this type in a compiled module
-      vow order: Order
-      ^~~~~~~~~
+exit 0
+[geas] emitted module C
+[geas] linking with cc
+[geas] wrote the module library

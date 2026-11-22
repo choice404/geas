@@ -1,0 +1,4 @@
+rename 'outcome' -> 'result': the vow is 'Result<Int, String>' in version 1 and 'Result<String, String>' in version 2
+vow 'tags' is 'Map<String, Int>' in version 1 and 'Map<String, Bool>' in version 2; supply it with vow tags = expr
+prior.window is 'Tuple<Int, Int>' in version 1, a type version 2 no longer declares
+prior.spare is 'List<Int>' in version 1, a type version 2 no longer declares

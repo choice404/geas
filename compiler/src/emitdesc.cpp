@@ -76,7 +76,12 @@ void CEmitter::emitSchemas(const ContractShape& shape) {
 
 // The vow default initializer text for the descriptor table
 std::string CEmitter::vowDefaultText(const VowDecl& vow, TyId type) const {
-    const Expr* literal = &ast().expr(*vow.init);
+    return scalarConstText(ast().expr(*vow.init), type);
+}
+
+// The initializer of one scalar literal, negated or not, as its type's arm
+std::string CEmitter::scalarConstText(const Expr& expr, TyId type) const {
+    const Expr* literal = &expr;
     bool isNegated = false;
     if (const auto* unary = std::get_if<UnaryExpr>(&literal->kind)) {
         isNegated = true;
@@ -100,26 +105,43 @@ std::string CEmitter::vowDefaultText(const VowDecl& vow, TyId type) const {
     return joined("{ .ty = ", lookup_.tagOf(type), ", .tag = 0, .as = { ", value, " } }");
 }
 
-// Emits the vow descriptor table of one contract. A vow whose type is not
-// one union field, a String, or Bytes is outside what a descriptor can carry
+// The default initializers of every vow, a composite one's static arrays
+// and boxes emitted ahead of the table that points at them
+std::vector<std::string> CEmitter::vowDefaultTexts(const ContractShape& shape) {
+    const std::string stem = contractStem(shape.decl->name);
+    std::vector<std::string> texts;
+    for (const VowDecl* vow : shape.vows) {
+        const TyId type = lookup_.vowType(*vow);
+        if (!vow->init) {
+            texts.emplace_back(noDefaultText);
+        } else if (isComposite(type) || kindOf(type) == TyKind::Unit) {
+            texts.push_back(constValueText(stem, *vow->init, type));
+        } else {
+            texts.push_back(vowDefaultText(*vow, type));
+        }
+    }
+    return texts;
+}
+
+// Emits the vow descriptor table of one contract. Every type the checker
+// admits for a vow is carried, a scalar or a string in its own arm and a
+// composite as a value whose storage is static data in the module
 void CEmitter::emitVows(const ContractShape& shape) {
     if (shape.vows.empty()) {
         return;
     }
-    top(joined("static const GeasVowDesc ", contractStem(shape.decl->name), "_vows[] = {"));
     for (const VowDecl* vow : shape.vows) {
-        const TyId type = lookup_.vowType(*vow);
-        const bool isCarriable =
-            !lookup_.unionFieldOf(type).empty() || kindOf(type) == TyKind::String ||
-            kindOf(type) == TyKind::Bytes;
-        if (!isCarriable) {
+        if (kindOf(lookup_.vowType(*vow)) == TyKind::Contract) {
             lookup_.unsupported(vow->lo, vow->hi, "a vow of this type in a compiled module");
-            continue;
         }
-        const std::string init =
-            vow->init ? vowDefaultText(*vow, type) : std::string{noDefaultText};
+    }
+    const std::vector<std::string> defaults = vowDefaultTexts(shape);
+    top(joined("static const GeasVowDesc ", contractStem(shape.decl->name), "_vows[] = {"));
+    for (std::size_t i = 0; i < shape.vows.size(); ++i) {
+        const VowDecl* vow = shape.vows[i];
+        const TyId type = lookup_.vowType(*vow);
         top(joined("    { \"", vow->name, "\", ", lookup_.tagOf(type), ", ", vow->init ? "1" : "0",
-                   ", ", init, " },"));
+                   ", ", defaults[i], " },"));
     }
     top("};");
     top("");

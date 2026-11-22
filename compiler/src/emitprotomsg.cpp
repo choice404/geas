@@ -31,8 +31,9 @@ void ProtoEmitter::emitContractMessages(const ContractShape& shape) {
     lookup_.checkVersionAttr(*shape.decl);
     top(joined("// contract ", shape.decl->name, ", version ", decimal(shape.version), ", shape 0x",
                hashHex16(shape.shapeHash), "."));
-    emitSignRequest(shape, prefix);
-    emitSigned(shape, prefix);
+    const std::vector<std::string> spellings = vowSpellings(shape);
+    emitSignRequest(shape, prefix, spellings);
+    emitSigned(shape, prefix, spellings);
     emitSessionMessages(prefix);
     // Each pledge's return, each distinct shape once per file. The
     // contract's own Err is a value on an OK rpc, never a transport error.
@@ -50,20 +51,52 @@ void ProtoEmitter::emitContractMessages(const ContractShape& shape) {
     emitSignalRequests(shape, prefix);
 }
 
+// The proto spelling of every vow, each definition a composite needs
+// emitted ahead of the message that names it. A scalar is its own field
+// type; a composite is the message, wrapper, or enum the pledge surface
+// spells it as, a Result its oneof message, so a list, an Option, and a map
+// ride their wrappers and an unset field still means the declared default
+std::vector<std::string> ProtoEmitter::vowSpellings(const ContractShape& shape) {
+    std::vector<std::string> spellings;
+    for (const VowDecl* vow : shape.vows) {
+        const TyId type = lookup_.vowType(*vow);
+        std::string spelling{scalarOf(type)};
+        const TyKind kind = lookup_.kindOf(type);
+        if (spelling.empty() && kind == TyKind::Result) {
+            spelling = ensureResult(type, vow->lo, vow->hi);
+        } else if (spelling.empty() && isBridgedComposite(kind)) {
+            spelling = ensureType(type, vow->lo, vow->hi);
+        } else if (spelling.empty()) {
+            lookup_.unsupported(vow->lo, vow->hi, "a vow on the gRPC surface outside the scalar set");
+        }
+        spellings.push_back(spelling.empty() ? std::string{fallbackVowScalar} : spelling);
+    }
+    return spellings;
+}
+
+// Whether a kind is a composite the vow surface spells through ensureType
+bool ProtoEmitter::isBridgedComposite(TyKind kind) const {
+    return kind == TyKind::Named || kind == TyKind::List || kind == TyKind::Map ||
+           kind == TyKind::Tuple || kind == TyKind::Option;
+}
+
+// The label a sign request vow field wears: optional where proto tracks
+// presence by the label, a scalar or a plain sum's enum, and none on a
+// message, whose presence is its own
+std::string_view ProtoEmitter::vowLabel(TyId type) const {
+    return tracksPresence(type) ? "optional " : "";
+}
+
 // The sign call carries the vow overrides and the shape check, the two
 // things geas_contract_sign takes beside the contract name
-void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view prefix) {
+void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view prefix,
+                                   const std::vector<std::string>& spellings) {
     top("// The sign surface: one optional field per vow, and the shape check,");
     top("// where 0 skips it and the wrapper's pinned hash enforces this build.");
     top(joined("message ", prefix, "SignRequest {"));
     for (std::size_t i = 0; i < shape.vows.size(); ++i) {
         const VowDecl& vow = *shape.vows[i];
-        std::string_view scalar = scalarOf(lookup_.vowType(vow));
-        if (scalar.empty()) {
-            lookup_.unsupported(vow.lo, vow.hi, "a vow on the gRPC surface outside the scalar set");
-            scalar = fallbackVowScalar;
-        }
-        top(joined("  optional ", scalar, " ", vow.name, " = ",
+        top(joined("  ", vowLabel(lookup_.vowType(vow)), spellings[i], " ", vow.name, " = ",
                    decimal(static_cast<std::int64_t>(i) + 1),
                    vow.init ? defaultNote : noDefaultNote));
     }
@@ -75,7 +108,8 @@ void ProtoEmitter::emitSignRequest(const ContractShape& shape, std::string_view 
 
 // The signature as the instance carries it: the id the pledge rpcs are
 // keyed by, the vows that actually landed, and the hash and timestamp
-void ProtoEmitter::emitSigned(const ContractShape& shape, std::string_view prefix) {
+void ProtoEmitter::emitSigned(const ContractShape& shape, std::string_view prefix,
+                              const std::vector<std::string>& spellings) {
     const auto vows = static_cast<std::int64_t>(shape.vows.size());
     top("// The signature: the id the pledge rpcs are keyed by, the effective vows");
     top("// after defaults and overrides, and the hash and timestamp an in process");
@@ -84,8 +118,7 @@ void ProtoEmitter::emitSigned(const ContractShape& shape, std::string_view prefi
     top("  uint64 instance_id = 1;");
     for (std::int64_t i = 0; i < vows; ++i) {
         const VowDecl& vow = *shape.vows[static_cast<std::size_t>(i)];
-        const std::string_view scalar = scalarOf(lookup_.vowType(vow));
-        top(joined("  ", scalar.empty() ? fallbackVowScalar : scalar, " ", vow.name, " = ",
+        top(joined("  ", spellings[static_cast<std::size_t>(i)], " ", vow.name, " = ",
                    decimal(i + 2), ";"));
     }
     top(joined("  uint64 shape_hash = ", decimal(vows + signedHashOffset), ";"));
@@ -140,25 +173,7 @@ std::string ProtoEmitter::ensureReturn(const PledgeDecl& pledge, TyId ret) {
                             "a pledge on the gRPC surface returning outside Result and Option");
         return "";
     }
-    const std::string ok = ensureType(node.args[0], pledge.lo, pledge.hi);
-    const std::string err = ensureType(node.args[1], pledge.lo, pledge.hi);
-    const std::string name = returnName(ret);
-    if (ok.empty() || err.empty() || name.empty() || isSeen(name)) {
-        return ok.empty() || err.empty() ? std::string{} : name;
-    }
-    seen_.push_back(name);
-    top(joined("// Result<", lookup_.types().render(node.args[0]), ", ",
-               lookup_.types().render(node.args[1]),
-               ">: the contract's own Err is a value, not a"));
-    top("// transport error.");
-    top(joined("message ", name, " {"));
-    top("  oneof result {");
-    top(joined("    ", ok, " ok = 1;"));
-    top(joined("    ", err, " err = 2;"));
-    top("  }");
-    top("}");
-    top("");
-    return name;
+    return ensureResult(ret, pledge.lo, pledge.hi);
 }
 
 // One request message per pledge: the instance id the session issued, then
@@ -188,6 +203,31 @@ void ProtoEmitter::emitRequestMessage(const PledgeDecl& pledge, std::string_view
     }
     top("}");
     top("");
+}
+
+// A Result's oneof message once per distinct shape, its arms ensured first
+// so a container arm rides as its wrapper; empty when an arm is unbridged
+std::string ProtoEmitter::ensureResult(TyId ret, std::int64_t lo, std::int64_t hi) {
+    const TyNode node = lookup_.types().node(ret);
+    const std::string ok = ensureType(node.args[0], lo, hi);
+    const std::string err = ensureType(node.args[1], lo, hi);
+    const std::string name = returnName(ret);
+    if (ok.empty() || err.empty() || name.empty() || isSeen(name)) {
+        return ok.empty() || err.empty() ? std::string{} : name;
+    }
+    seen_.push_back(name);
+    top(joined("// Result<", lookup_.types().render(node.args[0]), ", ",
+               lookup_.types().render(node.args[1]),
+               ">: the contract's own Err is a value, not a"));
+    top("// transport error.");
+    top(joined("message ", name, " {"));
+    top("  oneof result {");
+    top(joined("    ", ok, " ok = 1;"));
+    top(joined("    ", err, " err = 2;"));
+    top("  }");
+    top("}");
+    top("");
+    return name;
 }
 
 }  // namespace geas

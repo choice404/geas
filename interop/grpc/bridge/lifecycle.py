@@ -31,9 +31,10 @@ from dataclasses import dataclass
 
 import grpc
 
-from geas import NONE, GEAS_COURSE_RUNNING, GeasError
+from geas import GEAS_COURSE_RUNNING, GeasError
 
 from .convert import field_value, set_field
+from .shapes import is_optional
 from .sessions import break_quietly, cancel_quietly, release_quietly
 from .status import abort_argument, abort_status
 
@@ -52,12 +53,16 @@ class ParkStore:
 
 def sign_vows(surface, request):
     """The vow overrides a SignRequest carries; an unset field takes the
-    declared default."""
+    declared default. A scalar vow rides an optional field and a composite
+    one its message, so presence reads the same for both, and a set
+    message is the whole composite value its type spells, an Option wrapper
+    included."""
     vows = {}
     for field in surface.vow_fields:
+        if not request.HasField(field.name):
+            continue
         value = field_value(request, field)
-        if value is not NONE:
-            vows[field.name] = value.value
+        vows[field.name] = value.value if is_optional(field) else value
     return vows
 
 
@@ -224,7 +229,7 @@ def signed_event(surface, inst):
     signed.instance_id = inst.instance_id
     for field in surface.vow_fields:
         set_field(signed, signed.DESCRIPTOR.fields_by_name[field.name],
-                  contract.vow(field.name))
+                  contract.vow(field.name), is_declared=False)
     signed.shape_hash = contract.hash()
     signed.signed_at = contract.signed_at()
     signed.park_token = inst.park_token

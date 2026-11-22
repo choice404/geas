@@ -1,0 +1,4 @@
+exit 1
+skeleton/cart_v2.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // The cart at version 2, the next version of the Cart in cart.geas. The
+  ^

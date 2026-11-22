@@ -1,0 +1,18 @@
+// types Vowed: 10 nodes
+0 RECORD Tree(1, 2)
+1 STRING
+2 LIST(0)
+3 MAP(1, 4)
+4 LIST(5)
+5 SUM Coin
+  Heads
+  Tails(6)
+6 INT
+7 OPTION(8)
+8 TUPLE(6, 5)
+9 RESULT(0, 5)
+vow tree 0
+vow coins 3
+vow maybe 7
+vow outcome 9
+vow plain 6

@@ -187,7 +187,10 @@ class Runtime(_ValueEncoder):
 
     def sign(self, contract_name, vows=None, expected_hash=0):
         """Signs a contract, vows as a dict of overrides, and returns the
-        instance. The runtime copies every override at the call."""
+        instance. A composite vow takes plain data, a Record, a Variant, a
+        list, a tuple, a dict, Some, Ok, or Err, nested as the vow's type
+        nests, and an empty list or dict goes through Typed. The runtime
+        copies every override at the call and holds it to the vow's type."""
         keep = []
         arr, n = None, 0
         if vows:

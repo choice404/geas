@@ -63,19 +63,19 @@ $(printf 'tests/check/%s.geas ' remedy_ok signal_ok term_attr_ok terms_ok foreig
 COURSE_DIR="$ROOT/compiler/tests/codegen/course"
 COURSE_SOURCES="$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions)
 $(cd "$ROOT" && ls compiler/tests/codegen/course/src/*.geas)
-$(printf 'tests/check/%s.geas ' course_ok time_ok course_nested_ok course_together_ok course_local_ok course_body_context_ok)"
+$(printf 'tests/check/%s.geas ' course_ok time_ok course_nested_ok course_together_ok course_local_ok course_body_context_ok \
+    vow_composite_ok)"
 
-# The course of tests/course whose build stops before any module C: its
-# record vow is outside what a compiled descriptor carries, so the syntax
-# check holds its build to that one fault instead
-UNBUILT_COURSES="order_saga"
+# The courses of tests/course whose build stops before any module C, held
+# by the syntax check to that one fault instead; every course there builds
+UNBUILT_COURSES=""
 
 AMENDS_DIR="$ROOT/compiler/tests/codegen/amends"
 AMENDS_SOURCES="$(cd "$ROOT" && ls compiler/tests/codegen/amends/src/*.geas)
 $(printf 'tests/check/%s.geas ' amends_ok order_saga amends_vows_ok amends_items_ok amends_parts_ok amends_course_ok \
-    amends_layout_ok amends_vow_order_ok amends_seed_remedy_ok amends_sub_ok)"
+    amends_layout_ok amends_vow_order_ok amends_seed_remedy_ok amends_sub_ok amends_composite_ok)"
 TREE_DIR="$ROOT/compiler/tests/codegen/tree"
-TREE_SOURCES="$(printf 'skeleton/%s.geas ' blob hello_v2 jobattrs jobstep lifecycle order_course order_course_v2 steps)
+TREE_SOURCES="$(printf 'skeleton/%s.geas ' blob cart cart_v2 hello_v2 jobattrs jobstep lifecycle order_course order_course_v2 steps)
 $(printf 'lib/std/%s.geas ' collections errors math process store strings traits)
 examples/supervisor/service.geas"
 
@@ -85,7 +85,7 @@ examples/supervisor/service.geas"
 BOUND_LIMIT_MS="${BOUND_LIMIT_MS:-3000}"
 
 # The tree modules whose generated C has to carry a course or amends table
-TREE_SYNTAX_STEMS="order_course order_course_v2"
+TREE_SYNTAX_STEMS="order_course order_course_v2 cart cart_v2"
 
 # The accepted programs of tests/check with no workflow construct in them,
 # which pin nothing the goldens above do not

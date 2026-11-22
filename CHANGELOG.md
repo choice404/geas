@@ -4,6 +4,51 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.2.0] the whole basket
+
+Geas now signs on whole values. A vow takes any type a value of the contract
+carries, a record, a sum, a `List`, a `Map`, a `Tuple`, an `Option`, a
+`Result`, and every nesting of them, so a cart signs on its basket the way an
+order signs on its currency, the whole basket locked at sign, held to its
+declared type all the way down, parked with the instance, and carried through
+an amendment. The frozen surface does not move, the descriptor, the vow row,
+and the park row hold a composite vow with the fields they already had, and a
+contract whose vows are all scalars keeps its shape hash, its mangled names,
+its park row bytes, and every file `geas` emits for it exactly as 1.1.0 wrote
+them.
+
+- accept vows of any value type, records, sums, `List`, `Map`, `Tuple`,
+  `Option`, and `Result`, nested to any depth, a recursive record among them,
+  and `Unit` beside them, while an instance or a pledge type stays refused
+- lay composite vow defaults out as static module data built of constants
+  alone, record literals, variants, `Some`, `None`, `Ok`, `Err`, list and tuple
+  literals, the generic constructors, and the empty `Map<K, V>()`, which sign
+  deep copies onto the instance like any other default
+- keep a vow read only all the way down inside a body, a field or an element
+  of it included, so a pledge that wants a changed basket changes a
+  `mut(basket)` copy by field, element, map key, or whole assignment, every
+  copy reclaimed with the instance's heap at break
+- hold composite vow overrides to their declared type all the way down at
+  sign, refusing a record a field short, a map keyed twice, or a string that is
+  not UTF-8 with `GEAS_ERR_TYPE` and leaving no instance behind, and answer
+  `geas_vow_ref` with the instance's own tree, borrowed until break
+- carry composite vows through park, resume, claim, and amendment, comparing
+  them by canonical type and layout, with `prior.NAME` reading a composite of
+  the older version whose type this version still spells
+- spell composite vows on the gRPC surface as the message, wrapper, oneof, or
+  enum the pledge surface already uses for their type, leaving the proto of a
+  contract with only scalar vows as it was
+- sign composite vows from Python with `Record`, `Variant`, lists, tuples,
+  dicts, `Some`, `Ok`, and `Err`, an empty list or dict going through `Typed`,
+  and from dusk as a `Value` tree, with `demo_cart.dusk` in `make test-dusk`
+- add `skeleton/cart.geas` and `skeleton/cart_v2.geas` with the `test-cart`,
+  `tsan-cart`, `test-cart-python`, and `test-grpc-cart` gates, a vows column
+  fuzz, a park in the middle of a course resumed in another runtime, and an
+  amendment that widens a composite vow, plus `tsan-cart` and `soak-cart` in
+  `make soak`
+- have the ticker self stop case wait on the last status its remedy stores,
+  so it reads both statuses once the remedy has written them
+
 ## [v1.1.0] the seam
 
 Geas now keeps its rows behind a seam a host can fill. The vendored SQLite is

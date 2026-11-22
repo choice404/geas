@@ -1,0 +1,19 @@
+// Version 1 of the contract tests/check/amends_composite_ok.geas amends:
+// composite vows of every kind, whose recorded type codes spell the list,
+// map, tuple, Option, sum, and Result each one carries
+record Line {
+    sku: String
+    qty: Int
+}
+
+Tier is either Plain or Member(points: Int)
+
+contract AmendComposite {
+    vow lines: List<Line>
+    vow tags: Map<String, Int>
+    vow window: Tuple<Int, Int>
+    vow coupon: Option<String>
+    vow tier: Tier
+    vow outcome: Result<Int, String>
+    vow spare: List<Int>
+}

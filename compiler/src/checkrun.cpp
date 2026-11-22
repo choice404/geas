@@ -1,11 +1,13 @@
 // Contracts and their bodies. Every incorporated signature must match its
-// implementing clause exactly, every vow initializer is a constant literal
-// of the vow type, and every pledge, clause, and remedy body checks under
+// implementing clause exactly, every vow initializer is a constant of the
+// vow type, a literal or a composite built of literals, and every pledge, clause, and remedy body checks under
 // its declared return type with its parameters in scope, then is held to
 // a return on every path when that type is not Unit
 #include "checker.hpp"
 
 #include "magnitude.hpp"
+
+#include <algorithm>
 
 namespace geas {
 
@@ -31,13 +33,69 @@ bool Checker::isConstantLiteral(ExprId id) const {
     return isNumber(operand) && !isLeastLiteral(operand);
 }
 
+// Whether every argument of a constructor is itself a constant value
+bool Checker::areConstantArgs(const std::vector<Argument>& args) const {
+    for (const Argument& arg : args) {
+        if (!isConstantValue(arg.value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether a bare name is a variant of a declared sum, or Unit as a value
+bool Checker::isConstantName(std::string_view name) const {
+    const GlobalEntry* global = resolved_.global(name);
+    if (global == nullptr) {
+        return name == "Unit";
+    }
+    return global->kind == GlobalKind::Variant;
+}
+
+// A vow default is a constant value: a constant literal, or a composite
+// built only of constant values, a record literal, a sum variant, Some, Ok,
+// Err, None, a list or tuple literal, a generic constructor, or an empty map
+bool Checker::isConstantValue(ExprId id) const {
+    if (isConstantLiteral(id)) {
+        return true;
+    }
+    const ExprKind& kind = ast_.expr(id).kind;
+    if (const auto* ident = std::get_if<Identifier>(&kind)) {
+        return isConstantName(ident->name);
+    }
+    if (const auto* call = std::get_if<CallExpr>(&kind)) {
+        const auto* callee = std::get_if<Identifier>(&ast_.expr(call->callee).kind);
+        const GlobalEntry* global = callee == nullptr ? nullptr : resolved_.global(callee->name);
+        return global != nullptr && global->kind == GlobalKind::Variant &&
+               areConstantArgs(call->args);
+    }
+    if (const auto* record = std::get_if<RecordLiteral>(&kind)) {
+        return std::ranges::all_of(record->fields,
+                                   [&](const FieldInit& field) { return isConstantValue(field.value); });
+    }
+    if (const auto* wrap = std::get_if<WrapExpr>(&kind)) {
+        return wrap->kind != WrapKind::Mut && isConstantValue(wrap->inner);
+    }
+    if (const auto* list = std::get_if<ListExpr>(&kind)) {
+        return std::ranges::all_of(list->elements, [&](ExprId item) { return isConstantValue(item); });
+    }
+    if (const auto* tuple = std::get_if<TupleExpr>(&kind)) {
+        return std::ranges::all_of(tuple->elements, [&](ExprId item) { return isConstantValue(item); });
+    }
+    if (const auto* ctor = std::get_if<GenericNewExpr>(&kind)) {
+        return areConstantArgs(ctor->args);
+    }
+    return std::holds_alternative<NoneExpr>(kind) || std::holds_alternative<MapNewExpr>(kind);
+}
+
 void Checker::checkVow(const VowDecl& vow) {
     if (!vow.init) {
         return;
     }
     const Expr& init = ast_.expr(*vow.init);
-    if (!isConstantLiteral(*vow.init)) {
-        emitAt(init, "vow " + quoted(vow.name) + " initializer must be a constant literal");
+    if (!isConstantValue(*vow.init)) {
+        emitAt(init, "vow " + quoted(vow.name) +
+                         " initializer must be a constant literal or a composite of them");
         return;
     }
     const TyId declared = vowType(vow);

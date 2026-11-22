@@ -569,6 +569,12 @@ A park row carries neither callbacks nor user pointers. Resume resolves both fro
 
 A signed instance carries a hidden signature: the shape hash it was signed under and the Unix time the signing happened, readable through `geas_contract_hash` and `geas_contract_signed_at`. Thunks and hosts read vow values through `geas_vow_ref`, which returns a pointer the instance owns.
 
+A vow can be any type a value of the contract carries, a record, a sum, a `List`, a `Map`, a `Tuple`, an `Option`, a `Result`, and every nesting of them, and nothing about the descriptor, the vow row, or the park row grows to hold one. A vow row's `ty` is the top level tag, `GEAS_TY_RECORD` for a record, `GEAS_TY_LIST` for a list, and its `type` index names the full node in the contract's type table, which is what the sign time check walks. A composite default is static data in the module image, the slots of a record or tuple, the elements of a list, the payload of a variant, and the box of an `Option` or `Result` each a `static const GeasValue` the default points into, and an empty map carrying its key's tag in `elem_ty`; the runtime never writes through it and never frees it.
+
+Sign copies every vow deep onto the instance's heap, a default and an override alike, and only then holds the copy to its declared type, so a host override is checked to the bottom the way a fulfillment argument is: a basket a field short, a line whose `qty` is a `UInt`, a coupon `Some` with no box, a tag map keyed twice, or a sku that is not UTF-8 refuses the sign with `GEAS_ERR_TYPE` and leaves no instance behind. The host keeps every byte it passed and may change or free it the moment sign returns, since the instance never reads the host's buffers again.
+
+`geas_vow_ref` answers the instance's own copy, the whole tree borrowed: a host reads it, walks it, copies it out with `geas_value_deep_copy`, and never writes through it or frees any part of it, and the pointer and every pointer under it dangle once the instance is broken or released. A compiled body reading a vow reads the same tree, and anything it keeps or changes, `mut(basket)` among them, is a deep copy on the instance's heap. Nothing assigns into a vow, so no old value is ever let go before break, and everything the copies held is reclaimed with the rest of the instance's heap at break. A park writes each composite vow as its canonical wire value in the `vows` column, a resume, a claim, and an amend hold it to the declared type exactly as sign does, and an amendment carries, renames, or sets a composite vow the way it does a scalar one.
+
 ## Foreign symbols
 
 So an abstract pledge or remedy can also name the C function that implements it, `[abi: "c", symbol: "charge_card"]` in the source, and then a host that exports a function under that name needs no bind call at all. The names ride the last tail of the descriptor:
@@ -1974,6 +1980,8 @@ The instance is broken and the runtime shut down on every path, so the sanitizer
 ```
 
 One `GEAS_HASH_{Contract}` per public contract, the shape hash `geas_contract_sign` checks, and one `GEAS_MANGLED_{Contract}_{pledge}` per pledge, the exact string the iname table keys, each under a comment spelling the signature the way the source wrote it, an abstract pledge marked so the host knows to bind before signing. Internal contracts publish no descriptor and appear in no header. The hashes and mangled names come from the same canonical spellings the module emitter hashes, so a header and its module cannot disagree, and the text is byte stable for a given source, which is what lets `tests/golden/hello.geas.h` pin it.
+
+A vow line spells the vow's type the way the source wrote it, `/* vow basket: Basket (default) */` or `/* vow skus: List<String> (no default) */`, a composite default marked present the way a scalar one is.
 
 A contract with remedies gets one more define per remedy after its pledges, `GEAS_MANGLED_{Contract}_{remedy}`, under a comment that names the pledge it undoes, `/* remedy refund for capture(receipt: Receipt) -> Result<Unit, PayError>, abstract */`, since a remedy binds through `geas_pledge_bind` exactly the way a pledge does. A contract without one gets the header it always got.
 

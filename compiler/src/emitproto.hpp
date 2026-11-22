@@ -78,10 +78,16 @@ private:
 
     // One contract's messages, emitprotomsg.cpp
     void emitContractMessages(const ContractShape& shape);
-    void emitSignRequest(const ContractShape& shape, std::string_view prefix);
-    void emitSigned(const ContractShape& shape, std::string_view prefix);
+    std::vector<std::string> vowSpellings(const ContractShape& shape);
+    std::string_view vowLabel(TyId type) const;
+    bool isBridgedComposite(TyKind kind) const;
+    void emitSignRequest(const ContractShape& shape, std::string_view prefix,
+                         const std::vector<std::string>& spellings);
+    void emitSigned(const ContractShape& shape, std::string_view prefix,
+                    const std::vector<std::string>& spellings);
     void emitSessionMessages(std::string_view prefix);
     std::string ensureReturn(const PledgeDecl& pledge, TyId ret);
+    std::string ensureResult(TyId ret, std::int64_t lo, std::int64_t hi);
     void emitRequestMessage(const PledgeDecl& pledge, std::string_view prefix);
 
     // The signal rpcs and their requests, emitprotosignal.cpp

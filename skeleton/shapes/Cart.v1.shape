@@ -1,0 +1,19 @@
+geas shape 3
+contract Cart
+version 1
+hash 0x9a89f8c410f9e906
+course 0x0000000000000000
+shape contract Cart;vow basket:NBasket;vow tier:NTier;vow window:T(I,I);vow skus:L(S);pledge count:()->R(I,NCartError);pledge describe:(S)->R(S,NCartError);pledge add:(S,I)->R(NBasket,NCartError);pledge rewrite:(S)->R(NBasket,NCartError);pledge listed:(S)->R(B,NCartError);type Basket{owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)};type CartError=Empty|Rejected(reason:S);type Line{sku:S,qty:I};type Tier=Plain|Member(points:I);
+vow basket NBasket
+vow tier NTier
+vow window T(I,I)
+vow skus L(S)
+pledge count ()->R(I,NCartError) I
+pledge describe (S)->R(S,NCartError) S
+pledge add (S,I)->R(NBasket,NCartError) NBasket
+pledge rewrite (S)->R(NBasket,NCartError) NBasket
+pledge listed (S)->R(B,NCartError) B
+type Basket {owner:S,lines:L(NLine),coupon:O(S),tags:M(S,I)}
+type CartError =Empty|Rejected(reason:S)
+type Line {sku:S,qty:I}
+type Tier =Plain|Member(points:I)

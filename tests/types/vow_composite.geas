@@ -1,0 +1,17 @@
+// The type table of composite vows: every vow slot names its node, a record
+// reaching a list of itself refers back to its own index, and a vow's node
+// tag is the tag its descriptor row carries
+record Tree {
+    label: String
+    kids: List<Tree>
+}
+
+Coin is either Heads or Tails(count: Int)
+
+contract Vowed {
+    vow tree: Tree
+    vow coins: Map<String, List<Coin>>
+    vow maybe: Option<Tuple<Int, Coin>>
+    vow outcome: Result<Tree, Coin>
+    vow plain: Int = 1
+}

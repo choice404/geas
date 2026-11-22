@@ -1,0 +1,152 @@
+// The cart, two contracts over one composite vow. A basket is a record that
+// holds a list of lines, an optional coupon, and a map of tags, and it is
+// the vow both contracts sign on, so the whole basket is locked at sign,
+// held to its declared type all the way down, parked with the instance, and
+// read back by a host as one value.
+//
+// Cart is host driven. Its pledges read the basket in place, walk its lines,
+// match its coupon, index its tags, and build changed baskets from a
+// mutable copy of it, a line added, a coupon set, the whole value assigned
+// back, and answer them. Checkout is engine driven: its course copies the
+// basket into its frame, prices it through the host, adds the line the
+// pricing asked for, waits on the shopper's approval, and confirms the basket
+// it ended up with, so a park in the middle of the wait carries the changed
+// basket in the frame and the signed one in the vows.
+
+record Line {
+    sku: String
+    qty: Int
+}
+
+record Basket {
+    owner: String
+    lines: List<Line>
+    coupon: Option<String>
+    tags: Map<String, Int>
+}
+
+record Receipt {
+    id: String
+    lines: Int
+}
+
+Tier is either Plain or Member(points: Int)
+
+CartError is either Empty or Rejected(reason: String)
+
+contract Cart {
+    vow basket: Basket = Basket { owner: "guest",
+        lines: List<Line>(Line { sku: "tea", qty: 2 }),
+        coupon: Option<String>(), tags: Map<String, Int>() }
+    vow tier: Tier = Plain
+    vow window: Tuple<Int, Int> = Tuple<Int, Int>(1, 99)
+    vow skus: List<String>
+
+    // The units across every line, the basket read in place
+    clause units(b: Basket) -> Int {
+        let mut total = 0
+        for line in b.lines {
+            total = total + line.qty
+        }
+        return total
+    }
+
+    pledge count() -> Result<Int, CartError> {
+        if len(basket.lines) == 0 {
+            return Err(Empty)
+        }
+        let bonus = match tier {
+            Plain -> 0
+            Member(points) -> points
+        }
+        return Ok(units(basket) + bonus)
+    }
+
+    // The first line's sku, the coupon if one is set, and a tag lookup
+    pledge describe(tag: String) -> Result<String, CartError> {
+        if len(basket.lines) == 0 {
+            return Err(Empty)
+        }
+        let coupon = match basket.coupon {
+            Some(code) -> code
+            None -> "none"
+        }
+        let weight = match basket.tags[tag] {
+            Some(n) -> n
+            None -> 0
+        }
+        if weight > 0 {
+            return Ok(basket.lines[0].sku + "/" + coupon + "/" + tag)
+        }
+        return Ok(basket.lines[0].sku + "/" + coupon)
+    }
+
+    // A new basket from a copy of the vow: the first line and the line list
+    // written through the copy, the tag set, the vow itself untouched
+    pledge add(sku: String, qty: Int) -> Result<Basket, CartError> {
+        if qty <= 0 {
+            return Err(Rejected("qty"))
+        }
+        let mut next = mut(basket)
+        let mut lines = mut(basket.lines)
+        if len(lines) == 0 {
+            lines = List<Line>(Line { sku: sku, qty: qty })
+        } else {
+            lines[0] = Line { sku: sku, qty: lines[0].qty + qty }
+        }
+        next.lines = lines
+        next.tags[sku] = qty
+        return Ok(next)
+    }
+
+    // Whole value assignment: the copy replaced by a fresh basket, then a
+    // field and an element written through it
+    pledge rewrite(code: String) -> Result<Basket, CartError> {
+        let mut next = mut(basket)
+        next = Basket { owner: basket.owner, lines: mut(basket.lines),
+            coupon: Option<String>(code), tags: Map<String, Int>() }
+        if len(next.lines) > 0 {
+            next.lines[0] = Line { sku: next.lines[0].sku, qty: next.lines[0].qty + 1 }
+        }
+        return Ok(next)
+    }
+
+    // The window and the sku list, the other composite vows, compared and
+    // indexed whole
+    pledge listed(sku: String) -> Result<Bool, CartError> {
+        if window != (1, 99) {
+            return Err(Rejected("window"))
+        }
+        let mut i = 0
+        while i < len(skus) {
+            if skus[i] == sku {
+                return Ok(true)
+            }
+            i = i + 1
+        }
+        return Ok(false)
+    }
+}
+
+contract Checkout [term: 7d] {
+    vow basket: Basket
+    vow skus: List<String> = List<String>()
+
+    // The host prices the basket and names the line it wants added
+    pledge price(b: Basket) -> Result<Line, CartError>
+
+    // The host confirms the basket the course ended up with
+    pledge confirm(b: Basket) -> Result<Receipt, CartError>
+
+    signal approved(by: String)
+
+    course {
+        let mut current = mut(basket)
+        let extra = price(current)?
+        current.lines = List<Line>(current.lines[0], extra)
+        current.coupon = Option<String>("WELCOME")
+        let by = await approved
+        current.tags[by] = len(current.lines)
+        let receipt = confirm(current)?
+    }
+}

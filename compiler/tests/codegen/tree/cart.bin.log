@@ -1,0 +1,4 @@
+exit 1
+skeleton/cart.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // The cart, two contracts over one composite vow. A basket is a record that
+  ^

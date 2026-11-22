@@ -1,0 +1,4 @@
+exit 1
+tests/check/vow_composite_ok.geas: 30:5: error: codegen: not yet supported: a type on the gRPC surface outside the bridged set: Tuple<Option<Duration>, List<Char>>
+      vow nested: Tuple<Option<Duration>, List<Char>> = Tuple<Option<Duration>, List<Char>>(Some(30s), ['a'])
+      ^~~~~~~~~~

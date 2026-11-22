@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/composite_vows.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // Composite vows in a compiled module: every default lowers to static data
+  ^

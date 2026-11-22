@@ -1,0 +1,4 @@
+exit 1
+tests/check/amends_composite_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // Composite vows across an amendment: a list of records, a map, an Option,
+  ^

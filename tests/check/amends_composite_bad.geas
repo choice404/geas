@@ -1,0 +1,25 @@
+// Composite vows across an amendment, the wrong way: a retyped composite
+// left uncovered, prior read of a composite whose type this version no
+// longer spells, and a rename onto a different composite type
+record Line {
+    sku: String
+    qty: Int
+}
+
+Tier is either Plain or Member(points: Int)
+
+contract AmendComposite [version: 2] {
+    vow lines: List<Line>
+    vow tags: Map<String, Bool>
+    vow window: List<Int>
+    vow coupon: Option<String>
+    vow tier: Tier
+    vow result: Result<String, String>
+    vow spare: Option<List<Int>>
+
+    amends 1 {
+        vow window = List<Int>(len(prior.window))
+        rename outcome -> result
+        vow spare = Option<List<Int>>(prior.spare)
+    }
+}

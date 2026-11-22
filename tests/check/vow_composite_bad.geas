@@ -1,0 +1,33 @@
+// Composite vows hold the rules every vow holds: a default is constant all
+// the way down, a vow is never assignable, by field, by index, or whole, and
+// an instance or a pledge value never rides inside one
+record Point {
+    x: Int
+    y: Int
+}
+
+record Holder {
+    other: Other
+}
+
+contract Other {
+    pledge ping() -> Result<Int, Int>
+}
+
+contract Vows {
+    vow origin: Point = Point { x: 1 + 1, y: 0 }
+    vow points: List<Point> = List<Point>(origin)
+    vow maybe: Option<Int> = Some(len(points))
+    vow pair: Tuple<Int, String> = (1, "a" + "b")
+    vow wrong: List<Int> = List<String>("a")
+    vow held: Holder
+    vow handles: List<Other>
+    vow calls: Option<pledge(Int) -> Unit>
+
+    pledge write() -> Result<Unit, Int> {
+        origin.x = 2
+        points[0] = Point { x: 0, y: 0 }
+        origin = Point { x: 0, y: 0 }
+        return Ok(Unit)
+    }
+}

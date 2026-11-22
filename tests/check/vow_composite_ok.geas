@@ -1,0 +1,89 @@
+// Composite vows: a record, a sum, a list, a map, a tuple, an Option, a
+// Result, and their nestings, each with a constant default built of
+// literals, record literals, variants, Some, None, Ok, Err, list and tuple
+// literals, the generic constructors, and an empty map, read whole, by
+// field, by index, by key, and through match in a pledge, a clause, a
+// remedy, and a course, and copied with mut into a local the body changes
+record Point {
+    x: Int
+    y: Int
+}
+
+record Tree {
+    label: String
+    kids: List<Tree>
+}
+
+Shape is either Dot or Circle(center: Point, radius: Float) or Many(items: List<Shape>)
+
+Fault is either Lost(reason: String)
+
+contract Vows [term: 1d] {
+    vow origin: Point = Point { y: -2, x: 1 }
+    vow shape: Shape = Circle(Point { x: 0, y: 0 }, 1.5)
+    vow dot: Shape = Dot
+    vow many: Shape = Many(List<Shape>(Dot, Many(List<Shape>())))
+    vow points: List<Point> = [Point { x: 1, y: 2 }, Point { x: 3, y: 4 }]
+    vow grid: List<List<Int>> = List<List<Int>>(List<Int>(1, 2), List<Int>())
+    vow weights: Map<String, Int> = Map<String, Int>()
+    vow pair: Tuple<Int, String> = (7, "seven")
+    vow nested: Tuple<Option<Duration>, List<Char>> = Tuple<Option<Duration>, List<Char>>(Some(30s), ['a'])
+    vow maybe: Option<Point> = None
+    vow some: Option<String> = Option<String>("x")
+    vow outcome: Result<Int, Fault> = Err(Lost("never"))
+    vow done: Result<Unit, Fault> = Result<Unit, Fault>(Ok(Unit))
+    vow tree: Tree = Tree { label: "root", kids: List<Tree>(Tree { label: "leaf", kids: List<Tree>() }) }
+    vow table: Map<Int, List<Point>>
+    vow given: List<String>
+
+    clause far(p: Point) -> Int {
+        return origin.x + p.y + points[1].x
+    }
+
+    pledge read() -> Result<Int, Fault> {
+        let radius = match shape {
+            Dot -> 0.0
+            Circle(center, r) -> r
+            Many(items) -> 2.0
+        }
+        let label = tree.kids[0].label
+        let weight = match weights["a"] {
+            Some(n) -> n
+            None -> 0
+        }
+        let mut copy = mut(points)
+        copy[0] = Point { x: 9, y: 9 }
+        copy[1].y = 10
+        copy = List<Point>(origin)
+        let rows = len(grid[0]) + len(table) + len(given)
+        if pair == (7, "seven") && label == "leaf" && radius > 1.0 {
+            return Ok(far(copy[0]) + weight + rows)
+        }
+        return outcome
+    }
+
+    pledge keep(p: Point) -> Result<Point, Fault> {
+        let mut moved = mut(origin)
+        moved.x = moved.x + p.x
+        return Ok(moved)
+    }
+
+    remedy undo for keep(p: Point) -> Result<Unit, Fault> {
+        if p == origin {
+            return Ok(Unit)
+        }
+        return done
+    }
+
+    pledge step(p: Point) -> Result<Point, Fault>
+
+    course {
+        let mut here = mut(origin)
+        here.y = len(points)
+        let moved = step(here)?
+        match maybe {
+            Some(m) -> step(m)?
+            None -> step(moved)?
+        }
+    }
+}

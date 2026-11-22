@@ -186,6 +186,7 @@ WRAP_MALLOC := -Wl,--wrap=malloc
 WRAP_TIMEDWAIT := -Wl,--wrap=pthread_cond_timedwait
 HELLO_HEADER := $(OUT)/hello.geas.h
 REQ_HEADER := $(OUT)/requirements.geas.h
+CART_HEADER := $(OUT)/cart.geas.h
 
 # Under ASan and LSan
 $(eval $(call rt_test,test_value,$(T)/test_value.c,asan,$(WRAP_MALLOC)))
@@ -239,6 +240,7 @@ $(eval $(call rt_test,test_boundary,$(T)/test_boundary.c,asan-ub-registrar,-rdyn
 $(eval $(call rt_test,test_store_seam,$(T)/test_store_seam.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_store_seam_fault,$(T)/test_store_seam_fault.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_store_rows,$(T)/test_store_rows.c,asan-ub,-rdynamic))
+$(eval $(call rt_test,test_cart,$(T)/test_cart.c,asan-ub,-rdynamic -I $(OUT),$(CART_HEADER)))
 
 # Under ThreadSanitizer
 $(eval $(call rt_test,test_thread_tsan,$(T)/test_thread.c,tsan))
@@ -265,6 +267,7 @@ $(eval $(call rt_test,test_course_saga_tsan,$(T)/test_course_saga.c,tsan-ckpt,-r
 $(eval $(call rt_test,test_amend_saga_tsan,$(T)/test_amend_saga.c,tsan-ckpt,-rdynamic))
 $(eval $(call rt_test,test_store_seam_tsan,$(T)/test_store_seam.c,tsan,-rdynamic))
 $(eval $(call rt_test,test_store_seam_fault_tsan,$(T)/test_store_seam_fault.c,tsan,-rdynamic))
+$(eval $(call rt_test,test_cart_tsan,$(T)/test_cart.c,tsan,-rdynamic -I $(OUT),$(CART_HEADER)))
 
 # ---- the compiler ----
 
@@ -335,6 +338,10 @@ $(REQ_HEADER): $(GEAS) $(T)/requirements.geas
 	@mkdir -p $(OUT)
 	$(GEAS) emit-header $(T)/requirements.geas
 
+$(CART_HEADER): $(GEAS) skeleton/cart.geas
+	@mkdir -p $(OUT)
+	$(GEAS) emit-header skeleton/cart.geas
+
 module: $(MODULE)
 
 host: $(HOST)
@@ -357,7 +364,7 @@ WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-c
     test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff \
     test-bind-user test-signal test-workflow-park test-park-inflight test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
-    test-amend-saga test-amend-python test-hardening
+    test-amend-saga test-amend-python test-hardening test-cart test-cart-python
 TSAN_GATES := tsan tsan-workflow tsan-hardening tsan-process
 CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
     $(WORKFLOW_GATES) $(TSAN_GATES)
@@ -748,6 +755,38 @@ boundary-modules: $(OUT)/libboundary.geas.so $(OUT)/libboundary_host.geas.so
 test-boundary: $(OUT)/test_boundary boundary-modules
 	./$(OUT)/test_boundary
 
+# Composite vows end to end: the compiler builds skeleton/cart.geas, whose
+# Cart and Checkout sign on a Basket record holding a list of lines, an
+# optional coupon, and a map of tags, and the C host signs on the defaults
+# and on a basket of its own, holds malformed baskets to GEAS_ERR_TYPE,
+# drives the pledges that read and copy the basket, parks and resumes and
+# claims in fresh runtimes, refuses a basket edited in the store, fuzzes the
+# vows column, parks the engine driven Checkout in the middle of its wait,
+# and hammers one instance and many from threads, under ASan, LSan, and
+# UBSan here and under ThreadSanitizer in tsan-cart. Each run parks into its
+# own mkstemp store, so runs side by side never meet.
+MODULE_CART := $(OUT)/libcart.geas.so
+CART_MODULES := $(MODULE_CART) $(OUT)/libcart_v2.geas.so
+CHECK_CART_ROUNDS ?= 200
+SOAK_CART_ROUNDS ?= 2000
+
+$(OUT)/libcart_v2.geas.so: $(OUT)/amend-recorded.stamp
+
+cart-modules: $(CART_MODULES)
+
+test-cart: $(OUT)/test_cart $(CART_MODULES)
+	GEAS_FUZZ_ROUNDS=$(CHECK_CART_ROUNDS) ./$(OUT)/test_cart
+
+# Composite vows from Python: the geas package hands the basket to sign as a
+# Record of lists, Some, and a dict, reads every vow back as Python data,
+# parks and claims the Cart, and runs Checkout through a park mid wait.
+test-cart-python: $(RT_SO) $(MODULE_CART)
+	@if command -v python3 >/dev/null 2>&1; then \
+	    python3 interop/python/demo_cart.py; \
+	else \
+	    echo "[test-cart-python] python3 not found, skipping"; \
+	fi
+
 # Amendment end to end: the compiler builds skeleton/order_course.geas at
 # version 1 and skeleton/order_course_v2.geas at version 2, whose amends 1
 # block reads the recorded shape in skeleton/shapes, plus a version 2 with
@@ -767,10 +806,13 @@ AMEND_SAGA_DIR := $(OUT)/amend_saga_v1
 AMEND_RECORDED := $(OUT)/amend-recorded.stamp
 
 $(AMEND_RECORDED): $(GEAS) skeleton/order_course.geas skeleton/order_course_v2.geas \
+        skeleton/cart.geas skeleton/cart_v2.geas \
         skeleton/saga.geas $(T)/shapes/OrderSaga.v1.shape $(wildcard skeleton/shapes/*.shape)
 	@mkdir -p $(AMEND_SAGA_DIR)/shapes
 	$(GEAS) record skeleton/order_course.geas
 	$(GEAS) record skeleton/order_course_v2.geas
+	$(GEAS) record skeleton/cart.geas
+	$(GEAS) record skeleton/cart_v2.geas
 	cp skeleton/saga.geas $(AMEND_SAGA_DIR)/saga.geas
 	cp $(T)/shapes/OrderSaga.v1.shape $(AMEND_SAGA_DIR)/shapes/
 	$(GEAS) record $(AMEND_SAGA_DIR)/saga.geas
@@ -910,8 +952,8 @@ test-process: $(OUT)/test_process $(OUT)/libsteps.geas.so
 tsan-process: $(OUT)/test_process_tsan $(OUT)/libsteps.geas.so
 	./$(OUT)/test_process_tsan
 
-# Both dusk demos over the modules built here, see the top of the script
-test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA)
+# The dusk demos over the modules built here, see the top of the script
+test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
 	GEAS_PREBUILT=1 interop/dusk/run_demo.sh
 
 # The Python interop gate: the ctypes package in interop/python/geas/ drives
@@ -1083,7 +1125,8 @@ tsan-hardening-park: $(OUT)/test_hardening_park_tsan
 # the courses, handwritten and compiled, one gate per test and one round
 # each; soak repeats the ones whose races want many rounds
 TSAN_WORKFLOW := terms remedy cancel handoff bind_user signal workflow_park park_inflight \
-    events course course_park amend course_saga amend_saga conform store_seam store_seam_fault
+    events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
+    cart
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
@@ -1099,6 +1142,7 @@ $(eval $(call tsan_gate,amend_saga,amend-saga-modules))
 $(eval $(call tsan_gate,conform,,$(TSAN_CONFORM_ROUNDS)))
 $(eval $(call tsan_gate,store_seam,store-seam-modules))
 $(eval $(call tsan_gate,store_seam_fault,store-seam-modules))
+$(eval $(call tsan_gate,cart,$(CART_MODULES)))
 
 # ---- make soak, the long tail ----
 
@@ -1139,6 +1183,7 @@ $(eval $(call soak_test,tsan-amend-saga,test_amend_saga_tsan,30,,amend-saga-modu
 $(eval $(call soak_test,tsan-conform,test_conform_tsan,10,$(TSAN_CONFORM_ROUNDS)))
 $(eval $(call soak_test,tsan-store-seam,test_store_seam_tsan,20,,store-seam-modules))
 $(eval $(call soak_test,tsan-store-seam-fault,test_store_seam_fault_tsan,20,,store-seam-modules))
+$(eval $(call soak_test,tsan-cart,test_cart_tsan,20,,cart-modules))
 
 # The full fuzz counts and the long reuse case, one run each
 soak-conform: $(OUT)/test_conform
@@ -1151,7 +1196,10 @@ soak-reuse: $(OUT)/test_hardening_tables $(HARD_EMPTY)
 	HARD_EMPTY_MODULE=$(HARD_EMPTY) GEAS_REUSE_ROUNDS=$(SOAK_REUSE_ROUNDS) \
 	    ./$(OUT)/test_hardening_tables reuse_rounds
 
-SOAK_TESTS += soak-conform soak-course-slots soak-reuse
+soak-cart: $(OUT)/test_cart $(CART_MODULES)
+	GEAS_FUZZ_ROUNDS=$(SOAK_CART_ROUNDS) ./$(OUT)/test_cart
+
+SOAK_TESTS += soak-conform soak-course-slots soak-reuse soak-cart
 
 # make soak runs at the machine's width on its own; under a make already
 # given -j it joins that make's jobs instead
@@ -1190,10 +1238,11 @@ BRIDGE_CLIENT := interop/grpc/bridge_client.py
 BRIDGE_PAY := --module $(MODULE_PAY) --handlers $(GRPC_HANDLERS)/payment.py
 BRIDGE_SAGA := --module $(MODULE_SAGA) --handlers $(GRPC_HANDLERS)/saga.py
 BRIDGE_COURSE := --module $(MODULE_COURSE_SAGA) --handlers $(GRPC_HANDLERS)/order_course.py
+BRIDGE_CART := --module $(MODULE_CART) --handlers $(GRPC_HANDLERS)/cart.py
 
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
-    test-grpc-handoff test-supervisor test-supervisor-watch
+    test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch
 
 check-net: $(NET_GATES)
 	@echo "[check-net] ok"
@@ -1447,6 +1496,26 @@ test-grpc-saga: $(RT_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 # delivered signal in, and reads the course finished and the saga
 # Fulfilled. The server runs with a park store, so a saga resting at its
 # select parks when its stream closes and resumes at the same step.
+# Composite vows over the bridge: the cart's SignRequest carries the basket
+# record, the tier sum, and the tuple and list wrappers as messages, the
+# signature carries them back, a basket keyed twice is INVALID_ARGUMENT, and
+# the engine driven Checkout parks when its stream closes and finishes after
+# its Resume, its basket intact.
+test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
+	@$(GRPC_FIND_PY); \
+	if [ -z "$$py" ]; then \
+	    echo "[test-grpc-cart] grpcio not found, skipping (make grpc-venv)"; \
+	    exit 0; \
+	fi; \
+	parkdb=$$(mktemp target/ashparkcart_XXXXXX); \
+	$$py $(BRIDGE_SERVER) --port 50269 $(BRIDGE_CART) --park-dsn "$$parkdb" & \
+	srv=$$!; \
+	trap 'kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; rm -f "$$parkdb"' EXIT INT TERM; \
+	$$py $(BRIDGE_CLIENT) --port 50269 --cart-walk --park; \
+	code=$$?; \
+	kill $$srv 2>/dev/null; wait $$srv 2>/dev/null; \
+	exit $$code
+
 test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
@@ -1635,7 +1704,7 @@ clean:
 	rm -rf target
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan \
-    course-saga-modules boundary-modules amend-saga-modules store-seam-modules grpc-venv \
+    course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules grpc-venv \
     install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \

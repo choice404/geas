@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds the runtime, the compiler, and the two saga modules, the host driven
-# one and the engine driven one, builds both dusk demos against libgeasrt by
-# its SONAME, and runs them. Exits 0 with a skip line when dusk is not on
+# Builds the runtime, the compiler, the two saga modules, the host driven
+# one and the engine driven one, and the cart module with its composite
+# vows, builds the three dusk demos against libgeasrt by its SONAME, and
+# runs them. Exits 0 with a skip line when dusk is not on
 # PATH, so a machine without dusk still passes the gate.
 set -euo pipefail
 
@@ -11,6 +12,7 @@ OUT="$ROOT/target/geas-out"
 if ! command -v dusk >/dev/null 2>&1; then
     echo "[demo_saga_dusk] dusk not found on PATH, skipping"
     echo "[demo_course_dusk] dusk not found on PATH, skipping"
+    echo "[demo_cart_dusk] dusk not found on PATH, skipping"
     exit 0
 fi
 
@@ -23,6 +25,7 @@ if [ "${GEAS_PREBUILT:-0}" != "1" ]; then
     make compiler runtime
     target/bin/geas build skeleton/saga.geas
     target/bin/geas build skeleton/order_course.geas
+    target/bin/geas build skeleton/cart.geas
 fi
 
 # The link resolves -l:libgeasrt.so.0 through LIBRARY_PATH and the loader
@@ -36,3 +39,6 @@ dusk build interop/dusk/demo_saga.dusk
 
 dusk build interop/dusk/demo_course.dusk
 ./target/dusk-out/demo_course
+
+dusk build interop/dusk/demo_cart.dusk
+./target/dusk-out/demo_cart

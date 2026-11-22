@@ -392,12 +392,26 @@ std::string emitGoSession(const EmitLookup& lookup, std::string_view stem) {
     return out;
 }
 
+// The TypeScript type of a vow: a scalar the way the loader hands it, and a
+// composite as unknown, the spelling a composite signal parameter takes
+std::string_view tsVowType(const EmitLookup& lookup, TyId type) {
+    switch (lookup.kindOf(type)) {
+        case TyKind::Named:
+        case TyKind::List:
+        case TyKind::Map:
+        case TyKind::Tuple:
+        case TyKind::Option:
+        case TyKind::Result: return "unknown";
+        default: return tsScalar(lookup.kindOf(type));
+    }
+}
+
 // The vow fields of one TypeScript interface, optional with a note in the
 // sign request and plain in the signature
 std::string tsVowFields(const EmitLookup& lookup, const ContractShape& shape, bool isRequest) {
     std::string out;
     for (const VowDecl* vow : shape.vows) {
-        const std::string_view scalar = tsScalar(lookup.kindOf(lookup.vowType(*vow)));
+        const std::string_view scalar = tsVowType(lookup, lookup.vowType(*vow));
         if (!isRequest) {
             out.append(joined("  ", vow->name, ": ", scalar, ";\n"));
             continue;

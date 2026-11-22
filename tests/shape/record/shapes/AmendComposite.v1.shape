@@ -1,0 +1,15 @@
+geas shape 3
+contract AmendComposite
+version 1
+hash 0xa03cdebca67814bd
+course 0x0000000000000000
+shape contract AmendComposite;vow lines:L(NLine);vow tags:M(S,I);vow window:T(I,I);vow coupon:O(S);vow tier:NTier;vow outcome:R(I,S);vow spare:L(I);type Line{sku:S,qty:I};type Tier=Plain|Member(points:I);
+vow lines L(NLine)
+vow tags M(S,I)
+vow window T(I,I)
+vow coupon O(S)
+vow tier NTier
+vow outcome R(I,S)
+vow spare L(I)
+type Line {sku:S,qty:I}
+type Tier =Plain|Member(points:I)
