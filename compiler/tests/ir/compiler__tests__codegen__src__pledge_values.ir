@@ -17,29 +17,30 @@ module
     pledge row 0 add(x: Int) -> Result<Int, StepError> loose
       mangled __geas_ash_5Steps_3add_6940b539b85093c4_v1
       signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
-      body
+      lowered
+        param %0 x
         return
-          wrap Ok : Result<Int, StepError>
-            binary add : Int
-              name x : Int [local]
+          box result tag 0 : Result<Int, StepError>
+            checked add : Int
+              local %0 x : Int
               int 1 : Int
     pledge row 1 twice(x: Int) -> Result<Int, StepError> loose
       mangled __geas_ash_5Steps_5twice_6940b539b85093c4_v1
       signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
-      body
+      lowered
+        param %1 x
         return
-          wrap Ok : Result<Int, StepError>
-            binary mul : Int
-              name x : Int [local]
+          box result tag 0 : Result<Int, StepError>
+            checked mul : Int
+              local %1 x : Int
               int 2 : Int
     pledge row 2 note() -> Option<Int> loose
       mangled __geas_ash_5Steps_4note_a6bca9ba6197572c_v1
       signature ()->O(I) hash 0xa6bca9ba6197572c
-      body
+      lowered
         return
-          new Option<Int> : Option<Int>
-            arg
-              int 1 : Int
+          box option tag 1 : Option<Int>
+            int 1 : Int
     members
       add pledge 0 loose
       note pledge 2 loose
@@ -74,140 +75,150 @@ module
     pledge row 0 run(n: Int) -> Result<Int, StepError> loose
       mangled __geas_ash_6Values_3run_6940b539b85093c4_v1
       signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
-      body
-        let s
-          call : Steps [sign call]
-            member .sign : ?
-              name Steps : ?
-        let other
-          call : Steps [sign call]
-            member .sign : ?
-              name Steps : ?
-        let all
-          new List<pledge(Int) -> Result<Int, StepError>> : List<pledge(Int) -> Result<Int, StepError>>
-            arg
-              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name s : Steps [local]
-            arg
-              member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name s : Steps [local]
-            arg
-              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name other : Steps [local]
-        let mut total
+      lowered
+        param %4 n
+        let %5 s
+          sign Steps : Steps
+        let %6 other
+          sign Steps : Steps
+        let %7 all
+          deep copy : List<pledge(Int) -> Result<Int, StepError>>
+            list new tag pledge(Int) -> Result<Int, StepError> : List<pledge(Int) -> Result<Int, StepError>>
+              pledge value add : pledge(Int) -> Result<Int, StepError>
+                local %5 s : Steps
+              pledge value twice : pledge(Int) -> Result<Int, StepError>
+                local %5 s : Steps
+              pledge value add : pledge(Int) -> Result<Int, StepError>
+                local %6 other : Steps
+        let %8 total
           int 0 : Int
-        for step
-          name all : List<pledge(Int) -> Result<Int, StepError>> [local]
+        for list %9 step
+          local %7 all : List<pledge(Int) -> Result<Int, StepError>>
           do
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
-                question : Int
-                  call : Result<Int, StepError> [pledge value call]
-                    name step : pledge(Int) -> Result<Int, StepError> [local]
-                    arg
-                      name n : Int [local]
-        let picked
-          call : pledge(Int) -> Result<Int, StepError> [clause call]
-            name choose : ?
-            arg
-              name s : Steps [local]
-            arg
-              name n : Int [local]
-        let maybe
-          new Option<pledge(Int) -> Result<Int, StepError>> : Option<pledge(Int) -> Result<Int, StepError>>
-            arg
-              name picked : pledge(Int) -> Result<Int, StepError> [local]
-        let extra
+              place local %8 total : Int
+              checked add : Int
+                local %8 total : Int
+                propagate fail tag 1 returns as Result<Int, StepError> : Int
+                  copy home : Result<Int, StepError>
+                    fulfill through value : Result<Int, StepError>
+                      local %9 step : pledge(Int) -> Result<Int, StepError>
+                      local %4 n : Int
+        let %10 picked
+          clause call choose : pledge(Int) -> Result<Int, StepError>
+            local %5 s : Steps
+            local %4 n : Int
+        let %11 maybe
+          deep copy : Option<pledge(Int) -> Result<Int, StepError>>
+            box option tag 1 : Option<pledge(Int) -> Result<Int, StepError>>
+              local %10 picked : pledge(Int) -> Result<Int, StepError>
+        let %13 extra
           match : Int
-            name maybe : Option<pledge(Int) -> Result<Int, StepError>> [local]
+            local %11 maybe : Option<pledge(Int) -> Result<Int, StepError>>
             arm
-              pattern Some : Option<pledge(Int) -> Result<Int, StepError>>
-                pattern bind step : pledge(Int) -> Result<Int, StepError>
-              question : Int
-                call : Result<Int, StepError> [pledge value call]
-                  name step : pledge(Int) -> Result<Int, StepError> [local]
-                  arg
-                    int 1 : Int
+              hoist %12 step
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %12 step = v1
+              body
+              value
+                propagate fail tag 1 returns as Result<Int, StepError> : Int
+                  copy home : Result<Int, StepError>
+                    fulfill through value : Result<Int, StepError>
+                      local %12 step : pledge(Int) -> Result<Int, StepError>
+                      int 1 : Int
             arm
-              pattern None : Option<pledge(Int) -> Result<Int, StepError>>
-              int 0 : Int
-        let pair
-          new Tuple<pledge(Int) -> Result<Int, StepError>, Int> : Tuple<pledge(Int) -> Result<Int, StepError>, Int>
-            arg
-              member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name s : Steps [local]
-            arg
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
+        let %14 pair
+          deep copy : Tuple<pledge(Int) -> Result<Int, StepError>, Int>
+            tuple new : Tuple<pledge(Int) -> Result<Int, StepError>, Int>
+              pledge value add : pledge(Int) -> Result<Int, StepError>
+                local %5 s : Steps
               int 4 : Int
-        let mut table
-          map new Map<String, pledge(Int) -> Result<Int, StepError>> : Map<String, pledge(Int) -> Result<Int, StepError>>
-        assign
-          index : ?
-            name table : Map<String, pledge(Int) -> Result<Int, StepError>> [local]
-            string "other" : String
-          member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-            name other : Steps [local]
-        let found
+        let %15 table
+          deep copy : Map<String, pledge(Int) -> Result<Int, StepError>>
+            map new key String : Map<String, pledge(Int) -> Result<Int, StepError>>
+        map set
+          place local %15 table : Map<String, pledge(Int) -> Result<Int, StepError>>
+          string "other" : String
+          pledge value twice : pledge(Int) -> Result<Int, StepError>
+            local %6 other : Steps
+        let %17 found
           match : Int
-            index : Option<pledge(Int) -> Result<Int, StepError>>
-              name table : Map<String, pledge(Int) -> Result<Int, StepError>> [local]
+            map lookup copied : Option<pledge(Int) -> Result<Int, StepError>>
+              local %15 table : Map<String, pledge(Int) -> Result<Int, StepError>>
               string "other" : String
             arm
-              pattern Some : Option<pledge(Int) -> Result<Int, StepError>>
-                pattern bind step : pledge(Int) -> Result<Int, StepError>
-              question : Int
-                call : Result<Int, StepError> [pledge value call]
-                  name step : pledge(Int) -> Result<Int, StepError> [local]
-                  arg
-                    int 2 : Int
+              hoist %16 step
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %16 step = v1
+              body
+              value
+                propagate fail tag 1 returns as Result<Int, StepError> : Int
+                  copy home : Result<Int, StepError>
+                    fulfill through value : Result<Int, StepError>
+                      local %16 step : pledge(Int) -> Result<Int, StepError>
+                      int 2 : Int
             arm
-              pattern None : Option<pledge(Int) -> Result<Int, StepError>>
-              int 0 : Int
-        let note
-          member .note : pledge() -> Option<Int> [instance pledge value]
-            name s : Steps [local]
-        let seen
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
+        let %18 note
+          pledge value note : pledge() -> Option<Int>
+            local %5 s : Steps
+        let %20 seen
           match : Int
-            call : Option<Int> [pledge value call]
-              name note : pledge() -> Option<Int> [local]
+            copy home : Option<Int>
+              fulfill through value : Option<Int>
+                local %18 note : pledge() -> Option<Int>
             arm
-              pattern Some : Option<Int>
-                pattern bind v : Int
-              name v : Int [local]
+              hoist %19 v
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %19 v = v1
+              body
+              value
+                local %19 v : Int
             arm
-              pattern None : Option<Int>
-              int 0 : Int
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name s : Steps [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name other : Steps [local]
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
+        eval
+          instance break : Unit
+            local %5 s : Steps
+        eval
+          instance break : Unit
+            local %6 other : Steps
         return
-          wrap Ok : Result<Int, StepError>
-            binary add : Int
-              binary add : Int
-                binary add : Int
-                  name total : Int [local]
-                  name extra : Int [local]
-                name found : Int [local]
-              name seen : Int [local]
+          box result tag 0 : Result<Int, StepError>
+            checked add : Int
+              checked add : Int
+                checked add : Int
+                  local %8 total : Int
+                  local %13 extra : Int
+                local %17 found : Int
+              local %20 seen : Int
     clause choose(s: Steps, n: Int) -> pledge(Int) -> Result<Int, StepError>
-      body
+      lowered
+        param %2 s
+        param %3 n
         if
-          binary gt : Bool
-            name n : Int [local]
+          compare gt on Int : Bool
+            local %3 n : Int
             int 3 : Int
           then
             return
-              member .twice : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name s : Steps [local]
+              pledge value twice : pledge(Int) -> Result<Int, StepError>
+                local %2 s : Steps
         return
-          member .add : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-            name s : Steps [local]
+          pledge value add : pledge(Int) -> Result<Int, StepError>
+            local %2 s : Steps
     members
       choose clause 0 loose
       run pledge 0 loose

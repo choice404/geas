@@ -1,11 +1,10 @@
-// The Store operations lowered onto their runtime primitives. The schema
-// name is a bare identifier, resolved to the emitted descriptor entry and
-// never lowered as a value; the key and row lower against the types the
-// schema fixes. Each primitive runs in the thunk's exit convention, a status
-// other than GEAS_OK returning straight through the body, and lands its
-// Ok(...) result in the fresh temporary. The predicate forms of query live
-// in emitstorequery.cpp; this file carries the keyed operations and the
-// aggregates
+// Spelling the Store operations onto their runtime primitives. The schema
+// is the descriptor entry the op's index names, and the op's result and
+// status temporaries open before any operand, the way every Store call
+// lands. Each primitive runs in the thunk's exit convention and lands its
+// Ok(...) answer in the result temporary. This file carries the keyed
+// operations and the aggregates; the query forms and the term arrays live
+// in emitstorequery.cpp
 #include "emitc.hpp"
 #include "emittext.hpp"
 
@@ -13,184 +12,115 @@ namespace geas {
 
 namespace {
 
-constexpr std::string_view aggregateMin = "0u";
-constexpr std::string_view aggregateMax = "1u";
-constexpr std::string_view aggregateAvg = "2u";
-
 std::string unsignedText(std::int64_t value) {
     return joined(decimal(value), "u");
 }
 
-std::string_view aggregateKind(std::string_view operation) {
-    if (operation == "max") {
-        return aggregateMax;
+std::string countText(std::size_t count) {
+    return unsignedText(static_cast<std::int64_t>(count));
+}
+
+// The aggregate selector geas_store_agg_any reads
+std::string_view aggregateKind(LStoreKind kind) {
+    switch (kind) {
+        case LStoreKind::Max: return "1u";
+        case LStoreKind::Avg: return "2u";
+        default: return "0u";
     }
-    return operation == "avg" ? aggregateAvg : aggregateMin;
+}
+
+// The primitive behind a keyed operation
+std::string_view keyedPrimitive(LStoreKind kind) {
+    switch (kind) {
+        case LStoreKind::Update: return "geas_store_update";
+        case LStoreKind::Delete: return "geas_store_delete";
+        default: return "geas_store_find";
+    }
 }
 
 }  // namespace
 
-// Resolves the schema a Store call names and opens the temporaries its
-// result and status land in, nullopt after a fault
-std::optional<StoreOp> CEmitter::openStoreOp(const Expr& expr, const CallExpr& call) {
-    const auto* schemaName =
-        call.args.empty() ? nullptr : std::get_if<Identifier>(&arena().expr(call.args[0].value).kind);
-    std::size_t index = 0;
-    const std::vector<IRSchema>& schemas = contract_->schemas;
-    while (index < schemas.size() &&
-           (schemaName == nullptr || schemas[index].name != schemaName->name)) {
-        ++index;
-    }
-    if (index == schemas.size()) {
-        unsupportedAt(expr, "a Store operation on an unknown schema");
-        return std::nullopt;
-    }
-    StoreOp op{};
-    op.expr = &expr;
-    op.call = &call;
-    op.row = lookup_.ir().record(schemas[index].name);
-    op.rowType = types().named(schemas[index].name);
-    op.errorType = types().named("StoreError");
-    const bool hasKey = op.row != nullptr && !op.row->fields.empty();
-    op.keyType = hasKey ? op.row->fields[0].type : unknown();
-    op.schemaRef = joined("&", contractStem(contract_->name), "_schemas[",
-                          decimal(static_cast<std::int64_t>(index)), "]");
-    op.out = newValue();
-    op.status = freshName();
-    return op;
-}
-
-// Lands one primitive call and its status check, and types the answer
-CValue CEmitter::finishStoreOp(const StoreOp& op, std::string_view callText, TyId okType) {
-    line(joined("GeasStatus ", op.status, " = ", callText));
-    returnUnlessOk(op.status);
-    return CValue{op.out, types().result(okType, op.errorType)};
-}
-
-CValue CEmitter::genStoreOp(const Expr& expr, const CallExpr& call, std::string_view operation) {
-    const std::optional<StoreOp> op = openStoreOp(expr, call);
-    if (!op) {
+CValue CEmitter::genStoreOp(const LStoreOp& op, TyId type) {
+    const std::string schemaRef =
+        joined("&", contractStem(contract_->name), "_schemas[", decimal(op.schema), "]");
+    std::string out = newValue();
+    const std::string status = freshName();
+    if (op.fault) {
+        genFault(*op.fault);
         return badValue();
     }
-    const TyId unit = types().scalar(TyKind::Unit);
-    if (operation == "find") {
-        return genStoreKeyed(*op, "geas_store_find", false, types().option(op->rowType));
+    genStoreBody(op, schemaRef, out, status);
+    return CValue{std::move(out), type};
+}
+
+// One operation: its operands, then the primitive and its status check
+void CEmitter::genStoreBody(const LStoreOp& op, std::string_view schemaRef, std::string_view out,
+                            std::string_view status) {
+    std::string callText;
+    switch (op.kind) {
+        case LStoreKind::Find:
+        case LStoreKind::Update:
+        case LStoreKind::Delete: callText = genStoreKeyed(op, schemaRef, out); break;
+        case LStoreKind::Insert: {
+            const CValue row = genExpr(op.operands[0]);
+            callText = joined("geas_store_insert(cc, ", schemaRef, ", &", row.name, ", &", out, ");");
+            break;
+        }
+        case LStoreKind::Count:
+        case LStoreKind::Sum: callText = genStoreGrouped(op, schemaRef, out); break;
+        case LStoreKind::Min:
+        case LStoreKind::Max:
+        case LStoreKind::Avg: callText = genStoreAggregate(op, schemaRef, out); break;
+        default: genStoreQuery(op, schemaRef, out, status); return;
     }
-    if (operation == "query") {
-        return genStoreQuery(*op);
-    }
-    if (operation == "count") {
-        return genStoreCount(*op);
-    }
-    if (operation == "sum") {
-        return genStoreSum(*op);
-    }
-    if (operation == "min" || operation == "max" || operation == "avg") {
-        return genStoreAggregate(*op, operation);
-    }
-    if (operation == "insert") {
-        return genStoreInsert(*op);
-    }
-    if (operation == "update") {
-        return genStoreKeyed(*op, "geas_store_update", true, unit);
-    }
-    if (operation == "delete") {
-        return genStoreKeyed(*op, "geas_store_delete", false, unit);
-    }
-    unsupportedAt(expr, joined("the Store operation '", operation, "' in a pledge body"));
-    return badValue();
+    line(joined("GeasStatus ", status, " = ", callText));
+    returnUnlessOk(status);
 }
 
 // find, update, and delete: the primary key, then the row for an update
-CValue CEmitter::genStoreKeyed(const StoreOp& op, std::string_view primitive, bool takesRow,
-                               TyId okType) {
-    const CValue key = genExpr(op.call->args[1].value, op.keyType);
-    std::string callText = joined(primitive, "(cc, ", op.schemaRef, ", &", key.name);
-    if (takesRow) {
-        const CValue row = genExpr(op.call->args[2].value, op.rowType);
+std::string CEmitter::genStoreKeyed(const LStoreOp& op, std::string_view schemaRef,
+                                    std::string_view out) {
+    const CValue key = genExpr(op.operands[0]);
+    std::string callText = joined(keyedPrimitive(op.kind), "(cc, ", schemaRef, ", &", key.name);
+    if (op.operands.size() > 1) {
+        const CValue row = genExpr(op.operands[1]);
         callText.append(joined(", &", row.name));
     }
-    callText.append(joined(", &", op.out, ");"));
-    return finishStoreOp(op, callText, okType);
+    callText.append(joined(", &", out, ");"));
+    return callText;
 }
 
-CValue CEmitter::genStoreInsert(const StoreOp& op) {
-    const CValue row = genExpr(op.call->args[1].value, op.rowType);
-    return finishStoreOp(
-        op, joined("geas_store_insert(cc, ", op.schemaRef, ", &", row.name, ", &", op.out, ");"),
-        types().scalar(TyKind::Unit));
-}
-
-// count answers how many rows the predicate accepts without materializing
-// any of them. A predicate carrying a || rides the group aware primitive; a
-// pure && predicate keeps the where lowering
-CValue CEmitter::genStoreCount(const StoreOp& op) {
-    const StoreGroups groups = predicateGroups(op.call->args[1].value, false);
-    const TyId integer = types().scalar(TyKind::Int);
-    const std::string groupCount = unsignedText(static_cast<std::int64_t>(groups.size()));
-    if (groups.size() > 1) {
+// count and sum, a grouped predicate riding the group aware primitive and a
+// single group the where primitive. sum totals one column, an empty set
+// summing to the column's own zero
+std::string CEmitter::genStoreGrouped(const LStoreOp& op, std::string_view schemaRef,
+                                      std::string_view out) {
+    const bool isSum = op.kind == LStoreKind::Sum;
+    const std::string head =
+        isSum ? joined("(cc, ", schemaRef, ", ", unsignedText(op.column), ", ")
+              : joined("(cc, ", schemaRef, ", ");
+    const std::string_view name = isSum ? "geas_store_sum" : "geas_store_count";
+    if (op.isGrouped) {
         std::string lengths;
-        const std::string terms = genGroupArrays(op, groups, lengths);
-        return finishStoreOp(op,
-                             joined("geas_store_count_any(cc, ", op.schemaRef, ", ", terms, ", ",
-                                    lengths, ", ", groupCount, ", &", op.out, ");"),
-                             integer);
+        const std::string terms = genGroupArrays(op, lengths);
+        return joined(name, "_any", head, terms, ", ", lengths, ", ", countText(op.groups.size()),
+                      ", &", out, ");");
     }
-    const std::string terms = genTermArray(op, groups.front());
-    const std::string termCount = unsignedText(static_cast<std::int64_t>(groups.front().size()));
-    return finishStoreOp(op,
-                         joined("geas_store_count_where(cc, ", op.schemaRef, ", ", terms, ", ",
-                                termCount, ", &", op.out, ");"),
-                         integer);
+    const std::string terms = genTermArray(op.groups.front());
+    return joined(name, "_where", head, terms, ", ", countText(op.groups.front().size()), ", &",
+                  out, ");");
 }
 
-// sum totals one column over the rows the predicate accepts. The value is
-// the column's own scalar, and an empty set sums to the column's own zero
-CValue CEmitter::genStoreSum(const StoreOp& op) {
-    const std::optional<FieldSlot> column = columnOf(op, op.call->args[1].value);
-    if (!column) {
-        unsupportedAt(*op.expr, "a Store.sum on an unknown column");
-        return badValue();
-    }
-    const StoreGroups groups = predicateGroups(op.call->args[2].value, false);
-    const std::string head = joined("(cc, ", op.schemaRef, ", ", unsignedText(column->index), ", ");
-    if (groups.size() > 1) {
-        std::string lengths;
-        const std::string terms = genGroupArrays(op, groups, lengths);
-        const std::string groupCount = unsignedText(static_cast<std::int64_t>(groups.size()));
-        return finishStoreOp(op,
-                             joined("geas_store_sum_any", head, terms, ", ", lengths, ", ",
-                                    groupCount, ", &", op.out, ");"),
-                             column->type);
-    }
-    const std::string terms = genTermArray(op, groups.front());
-    const std::string termCount = unsignedText(static_cast<std::int64_t>(groups.front().size()));
-    return finishStoreOp(
-        op, joined("geas_store_sum_where", head, terms, ", ", termCount, ", &", op.out, ");"),
-        column->type);
-}
-
-// min, max, and avg aggregate one column over the rows the predicate
-// accepts. The predicate always rides the one group aware primitive, a pure
-// && predicate being a single group. The answer is an Option the runtime
-// fills Some on a match and None on the empty set, and avg answers a Float
-// even over an Int column
-CValue CEmitter::genStoreAggregate(const StoreOp& op, std::string_view operation) {
-    const std::optional<FieldSlot> column = columnOf(op, op.call->args[1].value);
-    if (!column) {
-        unsupportedAt(*op.expr, "a Store aggregate on an unknown column");
-        return badValue();
-    }
-    const StoreGroups groups = predicateGroups(op.call->args[2].value, false);
+// min, max, and avg always ride the one group aware primitive, a pure &&
+// predicate being a single group; the runtime fills Some on a match and
+// None on the empty set
+std::string CEmitter::genStoreAggregate(const LStoreOp& op, std::string_view schemaRef,
+                                        std::string_view out) {
     std::string lengths;
-    const std::string terms = genGroupArrays(op, groups, lengths);
-    const std::string groupCount = unsignedText(static_cast<std::int64_t>(groups.size()));
-    const TyId answer = operation == "avg" ? types().scalar(TyKind::Float) : column->type;
-    return finishStoreOp(op,
-                         joined("geas_store_agg_any(cc, ", op.schemaRef, ", ",
-                                aggregateKind(operation), ", ", unsignedText(column->index), ", ",
-                                terms, ", ", lengths, ", ", groupCount, ", &", op.out, ");"),
-                         types().option(answer));
+    const std::string terms = genGroupArrays(op, lengths);
+    return joined("geas_store_agg_any(cc, ", schemaRef, ", ", aggregateKind(op.kind), ", ",
+                  unsignedText(op.column), ", ", terms, ", ", lengths, ", ",
+                  countText(op.groups.size()), ", &", out, ");");
 }
 
 }  // namespace geas

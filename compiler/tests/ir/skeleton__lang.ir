@@ -25,1093 +25,1172 @@ module
     pledge row 0 sum_list(xs: List<Int>) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_8sum_list_a661d48a150559de_v1
       signature (L(I))->R(I,I) hash 0xa661d48a150559de
-      body
-        let mut total
+      lowered
+        param %6 xs
+        let %7 total
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %8 x
+          local %6 xs : List<Int>
           do
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
-                name x : Int [local]
+              place local %7 total : Int
+              checked add : Int
+                local %7 total : Int
+                local %8 x : Int
         return
-          wrap Ok : Result<Int, Int>
-            name total : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %7 total : Int
     pledge row 1 classify(n: Int) -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_8classify_e927eb6d4a754125_v1
       signature (I)->R(S,I) hash 0xe927eb6d4a754125
-      body
-        let g: Grade
-          match : Grade
-            binary lt : Bool
-              name n : Int [local]
-              int 0 : Int
+      lowered
+        param %9 n
+        let %10 g
+          deep copy : Grade
+            match : Grade
+              compare lt on Int : Bool
+                local %9 n : Int
+                int 0 : Int
+              arm
+                test equal scalar v0 on Bool
+                  bool true : Bool
+                body
+                value
+                  variant new tag 1 fields 1 : Grade
+                    string "neg" : String
+              arm
+                test equal scalar v0 on Bool
+                  bool false : Bool
+                body
+                value
+                  variant new tag 0 fields 1 : Grade
+                    local %9 n : Int
+        eval
+          match : _
+            local %10 g : Grade
             arm
-              pattern literal : Bool
-                bool true : Bool
-              call : Grade [variant call]
-                name Fail : ?
-                arg
-                  string "neg" : String
-            arm
-              pattern literal : Bool
-                bool false : Bool
-              call : Grade [variant call]
-                name Pass : ?
-                arg
-                  name n : Int [local]
-        expr
-          match : Unit
-            name g : Grade [local]
-            arm
-              pattern variant Pass : Grade
-                pattern bind s : Int
-              block
-                let mut p
-                  record Point : Point
-                    field x
-                      name s : Int [local]
-                    field y
-                      int 0 : Int
+              hoist %11 s
+              test tag v0 is 0
+              v1 = field 0 of v0
+              bind %11 s = v1
+              body
+                let %12 p
+                  deep copy : Point
+                    record new slots 2 : Point
+                      slot 0
+                        local %11 s : Int
+                      slot 1
+                        int 0 : Int
                 assign
-                  member .y : ?
-                    name p : Point [local]
-                  binary add : Int
-                    member .x : Int [record field]
-                      name p : Point [local]
+                  place field 1 : Int
+                    place local %12 p : Point
+                  checked add : Int
+                    field 0 : Int
+                      local %12 p : Point
                     int 1 : Int
                 if
-                  binary gt : Bool
-                    member .y : Int [record field]
-                      name p : Point [local]
+                  compare gt on Int : Bool
+                    field 1 : Int
+                      local %12 p : Point
                     int 10 : Int
                   then
                     return
-                      wrap Ok : Result<String, Int>
+                      box result tag 0 : Result<String, Int>
                         string "big" : String
                 return
-                  wrap Ok : Result<String, Int>
+                  box result tag 0 : Result<String, Int>
                     string "small" : String
             arm
-              pattern variant Fail : Grade
-                pattern bind reason : String
-              block
+              hoist %13 reason
+              test tag v0 is 1
+              v1 = field 0 of v0
+              bind %13 reason = v1
+              body
                 return
-                  wrap Err : Result<String, Int>
+                  box result tag 1 : Result<String, Int>
                     int 1 : Int
             arm
-              pattern bind Skip : Grade
-              block
+              test tag v0 is 2
+              body
                 return
-                  wrap Ok : Result<String, Int>
+                  box result tag 0 : Result<String, Int>
                     string "skip" : String
         return
-          wrap Err : Result<String, Int>
+          box result tag 1 : Result<String, Int>
             int 9 : Int
     pledge row 2 fizz(n: Int) -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_4fizz_e927eb6d4a754125_v1
       signature (I)->R(S,I) hash 0xe927eb6d4a754125
-      body
+      lowered
+        param %14 n
         if
-          binary lt : Bool
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %14 n : Int
             int 0 : Int
           then
             return
-              wrap Err : Result<String, Int>
-                unary neg : Int
-                  name n : Int [local]
-        let mut i
+              box result tag 1 : Result<String, Int>
+                checked negate : Int
+                  local %14 n : Int
+        let %15 i
           int 0 : Int
-        let mut out
+        let %16 out
           string "" : String
         while
-          binary lt : Bool
-            name i : Int [local]
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %15 i : Int
+            local %14 n : Int
           do
             assign
-              name i : Int [local]
-              binary add : Int
-                name i : Int [local]
+              place local %15 i : Int
+              checked add : Int
+                local %15 i : Int
                 int 1 : Int
             if
-              binary eq : Bool
-                binary mod : Int
-                  name i : Int [local]
+              equal scalar : Bool
+                checked mod least guard : Int
+                  local %15 i : Int
                   int 3 : Int
                 int 0 : Int
               then
                 assign
-                  name out : String [local]
-                  binary add : String
-                    name out : String [local]
+                  place local %16 out : String
+                  concat string : String
+                    local %16 out : String
                     string "f" : String
                 continue
             assign
-              name out : String [local]
-              binary add : String
-                name out : String [local]
+              place local %16 out : String
+              concat string : String
+                local %16 out : String
                 string "." : String
         return
-          wrap Ok : Result<String, Int>
-            name out : String [local]
+          box result tag 0 : Result<String, Int>
+            local %16 out : String
     pledge row 3 find(xs: List<Int>, want: Int) -> Result<Bool, Int> loose
       mangled __geas_ash_12LangGauntlet_4find_2cb9006c2d55788c_v1
       signature (L(I),I)->R(B,I) hash 0x2cb9006c2d55788c
-      body
-        let mut hit
+      lowered
+        param %17 xs
+        param %18 want
+        let %19 hit
           bool false : Bool
-        for x
-          name xs : List<Int> [local]
+        for list %20 x
+          local %17 xs : List<Int>
           do
             if
-              binary eq : Bool
-                name x : Int [local]
-                name want : Int [local]
+              equal scalar : Bool
+                local %20 x : Int
+                local %18 want : Int
               then
                 assign
-                  name hit : Bool [local]
+                  place local %19 hit : Bool
                   bool true : Bool
                 break
         return
-          wrap Ok : Result<Bool, Int>
-            name hit : Bool [local]
+          box result tag 0 : Result<Bool, Int>
+            local %19 hit : Bool
     pledge row 4 pick(i: Int) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_4pick_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let mut ys
-          list : List<Int>
-            int 10 : Int
-            int 20 : Int
-            int 30 : Int
+      lowered
+        param %21 i
+        let %22 ys
+          deep copy : List<Int>
+            list new tag Int : List<Int>
+              int 10 : Int
+              int 20 : Int
+              int 30 : Int
         assign
-          index : ?
-            name ys : List<Int> [local]
+          place list checked : Int
+            place local %22 ys : List<Int>
             int 1 : Int
           int 21 : Int
         return
-          wrap Ok : Result<Int, Int>
-            index : Int
-              name ys : List<Int> [local]
-              name i : Int [local]
+          box result tag 0 : Result<Int, Int>
+            list index checked : Int
+              local %22 ys : List<Int>
+              local %21 i : Int
     pledge row 5 head_doubled(xs: List<Int>) -> Option<Int> loose
       mangled __geas_ash_12LangGauntlet_12head_doubled_a4953c25fab4fe16_v1
       signature (L(I))->O(I) hash 0xa4953c25fab4fe16
-      body
-        let mut found: Option<Int>
-          none : Option<Int>
-        for x
-          name xs : List<Int> [local]
+      lowered
+        param %23 xs
+        let %24 found
+          deep copy : Option<Int>
+            none : Option<Int>
+        for list %25 x
+          local %23 xs : List<Int>
           do
             assign
-              name found : Option<Int> [local]
-              wrap Some : Option<Int>
-                name x : Int [local]
+              place local %24 found : Option<Int>
+              deep copy : Option<Int>
+                box option tag 1 : Option<Int>
+                  local %25 x : Int
             break
-        let h
-          question : Int
-            name found : Option<Int> [local]
+        let %26 h
+          propagate fail tag 0 returns as Option<Int> : Int
+            local %24 found : Option<Int>
         return
-          wrap Some : Option<Int>
-            binary mul : Int
-              name h : Int [local]
+          box option tag 1 : Option<Int>
+            checked mul : Int
+              local %26 h : Int
               int 2 : Int
     pledge row 6 nest(n: Int) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_4nest_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let r: Result<Int, Int>
-          match : Result<Int, Int>
-            name n : Int [local]
-            arm
-              pattern literal : Int
-                int 0 : Int
-              wrap Err : Result<Int, Int>
-                int 0 : Int
-            arm
-              pattern _ : Int
-              wrap Ok : Result<Int, Int>
-                name n : Int [local]
-        let v: Int
+      lowered
+        param %27 n
+        let %28 r
+          deep copy : Result<Int, Int>
+            match : Result<Int, Int>
+              local %27 n : Int
+              arm
+                test equal scalar v0 on Int
+                  int 0 : Int
+                body
+                value
+                  box result tag 1 : Result<Int, Int>
+                    int 0 : Int
+              arm
+                always
+                body
+                value
+                  box result tag 0 : Result<Int, Int>
+                    local %27 n : Int
+        let %31 v
           match : Int
-            name r : Result<Int, Int> [local]
+            local %28 r : Result<Int, Int>
             arm
-              pattern Ok : Result<Int, Int>
-                pattern bind x : Int
-              match : Int
-                binary gt : Bool
-                  name x : Int [local]
-                  int 5 : Int
-                arm
-                  pattern literal : Bool
-                    bool true : Bool
-                  binary mul : Int
-                    name x : Int [local]
-                    int 10 : Int
-                arm
-                  pattern literal : Bool
-                    bool false : Bool
-                  name x : Int [local]
+              hoist %29 x
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %29 x = v1
+              body
+              value
+                match : Int
+                  compare gt on Int : Bool
+                    local %29 x : Int
+                    int 5 : Int
+                  arm
+                    test equal scalar v0 on Bool
+                      bool true : Bool
+                    body
+                    value
+                      checked mul : Int
+                        local %29 x : Int
+                        int 10 : Int
+                  arm
+                    test equal scalar v0 on Bool
+                      bool false : Bool
+                    body
+                    value
+                      local %29 x : Int
             arm
-              pattern Err : Result<Int, Int>
-                pattern bind e : Int
-              name e : Int [local]
+              hoist %30 e
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %30 e = v1
+              body
+              value
+                local %30 e : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              name v : Int [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              local %31 v : Int
               int 1 : Int
     pledge row 7 deep(n: Int) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_4deep_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let w: Result<Option<Int>, Int>
-          match : Result<Option<Int>, Int>
-            name n : Int [local]
+      lowered
+        param %32 n
+        let %33 w
+          deep copy : Result<Option<Int>, Int>
+            match : Result<Option<Int>, Int>
+              local %32 n : Int
+              arm
+                test equal scalar v0 on Int
+                  int 0 : Int
+                body
+                value
+                  box result tag 1 : Result<Option<Int>, Int>
+                    int 5 : Int
+              arm
+                test equal scalar v0 on Int
+                  int 1 : Int
+                body
+                value
+                  box result tag 0 : Result<Option<Int>, Int>
+                    none : Option<Int>
+              arm
+                always
+                body
+                value
+                  box result tag 0 : Result<Option<Int>, Int>
+                    box option tag 1 : Option<Int>
+                      local %32 n : Int
+        eval
+          match : _
+            local %33 w : Result<Option<Int>, Int>
             arm
-              pattern literal : Int
-                int 0 : Int
-              wrap Err : Result<Option<Int>, Int>
-                int 5 : Int
-            arm
-              pattern literal : Int
-                int 1 : Int
-              wrap Ok : Result<Option<Int>, Int>
-                none : Option<Int>
-            arm
-              pattern _ : Int
-              wrap Ok : Result<Option<Int>, Int>
-                wrap Some : Option<Int>
-                  name n : Int [local]
-        expr
-          match : Unit
-            name w : Result<Option<Int>, Int> [local]
-            arm
-              pattern Ok : Result<Option<Int>, Int>
-                pattern Some : Option<Int>
-                  pattern bind x : Int
-              block
+              hoist %34 x
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 1
+              v2 = unbox v1
+              bind %34 x = v2
+              body
                 return
-                  wrap Ok : Result<Int, Int>
-                    binary add : Int
-                      name x : Int [local]
+                  box result tag 0 : Result<Int, Int>
+                    checked add : Int
+                      local %34 x : Int
                       int 1 : Int
             arm
-              pattern Ok : Result<Option<Int>, Int>
-                pattern None : Option<Int>
-              block
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 0
+              body
                 return
-                  wrap Ok : Result<Int, Int>
+                  box result tag 0 : Result<Int, Int>
                     int 0 : Int
             arm
-              pattern _ : Result<Option<Int>, Int>
-              block
+              always
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 7 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 8 misc(flag: Bool) -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_4misc_c68c66699cd1cb02_v1
       signature (B)->R(S,I) hash 0xc68c66699cd1cb02
-      body
-        let bt: Byte
+      lowered
+        param %35 flag
+        let %36 bt
           int 7 : Byte
-        let u: UInt
+        let %37 u
           int 9 : UInt
-        let ch: Char
+        let %38 ch
           char 120 : Char
-        let t
-          tuple : Tuple<Int, String>
-            int 1 : Int
-            string "one" : String
-        let t2
-          tuple : Tuple<Int, String>
-            int 1 : Int
-            string "one" : String
-        let mut acc
+        let %39 t
+          deep copy : Tuple<Int, String>
+            tuple new : Tuple<Int, String>
+              int 1 : Int
+              string "one" : String
+        let %40 t2
+          deep copy : Tuple<Int, String>
+            tuple new : Tuple<Int, String>
+              int 1 : Int
+              string "one" : String
+        let %41 acc
           string "" : String
         if
-          binary eq : Bool
-            name t : Tuple<Int, String> [local]
-            name t2 : Tuple<Int, String> [local]
+          equal deep : Bool
+            local %39 t : Tuple<Int, String>
+            local %40 t2 : Tuple<Int, String>
           then
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "t" : String
         if
-          binary eq : Bool
-            name ch : Char [local]
+          equal scalar : Bool
+            local %38 ch : Char
             char 120 : Char
           then
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "c" : String
         if
-          binary eq : Bool
-            name bt : Byte [local]
+          equal scalar : Bool
+            local %36 bt : Byte
             int 7 : Byte
           then
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "b" : String
         if
-          binary eq : Bool
-            name u : UInt [local]
+          equal scalar : Bool
+            local %37 u : UInt
             int 9 : UInt
           then
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "u" : String
-        let g
-          name Skip : Grade [variant value]
+        let %42 g
+          deep copy : Grade
+            variant new tag 2 fields 0 : Grade
         if
-          binary eq : Bool
-            name g : Grade [local]
-            name Skip : Grade [variant value]
+          equal deep : Bool
+            local %42 g : Grade
+            variant new tag 2 fields 0 : Grade
           then
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "s" : String
         while
           bool false : Bool
           do
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "never" : String
-        let empty: List<Int>
-          list : List<Int>
-        for z
-          name empty : List<Int> [local]
+        let %43 empty
+          deep copy : List<Int>
+            list new tag Int : List<Int>
+        for list %44 z
+          local %43 empty : List<Int>
           do
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
+              place local %41 acc : String
+              concat string : String
+                local %41 acc : String
                 string "never" : String
         if
-          unary not : Bool
-            name flag : Bool [local]
+          not : Bool
+            local %35 flag : Bool
           then
             return
-              wrap Err : Result<String, Int>
+              box result tag 1 : Result<String, Int>
                 int 2 : Int
-        let msg
-          wrap mut : String
-            name greeting : String [vow]
+        let %45 msg
+          vow greeting borrowed : String
         return
-          wrap Ok : Result<String, Int>
-            binary add : String
-              binary add : String
-                name msg : String [local]
+          box result tag 0 : Result<String, Int>
+            concat string : String
+              concat string : String
+                local %45 msg : String
                 string ":" : String
-              name acc : String [local]
+              local %41 acc : String
     pledge row 9 guard(xs: List<Int>, i: Int) -> Result<Bool, Int> loose
       mangled __geas_ash_12LangGauntlet_5guard_2cb9006c2d55788c_v1
       signature (L(I),I)->R(B,I) hash 0x2cb9006c2d55788c
-      body
+      lowered
+        param %46 xs
+        param %47 i
         return
-          wrap Ok : Result<Bool, Int>
-            binary and : Bool
-              binary and : Bool
-                binary ge : Bool
-                  name i : Int [local]
+          box result tag 0 : Result<Bool, Int>
+            and then : Bool
+              and then : Bool
+                compare ge on Int : Bool
+                  local %47 i : Int
                   int 0 : Int
-                binary lt : Bool
-                  name i : Int [local]
+                compare lt on Int : Bool
+                  local %47 i : Int
                   int 3 : Int
-              binary eq : Bool
-                index : Int
-                  name xs : List<Int> [local]
-                  name i : Int [local]
+              equal scalar : Bool
+                list index checked : Int
+                  local %46 xs : List<Int>
+                  local %47 i : Int
                 int 0 : Int
     pledge row 10 orguard(xs: List<Int>, i: Int) -> Result<Bool, Int> loose
       mangled __geas_ash_12LangGauntlet_7orguard_2cb9006c2d55788c_v1
       signature (L(I),I)->R(B,I) hash 0x2cb9006c2d55788c
-      body
+      lowered
+        param %48 xs
+        param %49 i
         return
-          wrap Ok : Result<Bool, Int>
-            binary or : Bool
-              binary ge : Bool
-                name i : Int [local]
+          box result tag 0 : Result<Bool, Int>
+            or else : Bool
+              compare ge on Int : Bool
+                local %49 i : Int
                 int 3 : Int
-              binary eq : Bool
-                index : Int
-                  name xs : List<Int> [local]
-                  name i : Int [local]
+              equal scalar : Bool
+                list index checked : Int
+                  local %48 xs : List<Int>
+                  local %49 i : Int
                 int 0 : Int
     pledge row 11 rec_copy() -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_8rec_copy_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let mut p
-          record Point : Point
-            field x
-              int 1 : Int
-            field y
-              int 2 : Int
-        let mut q
-          name p : Point [local]
+      lowered
+        let %50 p
+          deep copy : Point
+            record new slots 2 : Point
+              slot 0
+                int 1 : Int
+              slot 1
+                int 2 : Int
+        let %51 q
+          deep copy : Point
+            local %50 p : Point
         assign
-          member .x : ?
-            name q : Point [local]
+          place field 0 : Int
+            place local %51 q : Point
           int 99 : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              binary mul : Int
-                member .x : Int [record field]
-                  name p : Point [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              checked mul : Int
+                field 0 : Int
+                  local %50 p : Point
                 int 100 : Int
-              member .x : Int [record field]
-                name q : Point [local]
+              field 0 : Int
+                local %51 q : Point
     pledge row 12 list_copy() -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_9list_copy_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let mut a
-          list : List<Int>
-            int 1 : Int
-            int 2 : Int
-            int 3 : Int
-        let mut b
-          name a : List<Int> [local]
+      lowered
+        let %52 a
+          deep copy : List<Int>
+            list new tag Int : List<Int>
+              int 1 : Int
+              int 2 : Int
+              int 3 : Int
+        let %53 b
+          deep copy : List<Int>
+            local %52 a : List<Int>
         assign
-          index : ?
-            name b : List<Int> [local]
+          place list checked : Int
+            place local %53 b : List<Int>
             int 0 : Int
           int 99 : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              binary mul : Int
-                index : Int
-                  name a : List<Int> [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              checked mul : Int
+                list index checked : Int
+                  local %52 a : List<Int>
                   int 0 : Int
                 int 100 : Int
-              index : Int
-                name b : List<Int> [local]
+              list index checked : Int
+                local %53 b : List<Int>
                 int 0 : Int
     pledge row 13 nested_copy() -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_11nested_copy_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let mut outer
-          list : List<List<Int>>
-            list : List<Int>
-              int 1 : Int
-              int 2 : Int
-            list : List<Int>
-              int 3 : Int
-              int 4 : Int
-        let mut row
-          index : List<Int>
-            name outer : List<List<Int>> [local]
-            int 0 : Int
+      lowered
+        let %54 outer
+          deep copy : List<List<Int>>
+            list new tag List<Int> : List<List<Int>>
+              list new tag Int : List<Int>
+                int 1 : Int
+                int 2 : Int
+              list new tag Int : List<Int>
+                int 3 : Int
+                int 4 : Int
+        let %55 row
+          deep copy : List<Int>
+            deep copy : List<Int>
+              list index checked : List<Int>
+                local %54 outer : List<List<Int>>
+                int 0 : Int
         assign
-          index : ?
-            name row : List<Int> [local]
+          place list checked : Int
+            place local %55 row : List<Int>
             int 0 : Int
           int 99 : Int
-        let check
-          index : List<Int>
-            name outer : List<List<Int>> [local]
-            int 0 : Int
+        let %56 check
+          deep copy : List<Int>
+            deep copy : List<Int>
+              list index checked : List<Int>
+                local %54 outer : List<List<Int>>
+                int 0 : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              binary mul : Int
-                index : Int
-                  name check : List<Int> [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              checked mul : Int
+                list index checked : Int
+                  local %56 check : List<Int>
                   int 0 : Int
                 int 100 : Int
-              index : Int
-                name row : List<Int> [local]
+              list index checked : Int
+                local %55 row : List<Int>
                 int 0 : Int
     pledge row 14 map_probe(k: String) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_9map_probe_029bb8b0d37e9f59_v1
       signature (S)->R(I,I) hash 0x029bb8b0d37e9f59
-      body
-        let mut ages
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name ages : Map<String, Int> [local]
-            string "ada" : String
+      lowered
+        param %57 k
+        let %58 ages
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %58 ages : Map<String, Int>
+          string "ada" : String
           int 36 : Int
-        assign
-          index : ?
-            name ages : Map<String, Int> [local]
-            string "bob" : String
+        map set
+          place local %58 ages : Map<String, Int>
+          string "bob" : String
           int 40 : Int
-        assign
-          index : ?
-            name ages : Map<String, Int> [local]
-            string "ada" : String
+        map set
+          place local %58 ages : Map<String, Int>
+          string "ada" : String
           int 37 : Int
-        expr
-          match : Unit
-            index : Option<Int>
-              name ages : Map<String, Int> [local]
-              name k : String [local]
+        eval
+          match : _
+            map lookup copied : Option<Int>
+              local %58 ages : Map<String, Int>
+              local %57 k : String
             arm
-              pattern Some : Option<Int>
-                pattern bind v : Int
-              block
+              hoist %59 v
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %59 v = v1
+              body
                 return
-                  wrap Ok : Result<Int, Int>
-                    name v : Int [local]
+                  box result tag 0 : Result<Int, Int>
+                    local %59 v : Int
             arm
-              pattern None : Option<Int>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 404 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 15 map_copy() -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_8map_copy_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let mut a
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name a : Map<String, Int> [local]
-            string "x" : String
+      lowered
+        let %60 a
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %60 a : Map<String, Int>
+          string "x" : String
           int 1 : Int
-        let mut b
-          name a : Map<String, Int> [local]
-        assign
-          index : ?
-            name b : Map<String, Int> [local]
-            string "x" : String
+        let %61 b
+          deep copy : Map<String, Int>
+            local %60 a : Map<String, Int>
+        map set
+          place local %61 b : Map<String, Int>
+          string "x" : String
           int 99 : Int
-        expr
-          match : Unit
-            index : Option<Int>
-              name a : Map<String, Int> [local]
+        eval
+          match : _
+            map lookup copied : Option<Int>
+              local %60 a : Map<String, Int>
               string "x" : String
             arm
-              pattern Some : Option<Int>
-                pattern bind x : Int
-              block
-                expr
-                  match : Unit
-                    index : Option<Int>
-                      name b : Map<String, Int> [local]
-                      string "x" : String
-                    arm
-                      pattern Some : Option<Int>
-                        pattern bind y : Int
-                      block
-                        return
-                          wrap Ok : Result<Int, Int>
-                            binary add : Int
-                              binary mul : Int
-                                name x : Int [local]
-                                int 100 : Int
-                              name y : Int [local]
-                    arm
-                      pattern None : Option<Int>
-                      block
-                        return
-                          wrap Err : Result<Int, Int>
-                            int 2 : Int
+              hoist %62 x
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %62 x = v1
+              body
+              value
+                match : _
+                  map lookup copied : Option<Int>
+                    local %61 b : Map<String, Int>
+                    string "x" : String
+                  arm
+                    hoist %63 y
+                    test tag v0 is 1
+                    v1 = unbox v0
+                    bind %63 y = v1
+                    body
+                      return
+                        box result tag 0 : Result<Int, Int>
+                          checked add : Int
+                            checked mul : Int
+                              local %62 x : Int
+                              int 100 : Int
+                            local %63 y : Int
+                  arm
+                    test tag v0 is 0
+                    body
+                      return
+                        box result tag 1 : Result<Int, Int>
+                          int 2 : Int
             arm
-              pattern None : Option<Int>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 1 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 16 tally_count(k: String) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_11tally_count_029bb8b0d37e9f59_v1
       signature (S)->R(I,I) hash 0x029bb8b0d37e9f59
-      body
-        let mut m
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "a" : String
+      lowered
+        param %64 k
+        let %65 m
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %65 m : Map<String, Int>
+          string "a" : String
           int 5 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "b" : String
+        map set
+          place local %65 m : Map<String, Int>
+          string "b" : String
           int 6 : Int
-        let t
-          record Tally : Tally
-            field label
-              string "t" : String
-            field counts
-              name m : Map<String, Int> [local]
-        let c
-          member .counts : Map<String, Int> [record field]
-            name t : Tally [local]
-        expr
-          match : Unit
-            index : Option<Int>
-              name c : Map<String, Int> [local]
-              name k : String [local]
+        let %66 t
+          deep copy : Tally
+            record new slots 2 : Tally
+              slot 0
+                string "t" : String
+              slot 1
+                local %65 m : Map<String, Int>
+        let %67 c
+          deep copy : Map<String, Int>
+            deep copy : Map<String, Int>
+              field 1 : Map<String, Int>
+                local %66 t : Tally
+        eval
+          match : _
+            map lookup copied : Option<Int>
+              local %67 c : Map<String, Int>
+              local %64 k : String
             arm
-              pattern Some : Option<Int>
-                pattern bind v : Int
-              block
+              hoist %68 v
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %68 v = v1
+              body
                 return
-                  wrap Ok : Result<Int, Int>
-                    name v : Int [local]
+                  box result tag 0 : Result<Int, Int>
+                    local %68 v : Int
             arm
-              pattern None : Option<Int>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 404 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 17 map_int(k: Int) -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_7map_int_e927eb6d4a754125_v1
       signature (I)->R(S,I) hash 0xe927eb6d4a754125
-      body
-        let mut names
-          map new Map<Int, String> : Map<Int, String>
-        assign
-          index : ?
-            name names : Map<Int, String> [local]
-            int 1 : Int
+      lowered
+        param %69 k
+        let %70 names
+          deep copy : Map<Int, String>
+            map new key Int : Map<Int, String>
+        map set
+          place local %70 names : Map<Int, String>
+          int 1 : Int
           string "one" : String
-        assign
-          index : ?
-            name names : Map<Int, String> [local]
-            int 2 : Int
+        map set
+          place local %70 names : Map<Int, String>
+          int 2 : Int
           string "two" : String
-        expr
-          match : Unit
-            index : Option<String>
-              name names : Map<Int, String> [local]
-              name k : Int [local]
+        eval
+          match : _
+            map lookup copied : Option<String>
+              local %70 names : Map<Int, String>
+              local %69 k : Int
             arm
-              pattern Some : Option<String>
-                pattern bind s : String
-              block
+              hoist %71 s
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %71 s = v1
+              body
                 return
-                  wrap Ok : Result<String, Int>
-                    name s : String [local]
+                  box result tag 0 : Result<String, Int>
+                    local %71 s : String
             arm
-              pattern None : Option<String>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<String, Int>
+                  box result tag 1 : Result<String, Int>
                     int 0 : Int
         return
-          wrap Err : Result<String, Int>
+          box result tag 1 : Result<String, Int>
             int 9 : Int
     pledge row 18 snapshot() -> Result<Map<String, Int>, Int> loose
       mangled __geas_ash_12LangGauntlet_8snapshot_04ae3fb8168d80c7_v1
       signature ()->R(M(S,I),I) hash 0x04ae3fb8168d80c7
-      body
-        let mut m
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "ada" : String
+      lowered
+        let %72 m
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %72 m : Map<String, Int>
+          string "ada" : String
           int 1 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "bob" : String
+        map set
+          place local %72 m : Map<String, Int>
+          string "bob" : String
           int 2 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "ada" : String
+        map set
+          place local %72 m : Map<String, Int>
+          string "ada" : String
           int 3 : Int
         return
-          wrap Ok : Result<Map<String, Int>, Int>
-            name m : Map<String, Int> [local]
+          box result tag 0 : Result<Map<String, Int>, Int>
+            local %72 m : Map<String, Int>
     pledge row 19 tally(names: List<String>) -> Result<Map<String, Int>, Int> loose
       mangled __geas_ash_12LangGauntlet_5tally_f33b080171a9babb_v1
       signature (L(S))->R(M(S,I),I) hash 0xf33b080171a9babb
-      body
-        let mut counts
-          map new Map<String, Int> : Map<String, Int>
-        for n
-          name names : List<String> [local]
+      lowered
+        param %73 names
+        let %74 counts
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        for list %75 n
+          local %73 names : List<String>
           do
-            expr
-              match : Unit
-                index : Option<Int>
-                  name counts : Map<String, Int> [local]
-                  name n : String [local]
+            eval
+              match : _
+                map lookup copied : Option<Int>
+                  local %74 counts : Map<String, Int>
+                  local %75 n : String
                 arm
-                  pattern Some : Option<Int>
-                    pattern bind c : Int
-                  block
-                    assign
-                      index : ?
-                        name counts : Map<String, Int> [local]
-                        name n : String [local]
-                      binary add : Int
-                        name c : Int [local]
+                  hoist %76 c
+                  test tag v0 is 1
+                  v1 = unbox v0
+                  bind %76 c = v1
+                  body
+                    map set
+                      place local %74 counts : Map<String, Int>
+                      local %75 n : String
+                      checked add : Int
+                        local %76 c : Int
                         int 1 : Int
                 arm
-                  pattern None : Option<Int>
-                  block
-                    assign
-                      index : ?
-                        name counts : Map<String, Int> [local]
-                        name n : String [local]
+                  test tag v0 is 0
+                  body
+                    map set
+                      place local %74 counts : Map<String, Int>
+                      local %75 n : String
                       int 1 : Int
         return
-          wrap Ok : Result<Map<String, Int>, Int>
-            name counts : Map<String, Int> [local]
+          box result tag 0 : Result<Map<String, Int>, Int>
+            local %74 counts : Map<String, Int>
     pledge row 20 merge_counts(a: Map<String, Int>, b: Map<String, Int>) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_12merge_counts_6290c549c09174d6_v1
       signature (M(S,I),M(S,I))->R(I,I) hash 0x6290c549c09174d6
-      body
-        let mut acc
+      lowered
+        param %77 a
+        param %78 b
+        let %79 acc
           int 0 : Int
-        for k
-          name a : Map<String, Int> [local]
+        for map %80 k
+          local %77 a : Map<String, Int>
           do
-            expr
-              match : Unit
-                index : Option<Int>
-                  name a : Map<String, Int> [local]
-                  name k : String [local]
+            eval
+              match : _
+                map lookup copied : Option<Int>
+                  local %77 a : Map<String, Int>
+                  local %80 k : String
                 arm
-                  pattern Some : Option<Int>
-                    pattern bind v : Int
-                  block
+                  hoist %81 v
+                  test tag v0 is 1
+                  v1 = unbox v0
+                  bind %81 v = v1
+                  body
                     assign
-                      name acc : Int [local]
-                      binary add : Int
-                        name acc : Int [local]
-                        name v : Int [local]
+                      place local %79 acc : Int
+                      checked add : Int
+                        local %79 acc : Int
+                        local %81 v : Int
                 arm
-                  pattern None : Option<Int>
-                  block
+                  test tag v0 is 0
+                  body
                     return
-                      wrap Err : Result<Int, Int>
+                      box result tag 1 : Result<Int, Int>
                         int 1 : Int
-        for k
-          name b : Map<String, Int> [local]
+        for map %82 k
+          local %78 b : Map<String, Int>
           do
-            expr
-              match : Unit
-                index : Option<Int>
-                  name b : Map<String, Int> [local]
-                  name k : String [local]
+            eval
+              match : _
+                map lookup copied : Option<Int>
+                  local %78 b : Map<String, Int>
+                  local %82 k : String
                 arm
-                  pattern Some : Option<Int>
-                    pattern bind w : Int
-                  block
+                  hoist %83 w
+                  test tag v0 is 1
+                  v1 = unbox v0
+                  bind %83 w = v1
+                  body
                     assign
-                      name acc : Int [local]
-                      binary add : Int
-                        name acc : Int [local]
-                        name w : Int [local]
+                      place local %79 acc : Int
+                      checked add : Int
+                        local %79 acc : Int
+                        local %83 w : Int
                 arm
-                  pattern None : Option<Int>
-                  block
+                  test tag v0 is 0
+                  body
                     return
-                      wrap Err : Result<Int, Int>
+                      box result tag 1 : Result<Int, Int>
                         int 2 : Int
         return
-          wrap Ok : Result<Int, Int>
-            name acc : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %79 acc : Int
     pledge row 21 coords() -> Result<Tuple<Int, String>, Int> loose
       mangled __geas_ash_12LangGauntlet_6coords_ca2b3ec3ebf3875c_v1
       signature ()->R(T(I,S),I) hash 0xca2b3ec3ebf3875c
-      body
-        let t
-          tuple : Tuple<Int, String>
-            int 1 : Int
-            string "one" : String
+      lowered
+        let %84 t
+          deep copy : Tuple<Int, String>
+            tuple new : Tuple<Int, String>
+              int 1 : Int
+              string "one" : String
         return
-          wrap Ok : Result<Tuple<Int, String>, Int>
-            name t : Tuple<Int, String> [local]
+          box result tag 0 : Result<Tuple<Int, String>, Int>
+            local %84 t : Tuple<Int, String>
     pledge row 22 board_write(i: Int) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_11board_write_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let mut b
-          record Board : Board
-            field label
-              string "b" : String
-            field rows
-              list : List<Int>
-                int 1 : Int
-                int 2 : Int
-                int 3 : Int
+      lowered
+        param %85 i
+        let %86 b
+          deep copy : Board
+            record new slots 2 : Board
+              slot 0
+                string "b" : String
+              slot 1
+                list new tag Int : List<Int>
+                  int 1 : Int
+                  int 2 : Int
+                  int 3 : Int
         assign
-          index : ?
-            member .rows : ?
-              name b : Board [local]
-            name i : Int [local]
+          place list checked : Int
+            place field 1 : List<Int>
+              place local %86 b : Board
+            local %85 i : Int
           int 99 : Int
         return
-          wrap Ok : Result<Int, Int>
-            index : Int
-              member .rows : List<Int> [record field]
-                name b : Board [local]
-              name i : Int [local]
+          box result tag 0 : Result<Int, Int>
+            list index checked : Int
+              deep copy : List<Int>
+                field 1 : List<Int>
+                  local %86 b : Board
+              local %85 i : Int
     pledge row 23 tally_write(k: String) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_11tally_write_029bb8b0d37e9f59_v1
       signature (S)->R(I,I) hash 0x029bb8b0d37e9f59
-      body
-        let mut t
-          record Tally : Tally
-            field label
-              string "t" : String
-            field counts
-              map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            member .counts : ?
-              name t : Tally [local]
-            string "a" : String
+      lowered
+        param %87 k
+        let %88 t
+          deep copy : Tally
+            record new slots 2 : Tally
+              slot 0
+                string "t" : String
+              slot 1
+                map new key String : Map<String, Int>
+        map set
+          place field 1 : Map<String, Int>
+            place local %88 t : Tally
+          string "a" : String
           int 1 : Int
-        assign
-          index : ?
-            member .counts : ?
-              name t : Tally [local]
-            string "a" : String
+        map set
+          place field 1 : Map<String, Int>
+            place local %88 t : Tally
+          string "a" : String
           int 2 : Int
-        assign
-          index : ?
-            member .counts : ?
-              name t : Tally [local]
-            string "b" : String
+        map set
+          place field 1 : Map<String, Int>
+            place local %88 t : Tally
+          string "b" : String
           int 5 : Int
-        expr
-          match : Unit
-            index : Option<Int>
-              member .counts : Map<String, Int> [record field]
-                name t : Tally [local]
-              name k : String [local]
+        eval
+          match : _
+            map lookup copied : Option<Int>
+              deep copy : Map<String, Int>
+                field 1 : Map<String, Int>
+                  local %88 t : Tally
+              local %87 k : String
             arm
-              pattern Some : Option<Int>
-                pattern bind v : Int
-              block
+              hoist %89 v
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %89 v = v1
+              body
                 return
-                  wrap Ok : Result<Int, Int>
-                    name v : Int [local]
+                  box result tag 0 : Result<Int, Int>
+                    local %89 v : Int
             arm
-              pattern None : Option<Int>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 404 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 24 deep_write(k: String) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_10deep_write_029bb8b0d37e9f59_v1
       signature (S)->R(I,I) hash 0x029bb8b0d37e9f59
-      body
-        let mut m
-          map new Map<String, Board> : Map<String, Board>
-        assign
-          index : ?
-            name m : Map<String, Board> [local]
-            string "b" : String
-          record Board : Board
-            field label
+      lowered
+        param %90 k
+        let %91 m
+          deep copy : Map<String, Board>
+            map new key String : Map<String, Board>
+        map set
+          place local %91 m : Map<String, Board>
+          string "b" : String
+          record new slots 2 : Board
+            slot 0
               string "b" : String
-            field rows
-              list : List<Int>
+            slot 1
+              list new tag Int : List<Int>
                 int 1 : Int
                 int 2 : Int
                 int 3 : Int
         assign
-          index : ?
-            member .rows : ?
-              index : ?
-                name m : Map<String, Board> [local]
-                name k : String [local]
+          place list checked : Int
+            place field 1 : List<Int>
+              place map present : Board
+                place local %91 m : Map<String, Board>
+                local %90 k : String
             int 1 : Int
           int 42 : Int
-        expr
-          match : Unit
-            index : Option<Board>
-              name m : Map<String, Board> [local]
+        eval
+          match : _
+            map lookup copied : Option<Board>
+              local %91 m : Map<String, Board>
               string "b" : String
             arm
-              pattern Some : Option<Board>
-                pattern bind b : Board
-              block
+              hoist %92 b
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %92 b = v1
+              body
                 return
-                  wrap Ok : Result<Int, Int>
-                    index : Int
-                      member .rows : List<Int> [record field]
-                        name b : Board [local]
+                  box result tag 0 : Result<Int, Int>
+                    list index checked : Int
+                      deep copy : List<Int>
+                        field 1 : List<Int>
+                          local %92 b : Board
                       int 1 : Int
             arm
-              pattern None : Option<Board>
-              block
+              test tag v0 is 0
+              body
                 return
-                  wrap Err : Result<Int, Int>
+                  box result tag 1 : Result<Int, Int>
                     int 1 : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 9 : Int
     pledge row 25 label(n: Int) -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_5label_e927eb6d4a754125_v1
       signature (I)->R(S,I) hash 0xe927eb6d4a754125
-      body
-        let s
-          call : String [clause call]
-            name suffix_for : ?
-            arg
-              name n : Int [local]
+      lowered
+        param %93 n
+        let %94 s
+          clause call suffix_for : String
+            local %93 n : Int
         return
-          wrap Ok : Result<String, Int>
-            binary add : String
-              binary add : String
-                name s : String [local]
+          box result tag 0 : Result<String, Int>
+            concat string : String
+              concat string : String
+                local %94 s : String
                 string ":" : String
-              call : String [clause call]
-                name suffix_for : ?
-                arg
-                  int 0 : Int
+              clause call suffix_for : String
+                int 0 : Int
     pledge row 26 scale(n: Int) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_5scale_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %95 n
         return
-          wrap Ok : Result<Int, Int>
-            call : Int [clause call]
-              name scaled : ?
-              arg
-                name n : Int [local]
+          box result tag 0 : Result<Int, Int>
+            clause call scaled : Int
+              local %95 n : Int
     pledge row 27 total_twice(xs: List<Int>) -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_11total_twice_a661d48a150559de_v1
       signature (L(I))->R(I,I) hash 0xa661d48a150559de
-      body
+      lowered
+        param %96 xs
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              call : Int [clause call]
-                name total_of : ?
-                arg
-                  name xs : List<Int> [local]
-              call : Int [clause call]
-                name total_of : ?
-                arg
-                  name xs : List<Int> [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              clause call total_of : Int
+                local %96 xs : List<Int>
+              clause call total_of : Int
+                local %96 xs : List<Int>
     pledge row 28 ordered_keys() -> Result<String, Int> loose
       mangled __geas_ash_12LangGauntlet_12ordered_keys_69ed26b4d4c6574a_v1
       signature ()->R(S,I) hash 0x69ed26b4d4c6574a
-      body
-        let mut m
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "b" : String
+      lowered
+        let %97 m
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %97 m : Map<String, Int>
+          string "b" : String
           int 1 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "a" : String
+        map set
+          place local %97 m : Map<String, Int>
+          string "a" : String
           int 2 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "c" : String
+        map set
+          place local %97 m : Map<String, Int>
+          string "c" : String
           int 3 : Int
-        let mut acc
+        let %98 acc
           string "" : String
-        for k
-          name m : Map<String, Int> [local]
+        for map %99 k
+          local %97 m : Map<String, Int>
           do
             assign
-              name acc : String [local]
-              binary add : String
-                name acc : String [local]
-                name k : String [local]
+              place local %98 acc : String
+              concat string : String
+                local %98 acc : String
+                local %99 k : String
         if
-          binary eq : Bool
-            name acc : String [local]
+          equal string : Bool
+            local %98 acc : String
             string "bac" : String
           then
             return
-              wrap Ok : Result<String, Int>
-                name acc : String [local]
+              box result tag 0 : Result<String, Int>
+                local %98 acc : String
         return
-          wrap Err : Result<String, Int>
+          box result tag 1 : Result<String, Int>
             int 11 : Int
     pledge row 29 sizes() -> Result<Int, Int> loose
       mangled __geas_ash_12LangGauntlet_5sizes_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let nums
-          list : List<Int>
-            int 10 : Int
-            int 20 : Int
-            int 30 : Int
-        let mut m
-          map new Map<String, Int> : Map<String, Int>
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "a" : String
+      lowered
+        let %100 nums
+          deep copy : List<Int>
+            list new tag Int : List<Int>
+              int 10 : Int
+              int 20 : Int
+              int 30 : Int
+        let %101 m
+          deep copy : Map<String, Int>
+            map new key String : Map<String, Int>
+        map set
+          place local %101 m : Map<String, Int>
+          string "a" : String
           int 1 : Int
-        assign
-          index : ?
-            name m : Map<String, Int> [local]
-            string "b" : String
+        map set
+          place local %101 m : Map<String, Int>
+          string "b" : String
           int 2 : Int
-        let total
-          binary add : Int
-            call : Int [len call]
-              name len : ?
-              arg
-                name nums : List<Int> [local]
-            call : Int [len call]
-              name len : ?
-              arg
-                name m : Map<String, Int> [local]
+        let %102 total
+          checked add : Int
+            len list : Int
+              local %100 nums : List<Int>
+            len map : Int
+              local %101 m : Map<String, Int>
         if
-          binary eq : Bool
-            name total : Int [local]
+          equal scalar : Bool
+            local %102 total : Int
             int 5 : Int
           then
             return
-              wrap Ok : Result<Int, Int>
-                name total : Int [local]
+              box result tag 0 : Result<Int, Int>
+                local %102 total : Int
         return
-          wrap Err : Result<Int, Int>
+          box result tag 1 : Result<Int, Int>
             int 21 : Int
     clause suffix_for(n: Int) -> String
-      body
+      lowered
+        param %0 n
         if
-          binary gt : Bool
-            name n : Int [local]
+          compare gt on Int : Bool
+            local %0 n : Int
             int 9 : Int
           then
             return
@@ -1119,34 +1198,35 @@ module
         return
           string "small" : String
     clause bump(n: Int) -> Int
-      body
+      lowered
+        param %1 n
         return
-          binary add : Int
-            name n : Int [local]
+          checked add : Int
+            local %1 n : Int
             int 1 : Int
     clause scaled(n: Int) -> Int
-      body
+      lowered
+        param %2 n
         return
-          binary mul : Int
-            call : Int [clause call]
-              name bump : ?
-              arg
-                name n : Int [local]
+          checked mul : Int
+            clause call bump : Int
+              local %2 n : Int
             int 2 : Int
     clause total_of(xs: List<Int>) -> Int
-      body
-        let mut t
+      lowered
+        param %3 xs
+        let %4 t
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %5 x
+          local %3 xs : List<Int>
           do
             assign
-              name t : Int [local]
-              binary add : Int
-                name t : Int [local]
-                name x : Int [local]
+              place local %4 t : Int
+              checked add : Int
+                local %4 t : Int
+                local %5 x : Int
         return
-          name t : Int [local]
+          local %4 t : Int
     members
       board_write pledge 22 loose
       bump clause 1 loose

@@ -42,12 +42,18 @@ module
       sub map []
       remedy map []
       prior vow target: Int
+      lowered
+        vow slot %0 target
+        vow slot %1 label
     amends 2 from shape hash 0x9fb217616a51c67b
       vow map [0]
       item map [0, 1, 2]
       sub map []
       remedy map []
       prior vow target: Int
+      lowered
+        vow slot %2 target
+        vow slot %3 label
     types
       node 0 GEAS_TY_INT []
       node 1 GEAS_TY_STRING []
@@ -104,3 +110,24 @@ module
             Return,
         ],
     },
+    lowered ops
+      store s0
+        vow target borrowed : Int
+      step 1 call first into s1
+        call row 0 into s1
+          slot 0 : Int
+      store s2
+        propagate fail tag 1 ends course : Int
+          slot 1 : Result<Int, String>
+      store s3
+        slot 2 : Int
+      step 2 call second into s4
+        call row 1 into s4
+          slot 3 : Int
+      store s5
+        propagate fail tag 1 ends course : Int
+          slot 4 : Result<Int, String>
+      step 3 await ready into s6
+      store s7
+        slot 6 : String
+      return

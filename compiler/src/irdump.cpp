@@ -246,7 +246,7 @@ void IRDumper::dumpPledges(const IRContract& contract) {
         line(3, joined("signature ", pledge.signature, " hash 0x", hashHex16(pledge.sigHash)));
         dumpTerms(3, pledge.terms);
         dumpAttrs(3, pledge.attrs);
-        dumpOptionalBody(3, pledge.body);
+        dumpOptionalBody(3, pledge.lowered);
     }
 }
 
@@ -288,15 +288,14 @@ void IRDumper::dumpRemedies(const IRContract& contract) {
         line(3, joined("signature ", remedy.signature, " hash 0x", hashHex16(remedy.sigHash)));
         dumpTerms(3, remedy.terms);
         dumpAttrs(3, remedy.attrs);
-        dumpOptionalBody(3, remedy.body);
+        dumpOptionalBody(3, remedy.lowered);
     }
 }
 
 void IRDumper::dumpClauses(const IRContract& contract) {
     for (const IRClause& clause : contract.clauses) {
         line(2, joined("clause ", clause.name, signatureText(clause.params, clause.sig)));
-        line(3, "body");
-        dumpBlock(4, clause.body);
+        dumpLoweredBody(3, clause.lowered);
     }
 }
 
@@ -315,13 +314,12 @@ void IRDumper::dumpMembers(const IRContract& contract) {
     }
 }
 
-void IRDumper::dumpOptionalBody(int level, const std::optional<BlockId>& body) {
+void IRDumper::dumpOptionalBody(int level, const std::optional<LBody>& body) {
     if (!body) {
         line(level, "abstract");
         return;
     }
-    line(level, "body");
-    dumpBlock(level + 1, *body);
+    dumpLoweredBody(level, *body);
 }
 
 }  // namespace geas

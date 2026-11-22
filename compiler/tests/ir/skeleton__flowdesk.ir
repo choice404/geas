@@ -15,13 +15,14 @@ module
     pledge row 0 pickup(code: String) -> Result<Parcel, Int> loose
       mangled __geas_ash_7Courier_6pickup_6659cab9dec10d4e_v1
       signature (S)->R(NParcel,I) hash 0x6659cab9dec10d4e
-      body
+      lowered
+        param %0 code
         return
-          wrap Ok : Result<Parcel, Int>
-            record Parcel : Parcel
-              field code
-                name code : String [local]
-              field weight
+          box result tag 0 : Result<Parcel, Int>
+            record new slots 2 : Parcel
+              slot 0
+                local %0 code : String
+              slot 1
                 int 3 : Int
     signal row 1 scanned(at: Time) -> Unit loose
       within 7200000ms
@@ -29,8 +30,9 @@ module
     remedy 0 unpick(parcel: Parcel) -> Unit for pickup row 0 takes value
       mangled __geas_ash_7Courier_6unpick_d3a9dc08c6de3981_v1
       signature (NParcel)->V hash 0xd3a9dc08c6de3981
-      body
-        return
+      lowered
+        param %1 parcel
+        return unit
     members
       pickup pledge 0 loose
       scanned signal 0 loose
@@ -60,153 +62,158 @@ module
     pledge row 0 dispatch(code: String, at: Time) -> Result<String, Int> loose
       mangled __geas_ash_4Desk_8dispatch_79da24b2f50df428_v1
       signature (S,W)->R(S,I) hash 0x79da24b2f50df428
-      body
-        let courier
-          call : Courier [sign call]
-            member .sign : ?
-              name Courier : ?
-        let parcel
-          question : Parcel
-            call : Result<Parcel, Int> [instance pledge call]
-              member .pickup : ?
-                name courier : Courier [local]
-              arg
-                name code : String [local]
-        expr
-          call : Unit [instance signal call]
-            member .scanned : ?
-              name courier : Courier [local]
-            arg
-              name at : Time [local]
-        let state
-          call : String [instance builtin call]
-            member .status : ?
-              name courier : Courier [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name courier : Courier [local]
+      lowered
+        param %2 code
+        param %3 at
+        let %4 courier
+          sign Courier : Courier
+        let %5 parcel
+          deep copy : Parcel
+            propagate fail tag 1 returns as Result<String, Int> : Parcel
+              copy home : Result<Parcel, Int>
+                fulfill pickup : Result<Parcel, Int>
+                  local %4 courier : Courier
+                  local %2 code : String
+        eval
+          signal scanned : Unit
+            local %4 courier : Courier
+            local %3 at : Time
+        let %6 state
+          instance status : String
+            local %4 courier : Courier
+        eval
+          instance break : Unit
+            local %4 courier : Courier
         return
-          wrap Ok : Result<String, Int>
-            binary add : String
-              binary add : String
-                name state : String [local]
+          box result tag 0 : Result<String, Int>
+            concat string : String
+              concat string : String
+                local %6 state : String
                 string ":" : String
-              member .code : String [record field]
-                name parcel : Parcel [local]
+              field 0 : String
+                local %5 parcel : Parcel
     pledge row 1 early(at: Time) -> Result<String, Int> loose
       mangled __geas_ash_4Desk_5early_3d644fa037179943_v1
       signature (W)->R(S,I) hash 0x3d644fa037179943
-      body
-        let courier
-          call : Courier [sign call]
-            member .sign : ?
-              name Courier : ?
-        expr
-          call : Unit [instance signal call]
-            member .scanned : ?
-              name courier : Courier [local]
-            arg
-              name at : Time [local]
+      lowered
+        param %7 at
+        let %8 courier
+          sign Courier : Courier
+        eval
+          signal scanned : Unit
+            local %8 courier : Courier
+            local %7 at : Time
         return
-          wrap Ok : Result<String, Int>
-            call : String [instance builtin call]
-              member .status : ?
-                name courier : Courier [local]
+          box result tag 0 : Result<String, Int>
+            instance status : String
+              local %8 courier : Courier
     pledge row 2 span(from: Time, to: Time) -> Result<Duration, Int> loose
       mangled __geas_ash_4Desk_4span_bd02641cd1045be3_v1
       signature (W,W)->R(D,I) hash 0xbd02641cd1045be3
-      body
-        let gap
-          binary sub : Duration
-            name to : Time [local]
-            name from : Time [local]
+      lowered
+        param %9 from
+        param %10 to
+        let %11 gap
+          checked sub : Duration
+            local %10 to : Time
+            local %9 from : Time
         if
-          binary lt : Bool
-            name gap : Duration [local]
-            duration 0ms : Duration
+          compare lt on Duration : Bool
+            local %11 gap : Duration
+            int 0 : Duration
           then
             return
-              wrap Err : Result<Duration, Int>
+              box result tag 1 : Result<Duration, Int>
                 int 1 : Int
         return
-          wrap Ok : Result<Duration, Int>
-            binary add : Duration
-              binary mul : Duration
-                name gap : Duration [local]
+          box result tag 0 : Result<Duration, Int>
+            checked add : Duration
+              checked mul : Duration
+                local %11 gap : Duration
                 int 2 : Int
-              duration 500ms : Duration
+              int 500 : Duration
     pledge row 3 until(at: Time, limit: Duration) -> Result<Time, Int> loose
       mangled __geas_ash_4Desk_5until_bc9ff4a506ef0997_v1
       signature (W,D)->R(W,I) hash 0xbc9ff4a506ef0997
-      body
+      lowered
+        param %12 at
+        param %13 limit
         return
-          wrap Ok : Result<Time, Int>
-            binary sub : Time
-              binary add : Time
-                name at : Time [local]
-                name limit : Duration [local]
-              duration 1000ms : Duration
+          box result tag 0 : Result<Time, Int>
+            checked sub : Time
+              checked add : Time
+                local %12 at : Time
+                local %13 limit : Duration
+              int 1000 : Duration
     pledge row 4 bundle(code: String) -> Result<Tuple<String, Int>, Int> loose
       mangled __geas_ash_4Desk_6bundle_e136d4df1da0d9ef_v1
       signature (S)->R(T(S,I),I) hash 0xe136d4df1da0d9ef
-      body
-        let codes
-          new List<String> : List<String>
-            arg
-              name code : String [local]
-            arg
-              binary add : String
-                name code : String [local]
+      lowered
+        param %14 code
+        let %15 codes
+          deep copy : List<String>
+            list new tag String : List<String>
+              local %14 code : String
+              concat string : String
+                local %14 code : String
                 string "-b" : String
-        let some
-          new Option<String> : Option<String>
-            arg
-              name code : String [local]
-        let none
-          new Option<String> : Option<String>
-        let counted
-          new Result<Int, Int> : Result<Int, Int>
-            arg
-              wrap Ok : Result<Int, Int>
-                call : Int [len call]
-                  name len : ?
-                  arg
-                    name codes : List<String> [local]
-        let total
-          question : Int
-            name counted : Result<Int, Int> [local]
-        let picked
+        let %16 some
+          deep copy : Option<String>
+            box option tag 1 : Option<String>
+              local %14 code : String
+        let %17 none
+          deep copy : Option<String>
+            none : Option<String>
+        let %18 counted
+          deep copy : Result<Int, Int>
+            recast : Result<Int, Int>
+              box result tag 0 : Result<Int, Int>
+                len list : Int
+                  local %15 codes : List<String>
+        let %19 total
+          propagate fail tag 1 returns as Result<Tuple<String, Int>, Int> : Int
+            local %18 counted : Result<Int, Int>
+        let %21 picked
           match : String
-            name some : Option<String> [local]
+            local %16 some : Option<String>
             arm
-              pattern Some : Option<String>
-                pattern bind text : String
-              name text : String [local]
+              hoist %20 text
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %20 text = v1
+              body
+              value
+                local %20 text : String
             arm
-              pattern None : Option<String>
-              string "" : String
-        let empty
+              test tag v0 is 0
+              body
+              value
+                string "" : String
+        let %23 empty
           match : String
-            name none : Option<String> [local]
+            local %17 none : Option<String>
             arm
-              pattern Some : Option<String>
-                pattern bind text : String
-              name text : String [local]
+              hoist %22 text
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %22 text = v1
+              body
+              value
+                local %22 text : String
             arm
-              pattern None : Option<String>
-              string "none" : String
+              test tag v0 is 0
+              body
+              value
+                string "none" : String
         return
-          wrap Ok : Result<Tuple<String, Int>, Int>
-            new Tuple<String, Int> : Tuple<String, Int>
-              arg
-                binary add : String
-                  binary add : String
-                    name picked : String [local]
-                    string "/" : String
-                  name empty : String [local]
-              arg
-                name total : Int [local]
+          box result tag 0 : Result<Tuple<String, Int>, Int>
+            tuple new : Tuple<String, Int>
+              concat string : String
+                concat string : String
+                  local %21 picked : String
+                  string "/" : String
+                local %23 empty : String
+              local %19 total : Int
     members
       bundle pledge 4 loose
       dispatch pledge 0 loose

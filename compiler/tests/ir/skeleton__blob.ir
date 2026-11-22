@@ -19,16 +19,18 @@ module
     pledge row 0 raw(data: Bytes) -> Bytes loose
       mangled __geas_ash_4Blob_3raw_dc5b8728a2ad90ad_v1
       signature (X)->X hash 0xdc5b8728a2ad90ad
-      body
+      lowered
+        param %0 data
         return
-          name data : Bytes [local]
+          local %0 data : Bytes
     pledge row 1 echo(data: Bytes) -> Result<Bytes, Bytes> loose
       mangled __geas_ash_4Blob_4echo_298497ba046b5126_v1
       signature (X)->R(X,X) hash 0x298497ba046b5126
-      body
+      lowered
+        param %1 data
         return
-          wrap Ok : Result<Bytes, Bytes>
-            name data : Bytes [local]
+          box result tag 0 : Result<Bytes, Bytes>
+            local %1 data : Bytes
     pledge row 2 host(data: Bytes) -> Result<Bytes, Bytes> loose
       mangled __geas_ash_4Blob_4host_298497ba046b5126_v1
       signature (X)->R(X,X) hash 0x298497ba046b5126
@@ -36,98 +38,101 @@ module
     pledge row 3 join(left: Bytes, right: Bytes) -> Result<Bytes, Int> loose
       mangled __geas_ash_4Blob_4join_5f3dea32d287e097_v1
       signature (X,X)->R(X,I) hash 0x5f3dea32d287e097
-      body
+      lowered
+        param %2 left
+        param %3 right
         return
-          wrap Ok : Result<Bytes, Int>
-            binary add : Bytes
-              name left : Bytes [local]
-              name right : Bytes [local]
+          box result tag 0 : Result<Bytes, Int>
+            concat bytes : Bytes
+              local %2 left : Bytes
+              local %3 right : Bytes
     pledge row 4 equal(left: Bytes, right: Bytes) -> Result<Bool, Int> loose
       mangled __geas_ash_4Blob_5equal_9ed2428630730bb1_v1
       signature (X,X)->R(B,I) hash 0x9ed2428630730bb1
-      body
+      lowered
+        param %4 left
+        param %5 right
         return
-          wrap Ok : Result<Bool, Int>
-            binary and : Bool
-              binary eq : Bool
-                name left : Bytes [local]
-                name right : Bytes [local]
-              unary not : Bool
-                binary ne : Bool
-                  name left : Bytes [local]
-                  name right : Bytes [local]
+          box result tag 0 : Result<Bool, Int>
+            and then : Bool
+              equal deep : Bool
+                local %4 left : Bytes
+                local %5 right : Bytes
+              not : Bool
+                not equal deep : Bool
+                  local %4 left : Bytes
+                  local %5 right : Bytes
     pledge row 5 count(data: Bytes) -> Result<Int, Int> loose
       mangled __geas_ash_4Blob_5count_b441a12d84dce15e_v1
       signature (X)->R(I,I) hash 0xb441a12d84dce15e
-      body
+      lowered
+        param %6 data
         return
-          wrap Ok : Result<Int, Int>
-            call : Int [len call]
-              name len : ?
-              arg
-                name data : Bytes [local]
+          box result tag 0 : Result<Int, Int>
+            len bytes : Int
+              local %6 data : Bytes
     pledge row 6 at(data: Bytes, index: Int) -> Result<Byte, Int> loose
       mangled __geas_ash_4Blob_2at_1597e4af129396cf_v1
       signature (X,I)->R(Y,I) hash 0x1597e4af129396cf
-      body
+      lowered
+        param %7 data
+        param %8 index
         return
-          wrap Ok : Result<Byte, Int>
-            index : Byte
-              name data : Bytes [local]
-              name index : Int [local]
+          box result tag 0 : Result<Byte, Int>
+            bytes index checked : Byte
+              local %7 data : Bytes
+              local %8 index : Int
     pledge row 7 encode(value: String) -> Result<Bytes, Int> loose
       mangled __geas_ash_4Blob_6encode_90bc0f2d6978fa3c_v1
       signature (S)->R(X,I) hash 0x90bc0f2d6978fa3c
-      body
+      lowered
+        param %9 value
         return
-          wrap Ok : Result<Bytes, Int>
-            call : Bytes
-              name bytes : ?
-              arg
-                name value : String [local]
+          box result tag 0 : Result<Bytes, Int>
+            convert bytes : Bytes
+              local %9 value : String
     pledge row 8 decode(data: Bytes) -> Option<String> loose
       mangled __geas_ash_4Blob_6decode_5936b5add715a0d0_v1
       signature (X)->O(S) hash 0x5936b5add715a0d0
-      body
+      lowered
+        param %10 data
         return
-          call : Option<String>
-            name text : ?
-            arg
-              name data : Bytes [local]
+          convert text : Option<String>
+            local %10 data : Bytes
     pledge row 9 list(data: Bytes) -> Result<List<Byte>, Int> loose
       mangled __geas_ash_4Blob_4list_db66a8654eb8f077_v1
       signature (X)->R(L(Y),I) hash 0xdb66a8654eb8f077
-      body
+      lowered
+        param %11 data
         return
-          wrap Ok : Result<List<Byte>, Int>
-            call : List<Byte>
-              name byte_list : ?
-              arg
-                name data : Bytes [local]
+          box result tag 0 : Result<List<Byte>, Int>
+            convert byte_list : List<Byte>
+              local %11 data : Bytes
     pledge row 10 pack(data: List<Byte>) -> Result<Bytes, Int> loose
       mangled __geas_ash_4Blob_4pack_61c123cf30801c03_v1
       signature (L(Y))->R(X,I) hash 0x61c123cf30801c03
-      body
+      lowered
+        param %12 data
         return
-          wrap Ok : Result<Bytes, Int>
-            call : Bytes
-              name bytes : ?
-              arg
-                name data : List<Byte> [local]
+          box result tag 0 : Result<Bytes, Int>
+            convert bytes : Bytes
+              local %12 data : List<Byte>
     pledge row 11 echo_record(value: BlobRecord) -> Result<BlobRecord, Int> loose
       mangled __geas_ash_4Blob_11echo_record_1d6fed662b770702_v1
       signature (NBlobRecord)->R(NBlobRecord,I) hash 0x1d6fed662b770702
-      body
+      lowered
+        param %13 value
         return
-          wrap Ok : Result<BlobRecord, Int>
-            name value : BlobRecord [local]
+          box result tag 0 : Result<BlobRecord, Int>
+            local %13 value : BlobRecord
     pledge row 12 failure(data: Bytes) -> Result<Unit, Bytes> loose
       mangled __geas_ash_4Blob_7failure_a284f7667d72bf04_v1
       signature (X)->R(V,X) hash 0xa284f7667d72bf04
-      body
+      lowered
+        param %14 data
         return
-          wrap Err : Result<Unit, Bytes>
-            name data : Bytes [local]
+          box result tag 1 : Result<Unit, Bytes>
+            local %14 data : Bytes
     signal row 13 received(data: Bytes) -> Unit loose
     remedy 0 undo(data: Bytes) -> Unit for echo row 1 takes value
       mangled __geas_ash_4Blob_4undo_dc5b7928a2ad78e3_v1

@@ -247,3 +247,21 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 await wide into s0
+      store s1
+        deep copy : R0
+          slot 0 : R0
+      step 2 await endless into s2
+      store s3
+        deep copy : Loop
+          slot 2 : Loop
+      step 3 await picked into s4
+      store s5
+        deep copy : Pick
+          slot 4 : Pick
+      step 4 await armed into s6
+      store s7
+        deep copy : Result<K0, R0>
+          slot 6 : Result<K0, R0>
+      return

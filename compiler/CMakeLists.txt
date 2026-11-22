@@ -91,12 +91,27 @@ add_executable(geas
     src/emittext.cpp
     src/ir.cpp
     src/irbuild.cpp
+    src/strbody.cpp
+    src/lowered.cpp
+    src/lowerbody.cpp
+    src/lowerexpr.cpp
+    src/lowervalue.cpp
+    src/lowercall.cpp
+    src/lowerstore.cpp
+    src/lowermatch.cpp
+    src/lowerstmt.cpp
+    src/lowerplace.cpp
+    src/lowercourse.cpp
+    src/lowercoursestep.cpp
     src/irbuildcontract.cpp
     src/irbuildreq.cpp
     src/irlookup.cpp
     src/irdump.cpp
     src/irdumpdesc.cpp
     src/irdumpbody.cpp
+    src/irdumplowered.cpp
+    src/irdumploweredstmt.cpp
+    src/irdumpcourseops.cpp
     src/emitc.cpp
     src/emitconst.cpp
     src/emitunread.cpp
@@ -115,7 +130,6 @@ add_executable(geas
     src/emitstore.cpp
     src/emitstorequery.cpp
     src/emitmatch.cpp
-    src/emitworkflow.cpp
     src/emitcourse.cpp
     src/emitamends.cpp
     src/emittypes.cpp

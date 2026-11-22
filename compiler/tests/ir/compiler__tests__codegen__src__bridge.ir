@@ -48,52 +48,60 @@ module
     pledge row 0 sign(who: String) -> Result<Unit, Problem> loose
       mangled __geas_ash_4Shop_4sign_c822fb00278baa59_v2
       signature (S)->R(V,NProblem) hash 0xc822fb00278baa59
-      body
+      lowered
+        param %1 who
         return
-          wrap Ok : Result<Unit, Problem>
-            call : Unit [clause call]
-              name nothing : ?
+          box result tag 0 : Result<Unit, Problem>
+            clause call nothing : Unit
     pledge row 1 list_items(limit: Int, kinds: List<Kind>) -> Result<List<Item>, Problem> loose
       mangled __geas_ash_4Shop_10list_items_89af7d4b8d3a0721_v2
       signature (I,L(NKind))->R(L(NItem),NProblem) hash 0x89af7d4b8d3a0721
-      body
+      lowered
+        param %2 limit
+        param %3 kinds
         return
-          wrap Err : Result<List<Item>, Problem>
-            name Denied : Problem [variant value]
+          box result tag 1 : Result<List<Item>, Problem>
+            variant new tag 1 fields 0 : Problem
     pledge row 2 find_item(id: Int, hint: Option<String>) -> Option<Item> loose
       mangled __geas_ash_4Shop_9find_item_edad313480ba2fe9_v2
       signature (I,O(S))->O(NItem) hash 0xedad313480ba2fe9
-      body
+      lowered
+        param %4 id
+        param %5 hint
         return
           none : Option<Item>
     pledge row 3 pay(amount: Float, memo: Tuple<Int, String>) -> Result<Tuple<Int, Bool>, Problem> sub 0
       mangled __geas_ash_4Shop_3pay_8fafa4e6d97895ff_v2
       signature (F,T(I,S))->R(T(I,B),NProblem) hash 0x8fafa4e6d97895ff
-      body
+      lowered
+        param %6 amount
+        param %7 memo
         return
-          wrap Ok : Result<Tuple<Int, Bool>, Problem>
-            tuple : Tuple<Int, Bool>
+          box result tag 0 : Result<Tuple<Int, Bool>, Problem>
+            tuple new : Tuple<Int, Bool>
               int 1 : Int
               bool true : Bool
     pledge row 4 refund(id: Int) -> Result<Map<String, Int>, String> sub 0
       mangled __geas_ash_4Shop_6refund_fa3987b4e3a846c8_v2
       signature (I)->R(M(S,I),S) hash 0xfa3987b4e3a846c8
-      body
+      lowered
+        param %8 id
         return
-          wrap Err : Result<Map<String, Int>, String>
+          box result tag 1 : Result<Map<String, Int>, String>
             string "no" : String
     pledge row 5 audit(flags: Map<String, Bool>) -> Result<Option<List<Int>>, Kind> sub 1
       mangled __geas_ash_4Shop_5audit_9c369369f22429c5_v2
       signature (M(S,B))->R(O(L(I)),NKind) hash 0x9c369369f22429c5
-      body
+      lowered
+        param %9 flags
         return
-          wrap Ok : Result<Option<List<Int>>, Kind>
+          box result tag 0 : Result<Option<List<Int>>, Kind>
             none : Option<List<Int>>
     sub 0 Checkout
     sub 1 (anonymous)
     clause nothing() -> Unit
-      body
-        let ignored
+      lowered
+        let %0 ignored
           int 0 : Int
     members
       Checkout subcontract 0 loose
@@ -161,10 +169,11 @@ module
     pledge row 0 peek(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_6Hidden_4peek_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %10 x
         return
-          wrap Ok : Result<Int, Int>
-            name x : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %10 x : Int
     members
       peek pledge 0 loose
     requirements default
@@ -191,24 +200,27 @@ module
     pledge row 0 stock(item: Item) -> Result<UInt, Problem> loose
       mangled __geas_ash_5Depot_5stock_9fbbd9928e8bcf05_v1
       signature (NItem)->R(U,NProblem) hash 0x9fbbd9928e8bcf05
-      body
+      lowered
+        param %11 item
         return
-          wrap Ok : Result<UInt, Problem>
+          box result tag 0 : Result<UInt, Problem>
             int 1 : UInt
     pledge row 1 out(n: Int) -> Result<Int, Int> sub 0
       mangled __geas_ash_5Depot_3out_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered episode
+        param %12 n
         return
-          wrap Ok : Result<Int, Int>
-            name n : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %12 n : Int
     pledge row 2 wait(n: Int) -> Result<Int, Int> sub 1
       mangled __geas_ash_5Depot_4wait_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %13 n
         return
-          wrap Ok : Result<Int, Int>
-            name n : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %13 n : Int
     sub 0 Move transactional
     sub 1 Idle
     schema Crates row record 2

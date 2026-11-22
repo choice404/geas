@@ -81,3 +81,23 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 call first into s0
+        call row 0 into s0
+          int 1 : Int
+      store s1
+        deep copy : Option<Int>
+          slot 0 : Option<Int>
+      step 2 await ready into s2
+      store s3
+        slot 2 : String
+      step 3 sleep
+        int 1000 : Duration
+      store s4
+        propagate fail tag 0 ends course : Int
+          slot 1 : Option<Int>
+      step 4 call first into s5
+        call row 0 into s5
+          slot 4 : Int
+      eval
+      return

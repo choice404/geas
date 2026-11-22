@@ -13,19 +13,20 @@ module
     pledge row 0 bump(n: Int) -> Result<Int, Int> loose
       mangled __geas_ash_7Counter_4bump_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %0 n
         if
-          binary lt : Bool
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %0 n : Int
             int 0 : Int
           then
             return
-              wrap Err : Result<Int, Int>
+              box result tag 1 : Result<Int, Int>
                 int 1 : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary add : Int
-              name n : Int [local]
+          box result tag 0 : Result<Int, Int>
+            checked add : Int
+              local %0 n : Int
               int 1 : Int
     members
       bump pledge 0 loose
@@ -49,18 +50,20 @@ module
     pledge row 0 first(x: Int) -> Result<Bool, Int> loose
       mangled __geas_ash_3Duo_5first_6476b0de7e2a50f8_v1
       signature (I)->R(B,I) hash 0x6476b0de7e2a50f8
-      body
+      lowered
+        param %1 x
         return
-          wrap Ok : Result<Bool, Int>
-            binary gt : Bool
-              name x : Int [local]
+          box result tag 0 : Result<Bool, Int>
+            compare gt on Int : Bool
+              local %1 x : Int
               int 0 : Int
     pledge row 1 second(x: Int) -> Result<Bool, Int> loose
       mangled __geas_ash_3Duo_6second_6476b0de7e2a50f8_v1
       signature (I)->R(B,I) hash 0x6476b0de7e2a50f8
-      body
+      lowered
+        param %2 x
         return
-          wrap Ok : Result<Bool, Int>
+          box result tag 0 : Result<Bool, Int>
             bool true : Bool
     members
       first pledge 0 loose
@@ -87,245 +90,235 @@ module
     pledge row 0 walk() -> Result<String, Int> loose
       mangled __geas_ash_6Driver_4walk_69ed26b4d4c6574a_v1
       signature ()->R(S,I) hash 0x69ed26b4d4c6574a
-      body
-        let c
-          call : Counter [sign call]
-            member .sign : ?
-              name Counter : ?
-            arg label
+      lowered
+        let %3 c
+          sign Counter : Counter
+            vow label
               string "alpha" : String
-        let s0
-          call : String [instance builtin call]
-            member .status : ?
-              name c : Counter [local]
-        let before
-          member .label : String [instance vow]
-            name c : Counter [local]
-        let r
-          call : Result<Int, Int> [instance pledge call]
-            member .bump : ?
-              name c : Counter [local]
-            arg
-              int 1 : Int
-        expr
-          match : Unit
-            name r : Result<Int, Int> [local]
+        let %4 s0
+          instance status : String
+            local %3 c : Counter
+        let %5 before
+          copy home : String
+            instance vow label borrowed : String
+              local %3 c : Counter
+        let %6 r
+          deep copy : Result<Int, Int>
+            copy home : Result<Int, Int>
+              fulfill bump : Result<Int, Int>
+                local %3 c : Counter
+                int 1 : Int
+        eval
+          match : _
+            local %6 r : Result<Int, Int>
             arm
-              pattern Ok : Result<Int, Int>
-                pattern bind v : Int
-              block
+              hoist %7 v
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %7 v = v1
+              body
                 if
-                  binary ne : Bool
-                    name v : Int [local]
+                  not equal scalar : Bool
+                    local %7 v : Int
                     int 2 : Int
                   then
                     return
-                      wrap Err : Result<String, Int>
+                      box result tag 1 : Result<String, Int>
                         int 10 : Int
             arm
-              pattern Err : Result<Int, Int>
-                pattern bind e : Int
-              block
+              hoist %8 e
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %8 e = v1
+              body
                 return
-                  wrap Err : Result<String, Int>
-                    name e : Int [local]
-        let s1
-          call : String [instance builtin call]
-            member .status : ?
-              name c : Counter [local]
-        expr
-          call : Unit [instance builtin call]
-            member .park : ?
-              name c : Counter [local]
-            arg
-              name park_dsn : String [vow]
-            arg
-              string "walk-1" : String
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name c : Counter [local]
-        let d
-          call : Counter [resume call]
-            member .resume : ?
-              name Counter : ?
-            arg
-              name park_dsn : String [vow]
-            arg
-              string "walk-1" : String
-        let s2
-          call : String [instance builtin call]
-            member .status : ?
-              name d : Counter [local]
-        let later
-          member .label : String [instance vow]
-            name d : Counter [local]
-        let r2
-          call : Result<Int, Int> [instance pledge call]
-            member .bump : ?
-              name d : Counter [local]
-            arg
-              int 4 : Int
-        expr
-          match : Unit
-            name r2 : Result<Int, Int> [local]
+                  box result tag 1 : Result<String, Int>
+                    local %8 e : Int
+        let %9 s1
+          instance status : String
+            local %3 c : Counter
+        eval
+          instance park : Unit
+            local %3 c : Counter
+            vow park_dsn borrowed : String
+            string "walk-1" : String
+        eval
+          instance break : Unit
+            local %3 c : Counter
+        let %10 d
+          resume Counter : Counter
+            vow park_dsn borrowed : String
+            string "walk-1" : String
+        let %11 s2
+          instance status : String
+            local %10 d : Counter
+        let %12 later
+          copy home : String
+            instance vow label borrowed : String
+              local %10 d : Counter
+        let %13 r2
+          deep copy : Result<Int, Int>
+            copy home : Result<Int, Int>
+              fulfill bump : Result<Int, Int>
+                local %10 d : Counter
+                int 4 : Int
+        eval
+          match : _
+            local %13 r2 : Result<Int, Int>
             arm
-              pattern Ok : Result<Int, Int>
-                pattern bind v2 : Int
-              block
+              hoist %14 v2
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %14 v2 = v1
+              body
                 if
-                  binary ne : Bool
-                    name v2 : Int [local]
+                  not equal scalar : Bool
+                    local %14 v2 : Int
                     int 5 : Int
                   then
                     return
-                      wrap Err : Result<String, Int>
+                      box result tag 1 : Result<String, Int>
                         int 11 : Int
             arm
-              pattern Err : Result<Int, Int>
-                pattern bind e2 : Int
-              block
+              hoist %15 e2
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %15 e2 = v1
+              body
                 return
-                  wrap Err : Result<String, Int>
-                    name e2 : Int [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name d : Counter [local]
+                  box result tag 1 : Result<String, Int>
+                    local %15 e2 : Int
+        eval
+          instance break : Unit
+            local %10 d : Counter
         return
-          wrap Ok : Result<String, Int>
-            binary add : String
-              binary add : String
-                binary add : String
-                  binary add : String
-                    binary add : String
-                      binary add : String
-                        binary add : String
-                          binary add : String
-                            name s0 : String [local]
+          box result tag 0 : Result<String, Int>
+            concat string : String
+              concat string : String
+                concat string : String
+                  concat string : String
+                    concat string : String
+                      concat string : String
+                        concat string : String
+                          concat string : String
+                            local %4 s0 : String
                             string "," : String
-                          name s1 : String [local]
+                          local %9 s1 : String
                         string "," : String
-                      name s2 : String [local]
+                      local %11 s2 : String
                     string "," : String
-                  name before : String [local]
+                  local %5 before : String
                 string "," : String
-              name later : String [local]
+              local %12 later : String
     pledge row 1 panel() -> Result<String, Int> loose
       mangled __geas_ash_6Driver_5panel_69ed26b4d4c6574a_v1
       signature ()->R(S,I) hash 0x69ed26b4d4c6574a
-      body
-        let d
-          call : Duo [sign call]
-            member .sign : ?
-              name Duo : ?
-        let p0
-          call : PartialResult [instance builtin call]
-            member .partial : ?
-              name d : Duo [local]
-        let r
-          call : Result<Bool, Int> [instance pledge call]
-            member .first : ?
-              name d : Duo [local]
-            arg
-              int 3 : Int
-        expr
-          match : Unit
-            name r : Result<Bool, Int> [local]
+      lowered
+        let %16 d
+          sign Duo : Duo
+        let %17 p0
+          deep copy : PartialResult
+            instance partial : PartialResult
+              local %16 d : Duo
+        let %18 r
+          deep copy : Result<Bool, Int>
+            copy home : Result<Bool, Int>
+              fulfill first : Result<Bool, Int>
+                local %16 d : Duo
+                int 3 : Int
+        eval
+          match : _
+            local %18 r : Result<Bool, Int>
             arm
-              pattern Ok : Result<Bool, Int>
-                pattern bind v : Bool
-              block
+              hoist %19 v
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %19 v = v1
+              body
                 if
-                  unary not : Bool
-                    name v : Bool [local]
+                  not : Bool
+                    local %19 v : Bool
                   then
                     return
-                      wrap Err : Result<String, Int>
+                      box result tag 1 : Result<String, Int>
                         int 20 : Int
             arm
-              pattern Err : Result<Bool, Int>
-                pattern bind e : Int
-              block
+              hoist %20 e
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %20 e = v1
+              body
                 return
-                  wrap Err : Result<String, Int>
-                    name e : Int [local]
-        let p1
-          call : PartialResult [instance builtin call]
-            member .partial : ?
-              name d : Duo [local]
-        let f
-          member .fulfilled : List<String> [record field]
-            name p1 : PartialResult [local]
-        let pend
-          member .pending : List<String> [record field]
-            name p1 : PartialResult [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name d : Duo [local]
+                  box result tag 1 : Result<String, Int>
+                    local %20 e : Int
+        let %21 p1
+          deep copy : PartialResult
+            instance partial : PartialResult
+              local %16 d : Duo
+        let %22 f
+          deep copy : List<String>
+            deep copy : List<String>
+              field 1 : List<String>
+                local %21 p1 : PartialResult
+        let %23 pend
+          deep copy : List<String>
+            deep copy : List<String>
+              field 2 : List<String>
+                local %21 p1 : PartialResult
+        eval
+          instance break : Unit
+            local %16 d : Duo
         return
-          wrap Ok : Result<String, Int>
-            binary add : String
-              binary add : String
-                binary add : String
-                  binary add : String
-                    binary add : String
-                      binary add : String
-                        member .state : String [record field]
-                          name p0 : PartialResult [local]
+          box result tag 0 : Result<String, Int>
+            concat string : String
+              concat string : String
+                concat string : String
+                  concat string : String
+                    concat string : String
+                      concat string : String
+                        field 0 : String
+                          local %17 p0 : PartialResult
                         string "," : String
-                      member .state : String [record field]
-                        name p1 : PartialResult [local]
+                      field 0 : String
+                        local %21 p1 : PartialResult
                     string "," : String
-                  index : String
-                    name f : List<String> [local]
+                  list index checked : String
+                    local %22 f : List<String>
                     int 0 : Int
                 string "," : String
-              index : String
-                name pend : List<String> [local]
+              list index checked : String
+                local %23 pend : List<String>
                 int 0 : Int
     pledge row 2 bad_park() -> Result<Bool, Int> loose
       mangled __geas_ash_6Driver_8bad_park_0bb31837c8de3b5f_v1
       signature ()->R(B,I) hash 0x0bb31837c8de3b5f
-      body
-        let c
-          call : Counter [sign call]
-            member .sign : ?
-              name Counter : ?
-        expr
-          call : Unit [instance builtin call]
-            member .park : ?
-              name c : Counter [local]
-            arg
-              string "file:/geas-no-such-dir/x.db" : String
-            arg
-              string "doomed" : String
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name c : Counter [local]
+      lowered
+        let %24 c
+          sign Counter : Counter
+        eval
+          instance park : Unit
+            local %24 c : Counter
+            string "file:/geas-no-such-dir/x.db" : String
+            string "doomed" : String
+        eval
+          instance break : Unit
+            local %24 c : Counter
         return
-          wrap Ok : Result<Bool, Int>
+          box result tag 0 : Result<Bool, Int>
             bool true : Bool
     pledge row 3 bad_resume() -> Result<Bool, Int> loose
       mangled __geas_ash_6Driver_10bad_resume_0bb31837c8de3b5f_v1
       signature ()->R(B,I) hash 0x0bb31837c8de3b5f
-      body
-        let d
-          call : Counter [resume call]
-            member .resume : ?
-              name Counter : ?
-            arg
-              name park_dsn : String [vow]
-            arg
-              string "ghost" : String
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name d : Counter [local]
+      lowered
+        let %25 d
+          resume Counter : Counter
+            vow park_dsn borrowed : String
+            string "ghost" : String
+        eval
+          instance break : Unit
+            local %25 d : Counter
         return
-          wrap Ok : Result<Bool, Int>
+          box result tag 0 : Result<Bool, Int>
             bool true : Bool
     members
       bad_park pledge 2 loose

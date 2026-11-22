@@ -15,9 +15,10 @@ module
     pledge row 0 run(args: List<String>) -> Result<Int, Failure> loose
       mangled __geas_ash_4Main_3run_9f39bfb78af39036_v1
       signature (L(S))->R(I,NFailure) hash 0x9f39bfb78af39036
-      body
+      lowered
+        param %0 args
         return
-          wrap Ok : Result<Int, Failure>
+          box result tag 0 : Result<Int, Failure>
             int 0 : Int
     pledge row 1 step() -> Option<Int> loose
       mangled __geas_ash_4Main_4step_a6bca9ba6197572c_v1
@@ -67,3 +68,10 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 call step into s0
+        call row 1 into s0
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 0 : Option<Int>
+      return

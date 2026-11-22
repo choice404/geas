@@ -62,102 +62,93 @@ module
     pledge row 0 forward(job: Int) -> Result<Int, StepError> loose
       mangled __geas_ash_5Relay_7forward_6940b539b85093c4_v1
       signature (I)->R(I,NStepError) hash 0x6940b539b85093c4
-      body
-        let dispatch
-          call : Dispatch [sign call]
-            member .sign : ?
-              name Dispatch : ?
-        let answer
-          call : Result<Int, StepError> [clause call]
-            name drive : ?
-            arg
-              call : List<pledge(Int) -> Result<Int, StepError>> [clause call]
-                name steps : ?
-                arg
-                  name dispatch : Dispatch [local]
-            arg
-              name job : Int [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name dispatch : Dispatch [local]
+      lowered
+        param %5 job
+        let %6 dispatch
+          sign Dispatch : Dispatch
+        let %7 answer
+          deep copy : Result<Int, StepError>
+            clause call drive : Result<Int, StepError>
+              clause call steps : List<pledge(Int) -> Result<Int, StepError>>
+                local %6 dispatch : Dispatch
+              local %5 job : Int
+        eval
+          instance break : Unit
+            local %6 dispatch : Dispatch
         return
-          name answer : Result<Int, StepError> [local]
+          local %7 answer : Result<Int, StepError>
     pledge row 1 settle(job: Int) -> Result<Tuple<String, List<String>>, StepError> loose
       mangled __geas_ash_5Relay_6settle_5adb48e28bfab66b_v1
       signature (I)->R(T(S,L(S)),NStepError) hash 0x5adb48e28bfab66b
-      body
-        let dispatch
-          call : Dispatch [sign call]
-            member .sign : ?
-              name Dispatch : ?
-        let answer
-          call : Result<Int, StepError> [clause call]
-            name drive : ?
-            arg
-              call : List<pledge(Int) -> Result<Int, StepError>> [clause call]
-                name steps : ?
-                arg
-                  name dispatch : Dispatch [local]
-            arg
-              name job : Int [local]
-        let walked
-          call : PartialResult [instance builtin call]
-            member .partial : ?
-              name dispatch : Dispatch [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name dispatch : Dispatch [local]
-        let state
+      lowered
+        param %8 job
+        let %9 dispatch
+          sign Dispatch : Dispatch
+        let %10 answer
+          deep copy : Result<Int, StepError>
+            clause call drive : Result<Int, StepError>
+              clause call steps : List<pledge(Int) -> Result<Int, StepError>>
+                local %9 dispatch : Dispatch
+              local %8 job : Int
+        let %11 walked
+          deep copy : PartialResult
+            instance partial : PartialResult
+              local %9 dispatch : Dispatch
+        eval
+          instance break : Unit
+            local %9 dispatch : Dispatch
+        let %12 state
           match : String
-            name answer : Result<Int, StepError> [local]
+            local %10 answer : Result<Int, StepError>
             arm
-              pattern Ok : Result<Int, StepError>
-                pattern _ : Int
-              string "landed" : String
+              test tag v0 is 0
+              v1 = unbox v0
+              body
+              value
+                string "landed" : String
             arm
-              pattern Err : Result<Int, StepError>
-                pattern _ : StepError
-              string "stopped" : String
+              test tag v0 is 1
+              v1 = unbox v0
+              body
+              value
+                string "stopped" : String
         return
-          wrap Ok : Result<Tuple<String, List<String>>, StepError>
-            new Tuple<String, List<String>> : Tuple<String, List<String>>
-              arg
-                name state : String [local]
-              arg
-                member .broken : List<String> [record field]
-                  name walked : PartialResult [local]
+          box result tag 0 : Result<Tuple<String, List<String>>, StepError>
+            tuple new : Tuple<String, List<String>>
+              local %12 state : String
+              deep copy : List<String>
+                field 3 : List<String>
+                  local %11 walked : PartialResult
     clause steps(dispatch: Dispatch) -> List<pledge(Int) -> Result<Int, StepError>>
-      body
+      lowered
+        param %0 dispatch
         return
-          new List<pledge(Int) -> Result<Int, StepError>> : List<pledge(Int) -> Result<Int, StepError>>
-            arg
-              member .fetch : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name dispatch : Dispatch [local]
-            arg
-              member .shape : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name dispatch : Dispatch [local]
-            arg
-              member .store : pledge(Int) -> Result<Int, StepError> [instance pledge value]
-                name dispatch : Dispatch [local]
+          list new tag pledge(Int) -> Result<Int, StepError> : List<pledge(Int) -> Result<Int, StepError>>
+            pledge value fetch : pledge(Int) -> Result<Int, StepError>
+              local %0 dispatch : Dispatch
+            pledge value shape : pledge(Int) -> Result<Int, StepError>
+              local %0 dispatch : Dispatch
+            pledge value store : pledge(Int) -> Result<Int, StepError>
+              local %0 dispatch : Dispatch
     clause drive(steps: List<pledge(Int) -> Result<Int, StepError>>, job: Int) -> Result<Int, StepError>
-      body
-        let mut value
-          name job : Int [local]
-        for step
-          name steps : List<pledge(Int) -> Result<Int, StepError>> [local]
+      lowered
+        param %1 steps
+        param %2 job
+        let %3 value
+          local %2 job : Int
+        for list %4 step
+          local %1 steps : List<pledge(Int) -> Result<Int, StepError>>
           do
             assign
-              name value : Int [local]
-              question : Int
-                call : Result<Int, StepError> [pledge value call]
-                  name step : pledge(Int) -> Result<Int, StepError> [local]
-                  arg
-                    name value : Int [local]
+              place local %3 value : Int
+              propagate fail tag 1 returns as Result<Int, StepError> : Int
+                copy home : Result<Int, StepError>
+                  fulfill through value : Result<Int, StepError>
+                    local %4 step : pledge(Int) -> Result<Int, StepError>
+                    local %3 value : Int
         return
-          wrap Ok : Result<Int, StepError>
-            name value : Int [local]
+          box result tag 0 : Result<Int, StepError>
+            local %3 value : Int
     members
       drive clause 1 loose
       forward pledge 0 loose

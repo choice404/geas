@@ -23,16 +23,16 @@ module
       attr region = int 67108864 size
       attr region_max = int 536870912 size
       attr threads = int 1
-      body
+      lowered
+        param %0 target
         return
-          wrap Ok : Result<Unit, CopyError>
-            call : Unit [clause call]
-              name complete : ?
+          box result tag 0 : Result<Unit, CopyError>
+            clause call complete : Unit
     pledge row 1 flush() -> Unit sub 0
       mangled __geas_ash_3Job_5flush_0e2ba22315b89a85_v1
       signature ()->V hash 0x0e2ba22315b89a85
-      body
-        return
+      lowered
+        return unit
     signal row 2 ready() -> Unit sub 0
       attr channel = string "job.ready"
     sub 0 Finish
@@ -41,11 +41,11 @@ module
       mangled __geas_ash_3Job_4undo_0e2ba22315b89a85_v1
       signature ()->V hash 0x0e2ba22315b89a85
       attr program = string "/bin/remove"
-      body
-        return
+      lowered
+        return unit
     clause complete() -> Unit
-      body
-        return
+      lowered
+        return unit
     members
       Finish subcontract 0 loose
       complete clause 0 loose

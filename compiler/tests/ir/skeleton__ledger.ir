@@ -28,749 +28,745 @@ module
     pledge row 0 balance(id: Int) -> Result<Float, LedgerError> loose
       mangled __geas_ash_6Ledger_7balance_93da4ddb7e1fb12f_v1
       signature (I)->R(F,NLedgerError) hash 0x93da4ddb7e1fb12f
-      body
+      lowered
+        param %0 id
         return
           match : Result<Float, LedgerError>
-            call : Result<Option<Accounts>, StoreError> [store call]
-              member .find : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name id : Int [local]
+            store find schema 0 : Result<Option<Accounts>, StoreError>
+              local %0 id : Int
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern Some : Option<Accounts>
-                  pattern bind row : Accounts
-              wrap Ok : Result<Float, LedgerError>
-                member .balance : Float [record field]
-                  name row : Accounts [local]
+              hoist %1 row
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 1
+              v2 = unbox v1
+              bind %1 row = v2
+              body
+              value
+                box result tag 0 : Result<Float, LedgerError>
+                  field 1 : Float
+                    local %1 row : Accounts
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern None : Option<Accounts>
-              wrap Err : Result<Float, LedgerError>
-                name NoSuchAccount : LedgerError [variant value]
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 0
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 0 fields 0 : LedgerError
             arm
-              pattern _ : Result<Option<Accounts>, StoreError>
-              wrap Err : Result<Float, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 1 open(id: Int, owner: String, amount: Float) -> Result<Bool, LedgerError> loose
       mangled __geas_ash_6Ledger_4open_0dec7644ef072374_v1
       signature (I,S,F)->R(B,NLedgerError) hash 0x0dec7644ef072374
-      body
-        let row
-          record Accounts : Accounts
-            field id
-              name id : Int [local]
-            field balance
-              name amount : Float [local]
-            field owner
-              name owner : String [local]
+      lowered
+        param %2 id
+        param %3 owner
+        param %4 amount
+        let %5 row
+          deep copy : Accounts
+            record new slots 3 : Accounts
+              slot 0
+                local %2 id : Int
+              slot 1
+                local %4 amount : Float
+              slot 2
+                local %3 owner : String
         return
           match : Result<Bool, LedgerError>
-            call : Result<Unit, StoreError> [store call]
-              member .insert : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name row : Accounts [local]
+            store insert schema 0 : Result<Unit, StoreError>
+              local %5 row : Accounts
             arm
-              pattern Ok : Result<Unit, StoreError>
-                pattern _ : Unit
-              wrap Ok : Result<Bool, LedgerError>
-                bool true : Bool
+              test tag v0 is 0
+              v1 = unbox v0
+              body
+              value
+                box result tag 0 : Result<Bool, LedgerError>
+                  bool true : Bool
             arm
-              pattern _ : Result<Unit, StoreError>
-              wrap Err : Result<Bool, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Bool, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 2 set_balance(id: Int, owner: String, amount: Float) -> Result<Bool, LedgerError> loose
       mangled __geas_ash_6Ledger_11set_balance_0dec7644ef072374_v1
       signature (I,S,F)->R(B,NLedgerError) hash 0x0dec7644ef072374
-      body
-        let row
-          record Accounts : Accounts
-            field id
-              name id : Int [local]
-            field balance
-              name amount : Float [local]
-            field owner
-              name owner : String [local]
+      lowered
+        param %6 id
+        param %7 owner
+        param %8 amount
+        let %9 row
+          deep copy : Accounts
+            record new slots 3 : Accounts
+              slot 0
+                local %6 id : Int
+              slot 1
+                local %8 amount : Float
+              slot 2
+                local %7 owner : String
         return
           match : Result<Bool, LedgerError>
-            call : Result<Unit, StoreError> [store call]
-              member .update : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name id : Int [local]
-              arg
-                name row : Accounts [local]
+            store update schema 0 : Result<Unit, StoreError>
+              local %6 id : Int
+              local %9 row : Accounts
             arm
-              pattern Ok : Result<Unit, StoreError>
-                pattern _ : Unit
-              wrap Ok : Result<Bool, LedgerError>
-                bool true : Bool
+              test tag v0 is 0
+              v1 = unbox v0
+              body
+              value
+                box result tag 0 : Result<Bool, LedgerError>
+                  bool true : Bool
             arm
-              pattern _ : Result<Unit, StoreError>
-              wrap Err : Result<Bool, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Bool, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 3 owned_total(owner: String) -> Result<Float, LedgerError> loose
       mangled __geas_ash_6Ledger_11owned_total_fc22786fdc9ce27d_v1
       signature (S)->R(F,NLedgerError) hash 0xfc22786fdc9ce27d
-      body
+      lowered
+        param %10 owner
         return
           match : Result<Float, LedgerError>
-            call : Result<Float, StoreError> [store call]
-              member .sum : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name balance : ?
-              arg
-                binary eq : ?
-                  name owner : ?
-                  name owner : String [local]
+            store sum schema 0 column 1 : Result<Float, StoreError>
+              group
+                term column 2 eq
+                  local %10 owner : String
             arm
-              pattern Ok : Result<Float, StoreError>
-                pattern bind total : Float
-              wrap Ok : Result<Float, LedgerError>
-                name total : Float [local]
+              hoist %11 total
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %11 total = v1
+              body
+              value
+                box result tag 0 : Result<Float, LedgerError>
+                  local %11 total : Float
             arm
-              pattern _ : Result<Float, StoreError>
-              wrap Err : Result<Float, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 4 rich(min: Float) -> Result<Int, LedgerError> loose
       mangled __geas_ash_6Ledger_4rich_6507ff46de4c993b_v1
       signature (F)->R(I,NLedgerError) hash 0x6507ff46de4c993b
-      body
+      lowered
+        param %12 min
         return
           match : Result<Int, LedgerError>
-            call : Result<Int, StoreError> [store call]
-              member .count : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name min : Float [local]
+            store count schema 0 : Result<Int, StoreError>
+              group
+                term column 1 ge
+                  local %12 min : Float
             arm
-              pattern Ok : Result<Int, StoreError>
-                pattern bind n : Int
-              wrap Ok : Result<Int, LedgerError>
-                name n : Int [local]
+              hoist %13 n
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %13 n = v1
+              body
+              value
+                box result tag 0 : Result<Int, LedgerError>
+                  local %13 n : Int
             arm
-              pattern _ : Result<Int, StoreError>
-              wrap Err : Result<Int, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Int, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 5 owned_above(owner: String, min: Float) -> Result<Float, LedgerError> loose
       mangled __geas_ash_6Ledger_11owned_above_f26bab85d3551c17_v1
       signature (S,F)->R(F,NLedgerError) hash 0xf26bab85d3551c17
-      body
+      lowered
+        param %14 owner
+        param %15 min
         return
           match : Result<Float, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary and : ?
-                  binary eq : ?
-                    name owner : ?
-                    name owner : String [local]
-                  binary ge : ?
-                    name balance : ?
-                    name min : Float [local]
+            store where schema 0 : Result<List<Accounts>, StoreError>
+              group
+                term column 2 eq
+                  local %14 owner : String
+                term column 1 ge
+                  local %15 min : Float
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut sum
+              hoist %16 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %16 rows = v1
+              body
+                let %17 sum
                   float 0.0 : Float
-                for row
-                  name rows : List<Accounts> [local]
+                for list %18 row
+                  local %16 rows : List<Accounts>
                   do
                     assign
-                      name sum : Float [local]
-                      binary add : Float
-                        name sum : Float [local]
-                        member .balance : Float [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<Float, LedgerError>
-                    name sum : Float [local]
+                      place local %17 sum : Float
+                      float add : Float
+                        local %17 sum : Float
+                        field 1 : Float
+                          local %18 row : Accounts
+              value
+                box result tag 0 : Result<Float, LedgerError>
+                  local %17 sum : Float
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<Float, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 6 owners_asc(min: Float) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_10owners_asc_06567d7f0ebb153d_v1
       signature (F)->R(S,NLedgerError) hash 0x06567d7f0ebb153d
-      body
+      lowered
+        param %19 min
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name min : Float [local]
-              arg
-                call : ?
-                  name asc : ?
-                  arg
-                    name balance : ?
+            store ordered schema 0 column 1 : Result<List<Accounts>, StoreError>
+              group
+                term column 1 ge
+                  local %19 min : Float
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %20 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %20 rows = v1
+              body
+                let %21 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %22 row
+                  local %20 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %21 s : String
+                      concat string : String
+                        local %21 s : String
+                        field 2 : String
+                          local %22 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %21 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 7 owners_desc(min: Float) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_11owners_desc_06567d7f0ebb153d_v1
       signature (F)->R(S,NLedgerError) hash 0x06567d7f0ebb153d
-      body
+      lowered
+        param %23 min
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name min : Float [local]
-              arg
-                call : ?
-                  name desc : ?
-                  arg
-                    name balance : ?
+            store ordered schema 0 column 1 desc : Result<List<Accounts>, StoreError>
+              group
+                term column 1 ge
+                  local %23 min : Float
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %24 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %24 rows = v1
+              body
+                let %25 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %26 row
+                  local %24 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %25 s : String
+                      concat string : String
+                        local %25 s : String
+                        field 2 : String
+                          local %26 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %25 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 8 top_owner(min: Float) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_9top_owner_06567d7f0ebb153d_v1
       signature (F)->R(S,NLedgerError) hash 0x06567d7f0ebb153d
-      body
+      lowered
+        param %27 min
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name min : Float [local]
-              arg
-                call : ?
-                  name desc : ?
-                  arg
-                    name balance : ?
-              arg
-                call : ?
-                  name limit : ?
-                  arg
-                    int 1 : Int
+            store page schema 0 column 1 desc : Result<List<Accounts>, StoreError>
+              group
+                term column 1 ge
+                  local %27 min : Float
+              limit
+                int 1 : Int
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %28 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %28 rows = v1
+              body
+                let %29 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %30 row
+                  local %28 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %29 s : String
+                      concat string : String
+                        local %29 s : String
+                        field 2 : String
+                          local %30 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %29 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 9 top_owners(min: Float, k: Int) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_10top_owners_f756139bad41cc86_v1
       signature (F,I)->R(S,NLedgerError) hash 0xf756139bad41cc86
-      body
+      lowered
+        param %31 min
+        param %32 k
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name min : Float [local]
-              arg
-                call : ?
-                  name desc : ?
-                  arg
-                    name balance : ?
-              arg
-                call : ?
-                  name limit : ?
-                  arg
-                    name k : Int [local]
+            store page schema 0 column 1 desc : Result<List<Accounts>, StoreError>
+              group
+                term column 1 ge
+                  local %31 min : Float
+              limit
+                local %32 k : Int
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %33 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %33 rows = v1
+              body
+                let %34 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %35 row
+                  local %33 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %34 s : String
+                      concat string : String
+                        local %34 s : String
+                        field 2 : String
+                          local %35 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %34 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 10 extremes(lo: Float, hi: Float) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_8extremes_7eb1797e0b691827_v1
       signature (F,F)->R(S,NLedgerError) hash 0x7eb1797e0b691827
-      body
+      lowered
+        param %36 lo
+        param %37 hi
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary or : ?
-                  binary le : ?
-                    name balance : ?
-                    name lo : Float [local]
-                  binary ge : ?
-                    name balance : ?
-                    name hi : Float [local]
-              arg
-                call : ?
-                  name asc : ?
-                  arg
-                    name balance : ?
+            store ordered schema 0 column 1 grouped : Result<List<Accounts>, StoreError>
+              group
+                term column 1 le
+                  local %36 lo : Float
+              group
+                term column 1 ge
+                  local %37 hi : Float
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %38 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %38 rows = v1
+              body
+                let %39 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %40 row
+                  local %38 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %39 s : String
+                      concat string : String
+                        local %39 s : String
+                        field 2 : String
+                          local %40 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %39 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 11 notable(who: String, floor: Float, vip: Float) -> Result<Int, LedgerError> loose
       mangled __geas_ash_6Ledger_7notable_65eae7c204633dd4_v1
       signature (S,F,F)->R(I,NLedgerError) hash 0x65eae7c204633dd4
-      body
+      lowered
+        param %41 who
+        param %42 floor
+        param %43 vip
         return
           match : Result<Int, LedgerError>
-            call : Result<Int, StoreError> [store call]
-              member .count : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                binary or : ?
-                  binary and : ?
-                    binary eq : ?
-                      name owner : ?
-                      name who : String [local]
-                    binary ge : ?
-                      name balance : ?
-                      name floor : Float [local]
-                  binary ge : ?
-                    name balance : ?
-                    name vip : Float [local]
+            store count schema 0 grouped : Result<Int, StoreError>
+              group
+                term column 2 eq
+                  local %41 who : String
+                term column 1 ge
+                  local %42 floor : Float
+              group
+                term column 1 ge
+                  local %43 vip : Float
             arm
-              pattern Ok : Result<Int, StoreError>
-                pattern bind n : Int
-              wrap Ok : Result<Int, LedgerError>
-                name n : Int [local]
+              hoist %44 n
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %44 n = v1
+              body
+              value
+                box result tag 0 : Result<Int, LedgerError>
+                  local %44 n : Int
             arm
-              pattern _ : Result<Int, StoreError>
-              wrap Err : Result<Int, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Int, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 12 tail_total(lo: Float, hi: Float) -> Result<Float, LedgerError> loose
       mangled __geas_ash_6Ledger_10tail_total_ffe7fca0a4d8b340_v1
       signature (F,F)->R(F,NLedgerError) hash 0xffe7fca0a4d8b340
-      body
+      lowered
+        param %45 lo
+        param %46 hi
         return
           match : Result<Float, LedgerError>
-            call : Result<Float, StoreError> [store call]
-              member .sum : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name balance : ?
-              arg
-                binary or : ?
-                  binary le : ?
-                    name balance : ?
-                    name lo : Float [local]
-                  binary ge : ?
-                    name balance : ?
-                    name hi : Float [local]
+            store sum schema 0 column 1 grouped : Result<Float, StoreError>
+              group
+                term column 1 le
+                  local %45 lo : Float
+              group
+                term column 1 ge
+                  local %46 hi : Float
             arm
-              pattern Ok : Result<Float, StoreError>
-                pattern bind total : Float
-              wrap Ok : Result<Float, LedgerError>
-                name total : Float [local]
+              hoist %47 total
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %47 total = v1
+              body
+              value
+                box result tag 0 : Result<Float, LedgerError>
+                  local %47 total : Float
             arm
-              pattern _ : Result<Float, StoreError>
-              wrap Err : Result<Float, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 13 mid_owners(lo: Float, hi: Float) -> Result<String, LedgerError> loose
       mangled __geas_ash_6Ledger_10mid_owners_7eb1797e0b691827_v1
       signature (F,F)->R(S,NLedgerError) hash 0x7eb1797e0b691827
-      body
+      lowered
+        param %48 lo
+        param %49 hi
         return
           match : Result<String, LedgerError>
-            call : Result<List<Accounts>, StoreError> [store call]
-              member .query : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                unary not : ?
-                  binary or : ?
-                    binary le : ?
-                      name balance : ?
-                      name lo : Float [local]
-                    binary ge : ?
-                      name balance : ?
-                      name hi : Float [local]
-              arg
-                call : ?
-                  name asc : ?
-                  arg
-                    name balance : ?
+            store ordered schema 0 column 1 : Result<List<Accounts>, StoreError>
+              group
+                term column 1 gt
+                  local %48 lo : Float
+                term column 1 lt
+                  local %49 hi : Float
             arm
-              pattern Ok : Result<List<Accounts>, StoreError>
-                pattern bind rows : List<Accounts>
-              block
-                let mut s
+              hoist %50 rows
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %50 rows = v1
+              body
+                let %51 s
                   string "" : String
-                for row
-                  name rows : List<Accounts> [local]
+                for list %52 row
+                  local %50 rows : List<Accounts>
                   do
                     assign
-                      name s : String [local]
-                      binary add : String
-                        name s : String [local]
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                expr
-                  wrap Ok : Result<String, LedgerError>
-                    name s : String [local]
+                      place local %51 s : String
+                      concat string : String
+                        local %51 s : String
+                        field 2 : String
+                          local %52 row : Accounts
+              value
+                box result tag 0 : Result<String, LedgerError>
+                  local %51 s : String
             arm
-              pattern _ : Result<List<Accounts>, StoreError>
-              wrap Err : Result<String, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<String, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 14 others(who: String) -> Result<Int, LedgerError> loose
       mangled __geas_ash_6Ledger_6others_137b584aef67e2cc_v1
       signature (S)->R(I,NLedgerError) hash 0x137b584aef67e2cc
-      body
+      lowered
+        param %53 who
         return
           match : Result<Int, LedgerError>
-            call : Result<Int, StoreError> [store call]
-              member .count : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                unary not : ?
-                  binary eq : ?
-                    name owner : ?
-                    name who : String [local]
+            store count schema 0 : Result<Int, StoreError>
+              group
+                term column 2 ne
+                  local %53 who : String
             arm
-              pattern Ok : Result<Int, StoreError>
-                pattern bind n : Int
-              wrap Ok : Result<Int, LedgerError>
-                name n : Int [local]
+              hoist %54 n
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %54 n = v1
+              body
+              value
+                box result tag 0 : Result<Int, LedgerError>
+                  local %54 n : Int
             arm
-              pattern _ : Result<Int, StoreError>
-              wrap Err : Result<Int, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Int, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 15 spread(lo: Float) -> Result<Float, LedgerError> loose
       mangled __geas_ash_6Ledger_6spread_e9149bb61dede676_v1
       signature (F)->R(F,NLedgerError) hash 0xe9149bb61dede676
-      body
+      lowered
+        param %55 lo
         return
           match : Result<Float, LedgerError>
-            call : Result<Option<Float>, StoreError> [store call]
-              member .min : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name balance : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name lo : Float [local]
+            store min schema 0 column 1 : Result<Option<Float>, StoreError>
+              group
+                term column 1 ge
+                  local %55 lo : Float
             arm
-              pattern Ok : Result<Option<Float>, StoreError>
-                pattern Some : Option<Float>
-                  pattern bind mn : Float
-              match : Result<Float, LedgerError>
-                call : Result<Option<Float>, StoreError> [store call]
-                  member .max : ?
-                    name Store : ?
-                  arg
-                    name Accounts : ?
-                  arg
-                    name balance : ?
-                  arg
-                    binary ge : ?
-                      name balance : ?
-                      name lo : Float [local]
-                arm
-                  pattern Ok : Result<Option<Float>, StoreError>
-                    pattern Some : Option<Float>
-                      pattern bind mx : Float
-                  wrap Ok : Result<Float, LedgerError>
-                    binary sub : Float
-                      name mx : Float [local]
-                      name mn : Float [local]
-                arm
-                  pattern Ok : Result<Option<Float>, StoreError>
-                    pattern None : Option<Float>
-                  wrap Ok : Result<Float, LedgerError>
-                    float 0.0 : Float
-                arm
-                  pattern _ : Result<Option<Float>, StoreError>
-                  wrap Err : Result<Float, LedgerError>
-                    name StoreFailed : LedgerError [variant value]
+              hoist %56 mn
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 1
+              v2 = unbox v1
+              bind %56 mn = v2
+              body
+              value
+                match : Result<Float, LedgerError>
+                  store max schema 0 column 1 : Result<Option<Float>, StoreError>
+                    group
+                      term column 1 ge
+                        local %55 lo : Float
+                  arm
+                    hoist %57 mx
+                    test tag v0 is 0
+                    v1 = unbox v0
+                    test tag v1 is 1
+                    v2 = unbox v1
+                    bind %57 mx = v2
+                    body
+                    value
+                      box result tag 0 : Result<Float, LedgerError>
+                        float sub : Float
+                          local %57 mx : Float
+                          local %56 mn : Float
+                  arm
+                    test tag v0 is 0
+                    v1 = unbox v0
+                    test tag v1 is 0
+                    body
+                    value
+                      box result tag 0 : Result<Float, LedgerError>
+                        float 0.0 : Float
+                  arm
+                    always
+                    body
+                    value
+                      box result tag 1 : Result<Float, LedgerError>
+                        variant new tag 1 fields 0 : LedgerError
             arm
-              pattern Ok : Result<Option<Float>, StoreError>
-                pattern None : Option<Float>
-              wrap Ok : Result<Float, LedgerError>
-                float 0.0 : Float
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 0
+              body
+              value
+                box result tag 0 : Result<Float, LedgerError>
+                  float 0.0 : Float
             arm
-              pattern _ : Result<Option<Float>, StoreError>
-              wrap Err : Result<Float, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Float, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 16 midpoint(lo: Float) -> Result<Option<Float>, LedgerError> loose
       mangled __geas_ash_6Ledger_8midpoint_1fa763904c865bbc_v1
       signature (F)->R(O(F),NLedgerError) hash 0x1fa763904c865bbc
-      body
+      lowered
+        param %58 lo
         return
           match : Result<Option<Float>, LedgerError>
-            call : Result<Option<Float>, StoreError> [store call]
-              member .avg : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name balance : ?
-              arg
-                binary ge : ?
-                  name balance : ?
-                  name lo : Float [local]
+            store avg schema 0 column 1 : Result<Option<Float>, StoreError>
+              group
+                term column 1 ge
+                  local %58 lo : Float
             arm
-              pattern Ok : Result<Option<Float>, StoreError>
-                pattern bind o : Option<Float>
-              wrap Ok : Result<Option<Float>, LedgerError>
-                name o : Option<Float> [local]
+              hoist %59 o
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %59 o = v1
+              body
+              value
+                box result tag 0 : Result<Option<Float>, LedgerError>
+                  local %59 o : Option<Float>
             arm
-              pattern _ : Result<Option<Float>, StoreError>
-              wrap Err : Result<Option<Float>, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Option<Float>, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 17 debit(id: Int, amount: Float) -> Result<Unit, LedgerError> sub 0
       mangled __geas_ash_6Ledger_5debit_a5445a61d72109ed_v1
       signature (I,F)->R(V,NLedgerError) hash 0xa5445a61d72109ed
-      body
+      lowered episode
+        param %60 id
+        param %61 amount
         return
           match : Result<Unit, LedgerError>
-            call : Result<Option<Accounts>, StoreError> [store call]
-              member .find : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name id : Int [local]
+            store find schema 0 : Result<Option<Accounts>, StoreError>
+              local %60 id : Int
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern Some : Option<Accounts>
-                  pattern bind row : Accounts
-              block
+              hoist %62 row
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 1
+              v2 = unbox v1
+              bind %62 row = v2
+              body
                 if
-                  binary lt : Bool
-                    member .balance : Float [record field]
-                      name row : Accounts [local]
-                    name amount : Float [local]
+                  compare lt on Float : Bool
+                    field 1 : Float
+                      local %62 row : Accounts
+                    local %61 amount : Float
                   then
                     return
-                      wrap Err : Result<Unit, LedgerError>
-                        name Insufficient : LedgerError [variant value]
-                expr
-                  match : Result<Unit, LedgerError>
-                    call : Result<Unit, StoreError> [store call]
-                      member .update : ?
-                        name Store : ?
-                      arg
-                        name Accounts : ?
-                      arg
-                        name id : Int [local]
-                      arg
-                        record Accounts : Accounts
-                          field id
-                            name id : Int [local]
-                          field balance
-                            binary sub : Float
-                              member .balance : Float [record field]
-                                name row : Accounts [local]
-                              name amount : Float [local]
-                          field owner
-                            member .owner : String [record field]
-                              name row : Accounts [local]
-                    arm
-                      pattern Ok : Result<Unit, StoreError>
-                        pattern bind u : Unit
-                      wrap Ok : Result<Unit, LedgerError>
-                        name u : Unit [local]
-                    arm
-                      pattern _ : Result<Unit, StoreError>
-                      wrap Err : Result<Unit, LedgerError>
-                        name StoreFailed : LedgerError [variant value]
+                      box result tag 1 : Result<Unit, LedgerError>
+                        variant new tag 2 fields 0 : LedgerError
+              value
+                match : Result<Unit, LedgerError>
+                  store update schema 0 : Result<Unit, StoreError>
+                    local %60 id : Int
+                    record new slots 3 : Accounts
+                      slot 0
+                        local %60 id : Int
+                      slot 1
+                        float sub : Float
+                          field 1 : Float
+                            local %62 row : Accounts
+                          local %61 amount : Float
+                      slot 2
+                        field 2 : String
+                          local %62 row : Accounts
+                  arm
+                    hoist %63 u
+                    test tag v0 is 0
+                    v1 = unbox v0
+                    bind %63 u = v1
+                    body
+                    value
+                      box result tag 0 : Result<Unit, LedgerError>
+                        local %63 u : Unit
+                  arm
+                    always
+                    body
+                    value
+                      box result tag 1 : Result<Unit, LedgerError>
+                        variant new tag 1 fields 0 : LedgerError
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern None : Option<Accounts>
-              wrap Err : Result<Unit, LedgerError>
-                name NoSuchAccount : LedgerError [variant value]
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 0
+              body
+              value
+                box result tag 1 : Result<Unit, LedgerError>
+                  variant new tag 0 fields 0 : LedgerError
             arm
-              pattern _ : Result<Option<Accounts>, StoreError>
-              wrap Err : Result<Unit, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Unit, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     pledge row 18 credit(id: Int, amount: Float) -> Result<Unit, LedgerError> sub 0
       mangled __geas_ash_6Ledger_6credit_a5445a61d72109ed_v1
       signature (I,F)->R(V,NLedgerError) hash 0xa5445a61d72109ed
-      body
+      lowered episode
+        param %64 id
+        param %65 amount
         return
           match : Result<Unit, LedgerError>
-            call : Result<Option<Accounts>, StoreError> [store call]
-              member .find : ?
-                name Store : ?
-              arg
-                name Accounts : ?
-              arg
-                name id : Int [local]
+            store find schema 0 : Result<Option<Accounts>, StoreError>
+              local %64 id : Int
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern Some : Option<Accounts>
-                  pattern bind row : Accounts
-              match : Result<Unit, LedgerError>
-                call : Result<Unit, StoreError> [store call]
-                  member .update : ?
-                    name Store : ?
-                  arg
-                    name Accounts : ?
-                  arg
-                    name id : Int [local]
-                  arg
-                    record Accounts : Accounts
-                      field id
-                        name id : Int [local]
-                      field balance
-                        binary add : Float
-                          member .balance : Float [record field]
-                            name row : Accounts [local]
-                          name amount : Float [local]
-                      field owner
-                        member .owner : String [record field]
-                          name row : Accounts [local]
-                arm
-                  pattern Ok : Result<Unit, StoreError>
-                    pattern bind u : Unit
-                  wrap Ok : Result<Unit, LedgerError>
-                    name u : Unit [local]
-                arm
-                  pattern _ : Result<Unit, StoreError>
-                  wrap Err : Result<Unit, LedgerError>
-                    name StoreFailed : LedgerError [variant value]
+              hoist %66 row
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 1
+              v2 = unbox v1
+              bind %66 row = v2
+              body
+              value
+                match : Result<Unit, LedgerError>
+                  store update schema 0 : Result<Unit, StoreError>
+                    local %64 id : Int
+                    record new slots 3 : Accounts
+                      slot 0
+                        local %64 id : Int
+                      slot 1
+                        float add : Float
+                          field 1 : Float
+                            local %66 row : Accounts
+                          local %65 amount : Float
+                      slot 2
+                        field 2 : String
+                          local %66 row : Accounts
+                  arm
+                    hoist %67 u
+                    test tag v0 is 0
+                    v1 = unbox v0
+                    bind %67 u = v1
+                    body
+                    value
+                      box result tag 0 : Result<Unit, LedgerError>
+                        local %67 u : Unit
+                  arm
+                    always
+                    body
+                    value
+                      box result tag 1 : Result<Unit, LedgerError>
+                        variant new tag 1 fields 0 : LedgerError
             arm
-              pattern Ok : Result<Option<Accounts>, StoreError>
-                pattern None : Option<Accounts>
-              wrap Err : Result<Unit, LedgerError>
-                name NoSuchAccount : LedgerError [variant value]
+              test tag v0 is 0
+              v1 = unbox v0
+              test tag v1 is 0
+              body
+              value
+                box result tag 1 : Result<Unit, LedgerError>
+                  variant new tag 0 fields 0 : LedgerError
             arm
-              pattern _ : Result<Option<Accounts>, StoreError>
-              wrap Err : Result<Unit, LedgerError>
-                name StoreFailed : LedgerError [variant value]
+              always
+              body
+              value
+                box result tag 1 : Result<Unit, LedgerError>
+                  variant new tag 1 fields 0 : LedgerError
     sub 0 Transfer transactional
     schema Accounts row record 0
     members

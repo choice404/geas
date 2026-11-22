@@ -10,9 +10,9 @@ module
     pledge row 0 ping() -> Result<Int, Int> loose
       mangled __geas_ash_5Vault_4ping_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
+      lowered
         return
-          wrap Ok : Result<Int, Int>
+          box result tag 0 : Result<Int, Int>
             int 7 : Int
     members
       ping pledge 0 loose
@@ -34,34 +34,40 @@ module
     pledge row 0 open() -> Result<Int, Int> loose
       mangled __geas_ash_4Gate_4open_dbdcc6825b35f1ec_v1
       signature ()->R(I,I) hash 0xdbdcc6825b35f1ec
-      body
-        let v: Vault
-          call : Vault [sign call]
-            member .sign : ?
-              name Vault : ?
-        let step: pledge() -> Result<Int, Int>
-          member .ping : pledge() -> Result<Int, Int> [instance pledge value]
-            name v : Vault [local]
+      lowered
+        let %3 v
+          sign Vault : Vault
+        let %4 step
+          pledge value ping : pledge() -> Result<Int, Int>
+            local %3 v : Vault
         return
-          wrap Ok : Result<Int, Int>
-            call : Int [clause call]
-              name probe : ?
-              arg
-                name step : pledge() -> Result<Int, Int> [local]
+          box result tag 0 : Result<Int, Int>
+            clause call probe : Int
+              local %4 step : pledge() -> Result<Int, Int>
     clause probe(step: pledge() -> Result<Int, Int>) -> Int
-      body
+      lowered
+        param %0 step
         return
           match : Int
-            call : Result<Int, Int> [pledge value call]
-              name step : pledge() -> Result<Int, Int> [local]
+            copy home : Result<Int, Int>
+              fulfill through value : Result<Int, Int>
+                local %0 step : pledge() -> Result<Int, Int>
             arm
-              pattern Ok : Result<Int, Int>
-                pattern bind v : Int
-              name v : Int [local]
+              hoist %1 v
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %1 v = v1
+              body
+              value
+                local %1 v : Int
             arm
-              pattern Err : Result<Int, Int>
-                pattern bind e : Int
-              name e : Int [local]
+              hoist %2 e
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %2 e = v1
+              body
+              value
+                local %2 e : Int
     members
       open pledge 0 loose
       probe clause 0 loose

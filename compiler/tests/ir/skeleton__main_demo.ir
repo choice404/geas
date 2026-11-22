@@ -17,11 +17,12 @@ module
     pledge row 0 double(x: Int) -> Result<Int, DemoError> loose
       mangled __geas_ash_8Sidekick_6double_cab3c6d41dba2c03_v1
       signature (I)->R(I,NDemoError) hash 0xcab3c6d41dba2c03
-      body
+      lowered
+        param %0 x
         return
-          wrap Ok : Result<Int, DemoError>
-            binary mul : Int
-              name x : Int [local]
+          box result tag 0 : Result<Int, DemoError>
+            checked mul : Int
+              local %0 x : Int
               int 2 : Int
     members
       double pledge 0 loose
@@ -50,31 +51,30 @@ module
     pledge row 0 run(args: List<String>) -> Result<Int, DemoError> loose
       mangled __geas_ash_4Main_3run_420e4dcf040d9270_v1
       signature (L(S))->R(I,NDemoError) hash 0x420e4dcf040d9270
-      body
-        let mut n
+      lowered
+        param %1 args
+        let %2 n
           int 0 : Int
-        for a
-          name args : List<String> [local]
+        for list %3 a
+          local %1 args : List<String>
           do
             if
-              binary eq : Bool
-                name a : String [local]
+              equal string : Bool
+                local %3 a : String
                 string "fail" : String
               then
                 return
-                  wrap Err : Result<Int, DemoError>
-                    call : DemoError [variant call]
-                      name BadMood : ?
-                      arg
-                        string "asked to fail" : String
+                  box result tag 1 : Result<Int, DemoError>
+                    variant new tag 0 fields 1 : DemoError
+                      string "asked to fail" : String
             assign
-              name n : Int [local]
-              binary add : Int
-                name n : Int [local]
+              place local %2 n : Int
+              checked add : Int
+                local %2 n : Int
                 int 1 : Int
         return
-          wrap Ok : Result<Int, DemoError>
-            name n : Int [local]
+          box result tag 0 : Result<Int, DemoError>
+            local %2 n : Int
     members
       greeting vow 0 loose
       run pledge 0 loose

@@ -17,7 +17,7 @@ std::string countOf(std::size_t count) {
 
 }  // namespace
 
-// The parameter checks and bindings of one frame, the argument count first
+// The argument count and tag checks of one frame, the count first
 void CEmitter::emitFrameChecks(const std::vector<std::string>& params, const CallableSig& sig) {
     line(joined("if (nargs != ", countOf(params.size()), ") return GEAS_ERR_TYPE;"));
     for (std::size_t i = 0; i < params.size(); ++i) {
@@ -27,15 +27,13 @@ void CEmitter::emitFrameChecks(const std::vector<std::string>& params, const Cal
         if (!tag.empty()) {
             line(joined("if (args[", index, "].ty != ", tag, ") return GEAS_ERR_TYPE;"));
         }
-        declare(params[i], joined("args[", index, "]"), type);
     }
 }
 
 // Emits one remedy thunk. A body that runs off its end reports Unit, which
 // the remedy pass reads as success the way it reads an Ok
 void CEmitter::emitRemedyThunk(const IRRemedy& remedy) {
-    const CallableSig& sig = remedy.sig;
-    beginBody(sig.ret, remedy.lo, remedy.hi);
+    beginBody();
     bool hasBindingAttrs = false;
     for (const IRAttr& attr : remedy.attrs) {
         hasBindingAttrs = hasBindingAttrs || attr.isBuiltin;
@@ -47,10 +45,8 @@ void CEmitter::emitRemedyThunk(const IRRemedy& remedy) {
     if (remedy.param) {
         params.push_back(*remedy.param);
     }
-    pushScope();
-    emitFrameChecks(params, sig);
-    genBlock(*remedy.body);
-    popScope();
+    emitFrameChecks(params, remedy.sig);
+    genBlock(remedy.lowered->block);
     top(joined("static GeasStatus ", remedy.mangled,
                "(void* ctx, const GeasValue* args, size_t nargs,"));
     top("                           GeasValue* out) {");

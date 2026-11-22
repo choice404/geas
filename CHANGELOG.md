@@ -4,6 +4,46 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.6.0] the spelled body
+
+Geas now lowers every body all the way into the contract IR, the implicit
+operations included, so a second backend translates a body node by node and
+never decides a Geas type rule of its own. The deep copies, the copies home
+from another instance, the checked integer arithmetic, the bounds checked
+indexes and lookups, the `?` returns, and the match tests are each a node,
+and the C emitter's body files are a translator of those nodes and nothing
+more. The frozen surface does not move: no runtime call, header, row, hash,
+or mangled name changed, and every file 1.5.0 emitted, module C, entry
+wrapper, header, proto, session wrappers, and recorded shape, with every
+diagnostic in its order, is byte for byte what it emits now.
+
+- add the lowered node set in `compiler/src/lowered.hpp` and
+  `loweredcourse.hpp`, expressions that each carry their lowered type,
+  statements, places, locals, match arms as test programs over pattern
+  values, Store operations with their predicates folded into groups, amends
+  vow items, and course ops, over one arena in the IR
+- lower every pledge, clause, and remedy body, every amends vows function,
+  and every course in `compiler/src/lower*.cpp`, the last pass of the IR
+  builder, making each copy in, copy home, and copy out a node, each integer
+  operation checked or IEEE, each division guarded against zero and the
+  least Int over minus one, each `?` a test of its failing tag with the type
+  it returns as, and each construct the C backend refuses a fault node at the
+  point the walk meets it
+- spell bodies in the C emitter node by node from the lowered form, every
+  want, copy, and check rule gone from `compiler/src/emit*.cpp`, which now
+  read only the ABI tag and union field of a node's type
+- run a course's stores, checks, branches, steps, dispatches, and loop passes
+  off the same node set, so a course pattern and a body pattern lower once
+- print the lowered bodies, amends items, and course ops in `geas dump-ir`,
+  locals as `%N`, and describe every node and its translation in
+  `docs/ir.md`
+- wait in the Go, Node, and Python course walks until the course reaches its
+  select step and has a wait due
+- poll GetPartial in the Go and Node course walks until the saga reads
+  Fulfilled
+- key the stall and drain walks off the marker each body sets as it starts
+- move the check-net ports to 28251 through 28279, each a make variable
+
 ## [v1.5.0] the lowered contract
 
 Geas now lowers every checked program into a contract IR, and every emitter

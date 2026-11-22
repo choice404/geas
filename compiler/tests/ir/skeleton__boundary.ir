@@ -45,206 +45,229 @@ module
     pledge row 0 greet(customer: Customer) -> Result<String, ShipError> loose
       mangled __geas_ash_8Boundary_5greet_78b3efb59ab079a8_v1
       signature (NCustomer)->R(S,NShipError) hash 0x78b3efb59ab079a8
-      body
+      lowered
+        param %9 customer
         if
-          binary eq : Bool
-            member .street : String [record field]
-              member .address : Address [record field]
-                name customer : Customer [local]
+          equal string : Bool
+            field 0 : String
+              deep copy : Address
+                field 1 : Address
+                  local %9 customer : Customer
             string "" : String
           then
             return
-              wrap Err : Result<String, ShipError>
-                name Missing : ShipError [variant value]
-        let mut first
+              box result tag 1 : Result<String, ShipError>
+                variant new tag 0 fields 0 : ShipError
+        let %10 first
           string "untagged" : String
-        for tag
-          member .tags : List<String> [record field]
-            name customer : Customer [local]
+        for list %11 tag
+          deep copy : List<String>
+            field 2 : List<String>
+              local %9 customer : Customer
           do
             assign
-              name first : String [local]
-              name tag : String [local]
+              place local %10 first : String
+              local %11 tag : String
             break
-        let called
+        let %13 called
           match : String
-            member .nick : Option<String> [record field]
-              name customer : Customer [local]
+            deep copy : Option<String>
+              field 3 : Option<String>
+                local %9 customer : Customer
             arm
-              pattern Some : Option<String>
-                pattern bind nick : String
-              name nick : String [local]
+              hoist %12 nick
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %12 nick = v1
+              body
+              value
+                local %12 nick : String
             arm
-              pattern None : Option<String>
-              member .name : String [record field]
-                name customer : Customer [local]
+              test tag v0 is 0
+              body
+              value
+                field 0 : String
+                  local %9 customer : Customer
         return
-          wrap Ok : Result<String, ShipError>
-            binary add : String
-              binary add : String
-                binary add : String
-                  binary add : String
-                    name called : String [local]
+          box result tag 0 : Result<String, ShipError>
+            concat string : String
+              concat string : String
+                concat string : String
+                  concat string : String
+                    local %13 called : String
                     string "@" : String
-                  member .street : String [record field]
-                    member .address : Address [record field]
-                      name customer : Customer [local]
+                  field 0 : String
+                    deep copy : Address
+                      field 1 : Address
+                        local %9 customer : Customer
                 string "#" : String
-              name first : String [local]
+              local %10 first : String
     pledge row 1 measure(shape: Shape) -> Result<Float, ShipError> loose
       mangled __geas_ash_8Boundary_7measure_52f869b0190c8e41_v1
       signature (NShape)->R(F,NShipError) hash 0x52f869b0190c8e41
-      body
+      lowered
+        param %14 shape
         return
-          wrap Ok : Result<Float, ShipError>
-            call : Float [clause call]
-              name area : ?
-              arg
-                name shape : Shape [local]
+          box result tag 0 : Result<Float, ShipError>
+            clause call area : Float
+              local %14 shape : Shape
     pledge row 2 tally(scores: Map<String, Int>, pair: Tuple<Int, String>) -> Result<Int, String> loose
       mangled __geas_ash_8Boundary_5tally_42b718cf90705453_v1
       signature (M(S,I),T(I,S))->R(I,S) hash 0x42b718cf90705453
-      body
-        let mut total
+      lowered
+        param %15 scores
+        param %16 pair
+        let %17 total
           int 0 : Int
-        for key
-          name scores : Map<String, Int> [local]
+        for map %18 key
+          local %15 scores : Map<String, Int>
           do
-            expr
-              match : Unit
-                index : Option<Int>
-                  name scores : Map<String, Int> [local]
-                  name key : String [local]
+            eval
+              match : _
+                map lookup copied : Option<Int>
+                  local %15 scores : Map<String, Int>
+                  local %18 key : String
                 arm
-                  pattern Some : Option<Int>
-                    pattern bind score : Int
-                  block
+                  hoist %19 score
+                  test tag v0 is 1
+                  v1 = unbox v0
+                  bind %19 score = v1
+                  body
                     assign
-                      name total : Int [local]
-                      binary add : Int
-                        name total : Int [local]
-                        name score : Int [local]
+                      place local %17 total : Int
+                      checked add : Int
+                        local %17 total : Int
+                        local %19 score : Int
                 arm
-                  pattern None : Option<Int>
-                  block
+                  test tag v0 is 0
+                  body
                     return
-                      wrap Err : Result<Int, String>
-                        name key : String [local]
+                      box result tag 1 : Result<Int, String>
+                        local %18 key : String
         if
-          binary eq : Bool
-            name pair : Tuple<Int, String> [local]
-            tuple : Tuple<Int, String>
+          equal deep : Bool
+            local %16 pair : Tuple<Int, String>
+            tuple new : Tuple<Int, String>
               int 1 : Int
               string "one" : String
           then
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
+              place local %17 total : Int
+              checked add : Int
+                local %17 total : Int
                 int 1 : Int
         return
-          wrap Ok : Result<Int, String>
-            name total : Int [local]
+          box result tag 0 : Result<Int, String>
+            local %17 total : Int
     pledge row 3 census(root: Category) -> Result<Int, String> loose
       mangled __geas_ash_8Boundary_6census_d03f20aa672e93d6_v1
       signature (NCategory)->R(I,S) hash 0xd03f20aa672e93d6
-      body
+      lowered
+        param %20 root
         return
-          wrap Ok : Result<Int, String>
-            call : Int [clause call]
-              name count : ?
-              arg
-                name root : Category [local]
+          box result tag 0 : Result<Int, String>
+            clause call count : Int
+              local %20 root : Category
     pledge row 4 stamp(data: Bytes, wait: Duration, flag: Bool, marks: Map<Char, Int>) -> Result<Int, String> loose
       mangled __geas_ash_8Boundary_5stamp_eafad7bfac151a7c_v1
       signature (X,D,B,M(C,I))->R(I,S) hash 0xeafad7bfac151a7c
-      body
+      lowered
+        param %21 data
+        param %22 wait
+        param %23 flag
+        param %24 marks
         if
-          unary not : Bool
-            name flag : Bool [local]
+          not : Bool
+            local %23 flag : Bool
           then
             return
-              wrap Err : Result<Int, String>
+              box result tag 1 : Result<Int, String>
                 string "refused" : String
-        let mut total
-          binary add : Int
-            call : Int [len call]
-              name len : ?
-              arg
-                name data : Bytes [local]
-            call : Int [len call]
-              name len : ?
-              arg
-                name marks : Map<Char, Int> [local]
-        for letter
-          name marks : Map<Char, Int> [local]
+        let %25 total
+          checked add : Int
+            len bytes : Int
+              local %21 data : Bytes
+            len map : Int
+              local %24 marks : Map<Char, Int>
+        for map %26 letter
+          local %24 marks : Map<Char, Int>
           do
             if
-              binary eq : Bool
-                name letter : Char [local]
+              equal scalar : Bool
+                local %26 letter : Char
                 char 120 : Char
               then
                 return
-                  wrap Err : Result<Int, String>
+                  box result tag 1 : Result<Int, String>
                     string "x" : String
         if
-          binary gt : Bool
-            name wait : Duration [local]
-            name grace : Duration [vow]
+          compare gt on Duration : Bool
+            local %22 wait : Duration
+            vow grace borrowed : Duration
           then
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
+              place local %25 total : Int
+              checked add : Int
+                local %25 total : Int
                 int 1 : Int
         return
-          wrap Ok : Result<Int, String>
-            name total : Int [local]
+          box result tag 0 : Result<Int, String>
+            local %25 total : Int
     pledge row 5 pick(maybe: Option<Int>, floor: Int) -> Result<Int, String> loose
       mangled __geas_ash_8Boundary_4pick_4a44439912552240_v1
       signature (O(I),I)->R(I,S) hash 0x4a44439912552240
-      body
-        let extra
+      lowered
+        param %27 maybe
+        param %28 floor
+        let %30 extra
           match : Int
-            name maybe : Option<Int> [local]
+            local %27 maybe : Option<Int>
             arm
-              pattern Some : Option<Int>
-                pattern bind n : Int
-              name n : Int [local]
+              hoist %29 n
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %29 n = v1
+              body
+              value
+                local %29 n : Int
             arm
-              pattern None : Option<Int>
-              int 0 : Int
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
         if
-          binary gt : Bool
-            binary add : Int
-              name extra : Int [local]
-              name floor : Int [local]
-            name limit : Int [vow]
+          compare gt on Int : Bool
+            checked add : Int
+              local %30 extra : Int
+              local %28 floor : Int
+            vow limit borrowed : Int
           then
             return
-              wrap Err : Result<Int, String>
+              box result tag 1 : Result<Int, String>
                 string "past the limit" : String
         return
-          wrap Ok : Result<Int, String>
-            binary add : Int
-              name extra : Int [local]
-              name floor : Int [local]
+          box result tag 0 : Result<Int, String>
+            checked add : Int
+              local %30 extra : Int
+              local %28 floor : Int
     pledge row 6 note(count: Int, text: String) -> Result<Int, String> loose
       mangled __geas_ash_8Boundary_4note_9cfefb9c55a5961e_v1
       signature (I,S)->R(I,S) hash 0x9cfefb9c55a5961e
-      body
+      lowered
+        param %31 count
+        param %32 text
         if
-          binary eq : Bool
-            name text : String [local]
+          equal string : Bool
+            local %32 text : String
             string "" : String
           then
             return
-              wrap Err : Result<Int, String>
+              box result tag 1 : Result<Int, String>
                 string "empty" : String
         return
-          wrap Ok : Result<Int, String>
-            binary add : Int
-              name count : Int [local]
+          box result tag 0 : Result<Int, String>
+            checked add : Int
+              local %31 count : Int
               int 1 : Int
     pledge row 7 lookup(customer: Customer, wait: Duration) -> Result<Address, ShipError> loose
       mangled __geas_ash_8Boundary_6lookup_11f3ae6deda39bb5_v1
@@ -261,66 +284,75 @@ module
       signature (NAddress)->R(V,NShipError) hash 0x9f6ab0731d067e25
       abstract
     clause area(shape: Shape) -> Float
-      body
+      lowered
+        param %0 shape
         return
           match : Float
-            name shape : Shape [local]
+            local %0 shape : Shape
             arm
-              pattern bind Dot : Shape
-              float 0.0 : Float
+              test tag v0 is 0
+              body
+              value
+                float 0.0 : Float
             arm
-              pattern variant Circle : Shape
-                pattern bind radius : Float
-              binary mul : Float
-                binary mul : Float
-                  name radius : Float [local]
-                  name radius : Float [local]
-                float 3.0 : Float
+              hoist %1 radius
+              test tag v0 is 1
+              v1 = field 0 of v0
+              bind %1 radius = v1
+              body
+              value
+                float mul : Float
+                  float mul : Float
+                    local %1 radius : Float
+                    local %1 radius : Float
+                  float 3.0 : Float
             arm
-              pattern variant Group : Shape
-                pattern bind parts : List<Shape>
-                pattern bind label : String
-              block
-                let mut sum
+              hoist %2 parts
+              hoist %3 label
+              test tag v0 is 2
+              v1 = field 0 of v0
+              bind %2 parts = v1
+              v2 = field 1 of v0
+              bind %3 label = v2
+              body
+                let %4 sum
                   float 0.0 : Float
-                for part
-                  name parts : List<Shape> [local]
+                for list %5 part
+                  local %2 parts : List<Shape>
                   do
                     assign
-                      name sum : Float [local]
-                      binary add : Float
-                        name sum : Float [local]
-                        call : Float [clause call]
-                          name area : ?
-                          arg
-                            name part : Shape [local]
+                      place local %4 sum : Float
+                      float add : Float
+                        local %4 sum : Float
+                        clause call area : Float
+                          local %5 part : Shape
                 if
-                  binary eq : Bool
-                    name label : String [local]
+                  equal string : Bool
+                    local %3 label : String
                     string "none" : String
                   then
                     return
                       float 0.0 : Float
-                expr
-                  name sum : Float [local]
+              value
+                local %4 sum : Float
     clause count(node: Category) -> Int
-      body
-        let mut total
+      lowered
+        param %6 node
+        let %7 total
           int 1 : Int
-        for child
-          member .children : List<Category> [record field]
-            name node : Category [local]
+        for list %8 child
+          deep copy : List<Category>
+            field 1 : List<Category>
+              local %6 node : Category
           do
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
-                call : Int [clause call]
-                  name count : ?
-                  arg
-                    name child : Category [local]
+              place local %7 total : Int
+              checked add : Int
+                local %7 total : Int
+                clause call count : Int
+                  local %8 child : Category
         return
-          name total : Int [local]
+          local %7 total : Int
     members
       area clause 0 loose
       arrived signal 0 loose
@@ -474,3 +506,14 @@ module
             Return,
         ],
     },
+    lowered ops
+      store s0
+        vow id borrowed : Int
+      step 1 call fetch into s1
+        call row 0 into s1
+          slot 0 : Int
+      store s2
+        deep copy : Address
+          propagate fail tag 1 ends course : Address
+            slot 1 : Result<Address, ShipError>
+      return

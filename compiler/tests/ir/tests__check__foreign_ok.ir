@@ -26,11 +26,12 @@ module
     pledge row 2 quote(amount: Int) -> Option<Int> loose
       mangled __geas_ash_7Gateway_5quote_1da73ef4d721fbeb_v1
       signature (I)->O(I) hash 0x1da73ef4d721fbeb
-      body
+      lowered
+        param %0 amount
         return
-          wrap Some : Option<Int>
-            binary add : Int
-              name amount : Int [local]
+          box option tag 1 : Option<Int>
+            checked add : Int
+              local %0 amount : Int
               int 1 : Int
     pledge row 3 ship() -> Result<Unit, PayError> sub 0
       mangled __geas_ash_7Gateway_4ship_06465d9a174d3296_v1

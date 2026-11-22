@@ -5,14 +5,13 @@
 #include <utility>
 
 #include "emittext.hpp"
-#include "utf8.hpp"
+#include "strbody.hpp"
 
 namespace geas {
 
 namespace {
 
 constexpr std::string_view indentUnit = "    ";
-constexpr int hexBase = 16;
 constexpr int octalDigitBits = 3;
 constexpr unsigned octalDigitMask = 7;
 constexpr unsigned char firstPrintable = 32;
@@ -38,73 +37,6 @@ void pushCByte(std::string& out, unsigned char byte) {
         const unsigned value = (byte >> (octalDigitBits * digit)) & octalDigitMask;
         out.push_back(static_cast<char>('0' + value));
     }
-}
-
-// The marker bits of the UTF-8 lead and continuation bytes
-constexpr std::int64_t twoByteLimit = 0x800;
-constexpr std::int64_t threeByteLimit = 0x10000;
-constexpr int continuationBits = 6;
-constexpr std::int64_t continuationMask = 0x3F;
-constexpr std::int64_t continuationLead = 0x80;
-constexpr std::int64_t twoByteLead = 0xC0;
-constexpr std::int64_t threeByteLead = 0xE0;
-constexpr std::int64_t fourByteLead = 0xF0;
-constexpr std::int64_t asciiLimit = 0x80;
-
-// Appends the continuation bytes of a scalar, count of them, high bits first
-void pushContinuations(std::string& out, std::int64_t scalar, int count) {
-    for (int i = count - 1; i >= 0; --i) {
-        const std::int64_t bits = (scalar >> (continuationBits * i)) & continuationMask;
-        out.push_back(static_cast<char>(continuationLead + bits));
-    }
-}
-
-// Appends the UTF-8 bytes of one scalar
-void pushUTF8(std::string& out, std::int64_t scalar) {
-    if (scalar < asciiLimit) {
-        out.push_back(static_cast<char>(scalar));
-        return;
-    }
-    const int count = scalar < twoByteLimit ? 1 : scalar < threeByteLimit ? 2 : 3;
-    const std::int64_t lead = count == 1 ? twoByteLead : count == 2 ? threeByteLead : fourByteLead;
-    out.push_back(static_cast<char>(lead + (scalar >> (continuationBits * count))));
-    pushContinuations(out, scalar, count);
-}
-
-// Decodes a \u{hex} escape whose brace sits at pos, appending the scalar as
-// UTF-8 and returning the offset of the closing brace
-std::size_t decodeUnicode(std::string_view body, std::size_t pos, std::string& out) {
-    std::int64_t scalar = 0;
-    std::size_t cursor = pos + 1;
-    while (cursor < body.size() && body[cursor] != '}') {
-        scalar = scalar * hexBase + hexValue(byteAt(body, static_cast<std::int64_t>(cursor)));
-        ++cursor;
-    }
-    pushUTF8(out, scalar);
-    return cursor;
-}
-
-// Decodes the canonical string body the parser kept: printable ASCII raw,
-// backslash and quote escaped, everything else as \u{hex}. Returns the raw
-// UTF-8 bytes of the value
-std::string decodeBody(std::string_view body) {
-    std::string out;
-    for (std::size_t i = 0; i < body.size(); ++i) {
-        if (body[i] != '\\' || i + 1 >= body.size()) {
-            out.push_back(body[i]);
-            continue;
-        }
-        ++i;
-        switch (body[i]) {
-            case 'u': i = decodeUnicode(body, i + 1, out); break;
-            case 'n': out.push_back('\n'); break;
-            case 't': out.push_back('\t'); break;
-            case 'r': out.push_back('\r'); break;
-            case '0': out.push_back('\0'); break;
-            default: out.push_back(body[i]); break;
-        }
-    }
-    return out;
 }
 
 }  // namespace
@@ -145,27 +77,27 @@ void CEmitter::top(std::string_view text) {
     out_.push_back('\n');
 }
 
-void CEmitter::pushScope() {
-    scopes_.emplace_back();
-}
-
-void CEmitter::popScope() {
-    scopes_.pop_back();
-}
-
-void CEmitter::declare(const std::string& name, std::string variable, TyId type) {
-    scopes_.back().insert_or_assign(name, CValue{std::move(variable), type});
-}
-
-const CValue* CEmitter::lookupLocal(std::string_view name) const {
-    const std::string key{name};
-    for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
-        const auto found = scope->find(key);
-        if (found != scope->end()) {
-            return &found->second;
-        }
+// The C spelling of a local: a frame parameter is its args slot, a vow of
+// an amends vows function its vows slot, and every binding the name it was
+// given where it was bound
+std::string CEmitter::localName(LocalId local) const {
+    const LLocal& entry = lowered().local(local);
+    if (entry.kind == LLocalKind::Param) {
+        return joined("args[", decimal(entry.index), "]");
     }
-    return nullptr;
+    if (entry.kind == LLocalKind::VowSlot) {
+        return joined("vows[", decimal(entry.index), "]");
+    }
+    const auto index = static_cast<std::size_t>(local.index);
+    return index < localNames_.size() ? localNames_[index] : std::string{"bad"};
+}
+
+void CEmitter::bindLocal(LocalId local, std::string name) {
+    const auto index = static_cast<std::size_t>(local.index);
+    if (localNames_.size() <= index) {
+        localNames_.resize(lowered().locals.size());
+    }
+    localNames_[index] = std::move(name);
 }
 
 CValue CEmitter::badValue() const {
@@ -198,43 +130,13 @@ std::string CEmitter::failExit(std::string_view status) const {
     return joined("return ", status, ";");
 }
 
-void CEmitter::unsupportedAt(const Expr& expr, std::string_view what) {
-    lookup_.unsupported(expr.lo, expr.hi, what);
-}
-
-// Whether a checked type is a composite whose value is more than one union
-// field. These are the values that carry a data pointer or a box, so a bare
-// struct assignment aliases them and a copy has to walk the whole shape
-bool CEmitter::isComposite(TyId type) const {
-    switch (kindOf(type)) {
-        case TyKind::Named:
-        case TyKind::List:
-        case TyKind::Map:
-        case TyKind::Tuple:
-        case TyKind::Option:
-        case TyKind::Result: return true;
-        default: return false;
-    }
-}
-
-// Gives a value its own instance owned storage so no other binding can see a
-// mutation through it. A scalar or a string rides through untouched and a
-// composite is deep copied into a fresh temporary
-CValue CEmitter::copyOut(const CValue& value) {
-    if (!isComposite(value.type)) {
-        return value;
-    }
-    std::string copy = newValue();
-    const std::string status = freshName();
-    line(joined("GeasStatus ", status, " = geas_value_deep_copy(cc, &", value.name, ", &", copy,
-                ");"));
-    returnUnlessOk(status);
-    return CValue{std::move(copy), value.type};
-}
-
 // Lowers a canonical string body to a C string literal and its length
 CString CEmitter::cString(std::string_view body) const {
-    const std::string raw = decodeBody(body);
+    return cBytes(decodeStringBody(body));
+}
+
+// The C string literal of raw bytes and their length
+CString CEmitter::cBytes(std::string_view raw) const {
     std::string literal{"\""};
     for (const char byte : raw) {
         pushCByte(literal, static_cast<unsigned char>(byte));
@@ -243,15 +145,11 @@ CString CEmitter::cString(std::string_view body) const {
     return CString{std::move(literal), static_cast<std::int64_t>(raw.size())};
 }
 
-// Starts a fresh thunk or clause body
-void CEmitter::beginBody(TyId ret, std::int64_t lo, std::int64_t hi) {
+// Starts a fresh thunk, clause, course, or vows function body
+void CEmitter::beginBody() {
     body_.clear();
-    scopes_.clear();
     nextTemporary_ = 0;
     indent_ = 0;
-    returnType_ = ret;
-    spanLo_ = lo;
-    spanHi_ = hi;
 }
 
 // Lands the lowered body in the file with the tail every body shares: a

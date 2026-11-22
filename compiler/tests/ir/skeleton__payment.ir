@@ -11,24 +11,26 @@ module
     pledge row 0 validate_card(card: String) -> Result<Bool, Int> sub 0
       mangled __geas_ash_14PaymentService_13validate_card_f87e6e53e535b87a_v1
       signature (S)->R(B,I) hash 0xf87e6e53e535b87a
-      body
+      lowered
+        param %0 card
         return
-          wrap Ok : Result<Bool, Int>
+          box result tag 0 : Result<Bool, Int>
             bool true : Bool
     pledge row 1 validate_amount(amount: Float) -> Result<Bool, Int> sub 0
       mangled __geas_ash_14PaymentService_15validate_amount_da0dd6bb5b07e61b_v1
       signature (F)->R(B,I) hash 0xda0dd6bb5b07e61b
-      body
+      lowered
+        param %1 amount
         if
-          binary gt : Bool
-            name amount : Float [local]
+          compare gt on Float : Bool
+            local %1 amount : Float
             float 0.0 : Float
           then
             return
-              wrap Ok : Result<Bool, Int>
+              box result tag 0 : Result<Bool, Int>
                 bool true : Bool
         return
-          wrap Err : Result<Bool, Int>
+          box result tag 1 : Result<Bool, Int>
             int 1 : Int
     pledge row 2 charge(card: String, amount: Float) -> Result<Bool, Int> sub 1
       mangled __geas_ash_14PaymentService_6charge_b11c26ed126b5f30_v1
@@ -37,9 +39,10 @@ module
     pledge row 3 notify_user(ok: Bool) -> Result<Bool, Int> loose
       mangled __geas_ash_14PaymentService_11notify_user_68beb7ec91457117_v1
       signature (B)->R(B,I) hash 0x68beb7ec91457117
-      body
+      lowered
+        param %2 ok
         return
-          wrap Ok : Result<Bool, Int>
+          box result tag 0 : Result<Bool, Int>
             bool true : Bool
     sub 0 Validation
     sub 1 Processing

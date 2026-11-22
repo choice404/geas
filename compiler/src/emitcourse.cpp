@@ -2,17 +2,15 @@
 // static uint32_t k_<Contract>_course(void* ctx, GeasCourseFrame* f), a
 // state machine the runtime enters again at its saved step. The function
 // opens with a dispatch switch that jumps to the resume label of the saved
-// step, then runs the lowered instructions in order.
+// step, then spells the course's lowered ops in order.
 //
 // Every course local, every hidden value, and a for loop's collection copy
-// and position live in f->slots, read and written through the slot an
-// expression of the course arena names. C locals hold only values that die
+// and position live in f->slots, read and written through the slot a
+// lowered slot read or slot place names. C locals hold only values that die
 // inside one instruction: each instruction lowers inside its own brace
 // block, so the labels the dispatch switch and the jumps reach all sit at
 // function scope with no C local in scope, and no goto ever crosses an
 // initialization. No array in the function has a runtime length
-#include <unordered_set>
-
 #include "emitc.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
@@ -22,39 +20,12 @@ namespace geas {
 
 namespace {
 
-std::string labelName(CourseLabelId label) {
-    return joined("label_", decimal(label.index));
+std::string labelName(std::int32_t label) {
+    return joined("label_", decimal(label));
 }
 
 std::string stepLabel(std::uint32_t step) {
     return joined("step_", decimal(static_cast<std::int64_t>(step)));
-}
-
-// The labels some instruction jumps to; a label nothing names is left out so
-// the function carries no unused label
-std::unordered_set<std::int32_t> referencedLabels(const LoweredCourse& course) {
-    std::unordered_set<std::int32_t> labels;
-    for (const CourseInstruction& instruction : course.instructions) {
-        std::visit(Overloaded{
-            [&](const CourseJump& jump) { labels.insert(jump.target.index); },
-            [&](const CourseBranch& branch) {
-                labels.insert(branch.whenTrue.index);
-                labels.insert(branch.whenFalse.index);
-            },
-            [&](const CourseMatch& match) {
-                for (const CourseMatchArm& arm : match.arms) { labels.insert(arm.target.index); }
-            },
-            [&](const CourseSelect& select) {
-                for (const CourseSelectArm& arm : select.arms) { labels.insert(arm.target.index); }
-            },
-            [&](const CourseForNext& loop) {
-                labels.insert(loop.body.index);
-                labels.insert(loop.done.index);
-            },
-            [](const auto&) {},
-        }, instruction);
-    }
-    return labels;
 }
 
 }  // namespace
@@ -70,14 +41,10 @@ std::string CEmitter::emitCourse(const IRContract& contract) {
     }
     const LoweredCourse& course = contract.course->lowered;
     const std::string function = joined(contractStem(contract.name), "_course");
-    beginBody(TyId{}, contract.course->lo, contract.course->hi);
+    beginBody();
     course_ = &course;
-    const std::unordered_set<std::int32_t> labels = referencedLabels(course);
-    for (const CourseInstruction& instruction : course.instructions) {
-        const auto* label = std::get_if<CourseLabel>(&instruction);
-        if (label == nullptr || labels.contains(label->label.index)) {
-            genCourseInstruction(instruction);
-        }
+    for (const LCourseOp& op : contract.course->ops) {
+        genCourseOp(op);
     }
     course_ = nullptr;
     top(joined("static uint32_t ", function, "(void* ctx, GeasCourseFrame* f) {"));
@@ -120,25 +87,30 @@ std::string CEmitter::emitCourseTail(const IRContract& contract, std::string_vie
                   hashHex16(course.courseHash), "ULL,");
 }
 
-void CEmitter::genCourseInstruction(const CourseInstruction& instruction) {
+void CEmitter::genCourseOp(const LCourseOp& op) {
     std::visit(Overloaded{
-        [&](const CourseStore& store) { genCourseStore(store); },
-        [&](const CourseAssign& assignment) {
+        [&](const LCourseStore& store) { genCourseStore(store); },
+        [&](const LCourseAssign& assign) {
             openCourseBlock();
-            genAssign(AssignStmt{assignment.target, assignment.value});
+            genStmt(assign.assign);
             closeCourseBlock();
         },
-        [&](const CourseCheckTarget& check) { genCourseCheckTarget(check); },
-        [&](const CourseEvaluate& evaluate) { genCourseEvaluate(evaluate); },
-        [&](const CourseResume& resume) { genCourseResume(resume); },
-        [&](const CourseLabel& label) { courseLabel(labelName(label.label)); },
-        [&](const CourseJump& jump) { line(joined("goto ", labelName(jump.target), ";")); },
-        [&](const CourseBranch& branch) { genCourseBranch(branch); },
-        [&](const CourseReturn&) { line("return GEAS_COURSE_DONE;"); },
-        [&](const CourseMatch& match) { genCourseMatch(match); },
-        [&](const CourseSelect& select) { genCourseSelectDispatch(select); },
-        [&](const CourseForNext& loop) { genCourseForNext(loop); },
-    }, instruction);
+        [&](const LCourseCheck& check) { genCourseCheck(check); },
+        [&](const LCourseEval& evaluate) { genCourseEval(evaluate); },
+        [&](const LCourseResume& resume) { genCourseResume(resume.step); },
+        [&](const LCourseLabel& label) {
+            if (label.isReferenced) {
+                courseLabel(labelName(label.label));
+            }
+        },
+        [&](const LCourseJump& jump) { line(joined("goto ", labelName(jump.target), ";")); },
+        [&](const LCourseBranch& branch) { genCourseBranch(branch); },
+        [&](const LCourseReturn&) { line("return GEAS_COURSE_DONE;"); },
+        [&](const LCourseMatch& match) { genCourseMatch(match); },
+        [&](const LCourseSelect& select) { genCourseSelectDispatch(select); },
+        [&](const LCourseForNext& loop) { genCourseForNext(loop); },
+        [&](const LFault& fault) { genFault(fault); },
+    }, op);
 }
 
 // A label sits at function scope, flush left, reached only by goto
@@ -169,96 +141,46 @@ void CEmitter::closeCourseBlock() {
     line("}");
 }
 
-std::string CEmitter::slotText(CourseSlotId slot) const {
-    return joined("f->slots[", decimal(slot.index), "]");
+std::string CEmitter::slotText(std::int32_t slot) const {
+    return joined("f->slots[", decimal(slot), "]");
 }
 
-TyId CEmitter::slotType(CourseSlotId slot) const {
-    return course_->slots[static_cast<std::size_t>(slot.index)].type;
-}
-
-// The slot a course arena expression reads, unset outside a course and for
-// every expression that is not a slot read
-CourseSlotId CEmitter::courseSlotOf(ExprId id) const {
-    if (course_ == nullptr) {
-        return {};
-    }
-    return course_->exprSlots[static_cast<std::size_t>(id.index)];
-}
-
-// The two expressions a course lowers its own way: a slot read is the slot
-// itself, and now() reads the runtime clock once where it runs
-std::optional<CValue> CEmitter::courseValue(ExprId id) {
-    const CourseSlotId slot = courseSlotOf(id);
-    if (slot.index >= 0) {
-        return CValue{slotText(slot), slotType(slot)};
-    }
-    if (course_ == nullptr ||
-        course_->exprUses[static_cast<std::size_t>(id.index)] != ExprUse::NowCall) {
-        return std::nullopt;
-    }
-    std::string value = newValue();
-    setTag(value, "GEAS_TY_INT");
-    line(joined(value, ".as.i = geas_course_now(ctx);"));
-    return CValue{std::move(value), types().scalar(TyKind::Time)};
-}
-
-// A slot takes its own deep copy of a composite, the isolation a let makes,
-// so no later write through another binding reaches it
-void CEmitter::storeSlot(CourseSlotId slot, const CValue& value) {
-    const CValue copy = copyOut(CValue{value.name, slotType(slot)});
-    line(joined(slotText(slot), " = ", copy.name, ";"));
-}
-
-void CEmitter::genCourseStore(const CourseStore& store) {
+// A slot takes the store's value, already copied when its type is a composite
+void CEmitter::genCourseStore(const LCourseStore& store) {
     openCourseBlock();
-    if (store.value) {
-        storeSlot(store.slot, genExpr(*store.value, slotType(store.slot)));
-    } else {
-        const std::string unit = newValue();
-        setTag(unit, "GEAS_TY_UNIT");
-        line(joined(slotText(store.slot), " = ", unit, ";"));
-    }
+    const CValue value = genExpr(store.value);
+    line(joined(slotText(store.slot), " = ", value.name, ";"));
     closeCourseBlock();
 }
 
 // An expression run for its effect; a bare slot read has none
-void CEmitter::genCourseEvaluate(const CourseEvaluate& evaluate) {
-    if (courseSlotOf(evaluate.value).index >= 0) {
+void CEmitter::genCourseEval(const LCourseEval& evaluate) {
+    if (!evaluate.value) {
         return;
     }
     openCourseBlock();
-    const CValue value = genExpr(evaluate.value, TyId{});
+    const CValue value = genExpr(*evaluate.value);
     line(joined("(void)", value.name, ";"));
     closeCourseBlock();
 }
 
 // Walks an assignment target before the effects its right side runs, so a
-// bad index stops the course before a suspending operation. The final index
-// of a map may insert, every other step of the path must already exist
-void CEmitter::genCourseCheckTarget(const CourseCheckTarget& check) {
-    if (courseSlotOf(check.target).index >= 0) {
+// bad index stops the course before a suspending operation
+void CEmitter::genCourseCheck(const LCourseCheck& check) {
+    if (!check.place) {
         return;
     }
-    const auto* index = std::get_if<IndexExpr>(&arena().expr(check.target).kind);
     openCourseBlock();
-    std::optional<LSlot> slot = genLvalue(index != nullptr && check.canInsert ? index->base
-                                                                                : check.target);
-    if (slot && index != nullptr && check.canInsert) {
-        const TyNode node = nodeOf(slot->type);
-        if (node.kind == TyKind::List) {
-            slot = LSlot{genListSlot(slot->pointer, index->index), node.args[0]};
-        }
-    }
-    if (slot) {
-        line(joined("(void)", slot->pointer, ";"));
+    const std::optional<std::string> pointer = genPlace(*check.place);
+    if (pointer) {
+        line(joined("(void)", *pointer, ";"));
     }
     closeCourseBlock();
 }
 
-void CEmitter::genCourseBranch(const CourseBranch& branch) {
+void CEmitter::genCourseBranch(const LCourseBranch& branch) {
     openCourseBlock();
-    const CValue condition = genExpr(branch.condition, types().scalar(TyKind::Bool));
+    const CValue condition = genExpr(branch.condition);
     line(joined("if (", condition.name, ".as.b) goto ", labelName(branch.whenTrue), ";"));
     line(joined("goto ", labelName(branch.whenFalse), ";"));
     closeCourseBlock();
@@ -266,15 +188,10 @@ void CEmitter::genCourseBranch(const CourseBranch& branch) {
 
 // One pass of a for loop over the collection copy: a List steps one element
 // at a time, a Map its flat [k0, v0, k1, v1, ...] store one key at a time
-void CEmitter::genCourseForNext(const CourseForNext& loop) {
-    const TyNode node = nodeOf(slotType(loop.collection));
-    if (node.kind != TyKind::List && node.kind != TyKind::Map) {
-        lookup_.unsupported(spanLo_, spanHi_, "for over this type in a course");
-        return;
-    }
+void CEmitter::genCourseForNext(const LCourseForNext& loop) {
     const std::string collection = slotText(loop.collection);
     const std::string position = slotText(loop.position);
-    const std::string_view stride = node.kind == TyKind::Map ? "2" : "1";
+    const std::string_view stride = loop.isMap ? "2" : "1";
     openCourseBlock();
     const std::string index = freshName();
     line(joined("uint64_t ", index, " = (uint64_t)", position, ".as.i * ", stride, ";"));
@@ -284,7 +201,8 @@ void CEmitter::genCourseForNext(const CourseForNext& loop) {
     line(joined("GeasValue ", element, " = ((const GeasValue*)", collection, ".as.list.data)[",
                 index, "];"));
     line(joined(position, ".as.i += 1;"));
-    storeSlot(loop.variable, CValue{element, slotType(loop.variable)});
+    const std::string value = loop.isCopied ? genDeepCopy(element) : element;
+    line(joined(slotText(loop.variable), " = ", value, ";"));
     line(joined("goto ", labelName(loop.body), ";"));
     closeCourseBlock();
 }

@@ -147,3 +147,78 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 call flag into s0
+        call row 0 into s0
+      branch L0 else L1
+        propagate fail tag 0 ends course : Bool
+          slot 0 : Option<Bool>
+      label L0
+      step 2 call value into s1
+        call row 1 into s1
+          int 1 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 1 : Option<Int>
+      jump L2
+      label L1
+      step 3 call flag into s2
+        call row 0 into s2
+      branch L3 else L4
+        propagate fail tag 0 ends course : Bool
+          slot 2 : Option<Bool>
+      label L3
+      step 4 call value into s3
+        call row 1 into s3
+          int 2 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 3 : Option<Int>
+      jump L5
+      label L4
+      step 5 call value into s4
+        call row 1 into s4
+          int 3 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 4 : Option<Int>
+      label L5
+      label L2
+      step 6 call value into s5
+        call row 1 into s5
+          int 4 : Int
+      dispatch match or stop
+        slot 5 : Option<Int>
+        arm to L7
+          hoist %0 number
+          test tag v0 is 1
+          v1 = unbox v0
+          bind %0 number = v1
+          store s7
+            local %0 number : Int
+        arm to L8
+          test tag v0 is 0
+      label L7
+      store s8
+        slot 7 : Int
+      step 7 call value into s9
+        call row 1 into s9
+          slot 8 : Int
+      store s6
+        propagate fail tag 0 ends course : Int
+          slot 9 : Option<Int>
+      jump L6
+      label L8
+      step 8 sleep
+        int 1000 : Duration
+      step 9 call value into s10
+        call row 1 into s10
+          int 0 : Int
+      store s6
+        propagate fail tag 0 ends course : Int
+          slot 10 : Option<Int>
+      jump L6
+      label L6
+      store s11
+        slot 6 : Int
+      return

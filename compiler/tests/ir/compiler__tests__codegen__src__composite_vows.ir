@@ -72,47 +72,54 @@ module
     pledge row 0 area() -> Result<Float, Color> loose
       mangled __geas_ash_6Canvas_4area_654c72833758319a_v1
       signature ()->R(F,NColor) hash 0x654c72833758319a
-      body
-        let r
+      lowered
+        let %2 r
           match : Float
-            name shape : Shape [vow]
+            vow shape borrowed : Shape
             arm
-              pattern bind Dot : Shape
-              float 0.0 : Float
-            arm
-              pattern variant Circle : Shape
-                pattern bind center : Point
-                pattern bind radius : Float
-              name radius : Float [local]
-        return
-          wrap Ok : Result<Float, Color>
-            binary add : Float
-              binary mul : Float
-                name r : Float [local]
-                name r : Float [local]
-              binary mul : Float
+              test tag v0 is 0
+              body
+              value
                 float 0.0 : Float
-                name scale : Float [vow]
+            arm
+              hoist %0 center
+              hoist %1 radius
+              test tag v0 is 1
+              v1 = field 0 of v0
+              bind %0 center = v1
+              v2 = field 1 of v0
+              bind %1 radius = v2
+              body
+              value
+                local %1 radius : Float
+        return
+          box result tag 0 : Result<Float, Color>
+            float add : Float
+              float mul : Float
+                local %2 r : Float
+                local %2 r : Float
+              float mul : Float
+                float 0.0 : Float
+                vow scale borrowed : Float
     pledge row 1 first() -> Result<Point, Color> loose
       mangled __geas_ash_6Canvas_5first_bd254a8748e298c0_v1
       signature ()->R(NPoint,NColor) hash 0xbd254a8748e298c0
-      body
+      lowered
         if
-          binary eq : Bool
-            call : Int [len call]
-              name len : ?
-              arg
-                name points : List<Point> [vow]
+          equal scalar : Bool
+            len list : Int
+              vow points borrowed : List<Point>
             int 0 : Int
           then
             return
-              wrap Err : Result<Point, Color>
-                name color : Color [vow]
+              box result tag 1 : Result<Point, Color>
+                vow color borrowed : Color
         return
-          wrap Ok : Result<Point, Color>
-            index : Point
-              name points : List<Point> [vow]
-              int 0 : Int
+          box result tag 0 : Result<Point, Color>
+            deep copy : Point
+              list index checked : Point
+                vow points borrowed : List<Point>
+                int 0 : Int
     members
       area pledge 0 loose
       color vow 2 loose

@@ -203,3 +203,17 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 await maybe into s0
+      store s1
+        deep copy : Option<R0>
+          slot 0 : Option<R0>
+      step 2 await many into s2
+      store s3
+        deep copy : List<R0>
+          slot 2 : List<R0>
+      step 3 await split into s4
+      store s5
+        deep copy : Result<R0, Int>
+          slot 4 : Result<R0, Int>
+      return

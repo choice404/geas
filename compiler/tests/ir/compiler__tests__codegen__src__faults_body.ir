@@ -13,10 +13,11 @@ module
     pledge row 0 peek(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_6Secret_4peek_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %0 x
         return
-          wrap Ok : Result<Int, Int>
-            name x : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %0 x : Int
     members
       peek pledge 0 loose
     requirements default
@@ -38,10 +39,11 @@ module
     pledge row 0 get(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_5Other_3get_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %1 x
         return
-          wrap Ok : Result<Int, Int>
-            name x : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %1 x : Int
     members
       get pledge 0 loose
       items vow 0 loose
@@ -69,17 +71,13 @@ module
     pledge row 0 hidden(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_6Faulty_6hidden_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let s
-          call : Secret [sign call]
-            member .sign : ?
-              name Secret : ?
+      lowered
+        param %2 x
+        let %3 s
+          fault codegen: not yet supported: signing the internal contract 'Secret' in a pledge body : _
         return
-          call : Result<Int, Int> [instance pledge call]
-            member .peek : ?
-              name s : Secret [local]
-            arg
-              name x : Int [local]
+          fault codegen: not yet supported: a call in a pledge body : _
+            local %3 s : _
     members
       fine vow 1 loose
       hidden pledge 0 loose

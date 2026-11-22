@@ -81,12 +81,13 @@ module
     pledge row 7 tally(extra: Int) -> Result<Int, String> loose
       mangled __geas_ash_7Catalog_5tally_a821ae9487abd245_v2
       signature (I)->R(I,S) hash 0xa821ae9487abd245
-      body
+      lowered
+        param %0 extra
         return
-          wrap Ok : Result<Int, String>
-            binary add : Int
-              name extra : Int [local]
-              name count : Int [vow]
+          box result tag 0 : Result<Int, String>
+            checked add : Int
+              local %0 extra : Int
+              vow count borrowed : Int
     signal row 8 arrived(customer: Customer, at: Time, codes: Map<Int, List<Byte>>) -> Unit loose
     signal row 9 pinged() -> Unit loose
     remedy 0 unregister(address: Address) -> Result<Unit, FetchError> for register row 0 takes value

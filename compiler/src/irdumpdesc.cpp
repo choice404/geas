@@ -91,10 +91,7 @@ void IRDumper::dumpAmends(const IRAmends& amends) {
         line(3, joined("prior vow ", amends.from.vows[i].name, ": ",
                        typeText(amends.priorVowTypes[i])));
     }
-    for (const IRAmendVow& vow : amends.vows) {
-        line(3, joined("vow ", decimal(vow.vow)));
-        dumpExpr(4, vow.value);
-    }
+    dumpLoweredAmends(3, amends.lowered);
 }
 
 // The nodes the checked boundary walks, then each table's indices into them
@@ -125,6 +122,7 @@ void IRDumper::dumpCourse(const IRContract& contract) {
     }
     line(2, joined("course ", decimal(contract.course->lo), " ", decimal(contract.course->hi)));
     out_.append(CourseDumper{contract.course->lowered, ir_.types}.run(contract.name));
+    dumpCourseOps(2, contract.course->ops);
 }
 
 std::string dumpShapes(const ModuleIR& ir) {

@@ -38,6 +38,8 @@
 #include "course.hpp"
 #include "diagnostics.hpp"
 #include "expruse.hpp"
+#include "lowered.hpp"
+#include "loweredcourse.hpp"
 #include "signature.hpp"
 #include "types.hpp"
 
@@ -152,6 +154,7 @@ struct IRPledge {
     std::optional<BlockId> body;
     IRTerms terms;
     std::vector<IRAttr> attrs;
+    std::optional<LBody> lowered;
 };
 
 struct IRSignal {
@@ -183,6 +186,7 @@ struct IRRemedy {
     std::optional<BlockId> body;
     IRTerms terms;
     std::vector<IRAttr> attrs;
+    std::optional<LBody> lowered;
 };
 
 struct IRClause {
@@ -192,6 +196,7 @@ struct IRClause {
     std::vector<std::string> params;
     CallableSig sig;
     BlockId body;
+    LBody lowered;
 };
 
 struct IRSub {
@@ -278,13 +283,16 @@ struct IRAmends {
     bool hasVowItems;
     std::vector<IRAmendVow> vows;
     std::vector<TyId> priorVowTypes;
+    LAmendBody lowered;
 };
 
-// The course block's span and its lowered state machine
+// The course block's span, its lowered state machine, and the state
+// machine's instructions over the lowered body layer, one op each
 struct IRCourse {
     std::int64_t lo;
     std::int64_t hi;
     LoweredCourse lowered;
+    std::vector<LCourseOp> ops;
 };
 
 enum class IRMemberKind { Vow, Pledge, Clause, Subcontract, Signal, Remedy };
@@ -348,6 +356,9 @@ struct ModuleIR {
     // The lowered type of every annotation a body spells, a let's type and a
     // constructor's, by TypeId; unset for every other type node
     std::vector<TyId> annotations;
+    // The lowered bodies every pledge, clause, remedy, amends vows function,
+    // and course reads its operations from
+    LoweredArena lowered;
     TyId unknownType;
     std::vector<IRRecord> records;
     std::vector<IRSum> sums;

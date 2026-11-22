@@ -14,18 +14,18 @@ module
     pledge row 0 allocate() -> Result<Int, String> loose
       mangled __geas_ash_5Sized_8allocate_db846a825aeadfc2_v1
       signature ()->R(I,S) hash 0xdb846a825aeadfc2
-      body
-        let requested
-          int 1073741824 size : Int
+      lowered
+        let %0 requested
+          int 1073741824 : Int
         return
-          wrap Ok : Result<Int, String>
-            binary sub : Int
-              binary add : Int
-                binary add : Int
-                  name capacity : Int [vow]
-                  name debt : Int [vow]
-                name requested : Int [local]
-              int 1024 size : Int
+          box result tag 0 : Result<Int, String>
+            checked sub : Int
+              checked add : Int
+                checked add : Int
+                  vow capacity borrowed : Int
+                  vow debt borrowed : Int
+                local %0 requested : Int
+              int 1024 : Int
     members
       allocate pledge 0 loose
       capacity vow 0 loose

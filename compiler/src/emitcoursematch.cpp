@@ -1,10 +1,11 @@
 // The two dispatches of a course. A match tests its arms in source order
 // against the scrutinee, a select reads the arm index its step chose, and
 // either one copies the arm's pattern bindings into their frame slots and
-// jumps to the arm's label. The pattern tests are the match lowering's own
-// do while zero walks, so a course pattern means exactly what it means in a
-// pledge body. A dispatch that no arm catches, a case a checked program
-// cannot reach, stops the course rather than run an arm it did not choose
+// jumps to the arm's label. The tests are the lowered match's own test
+// programs in their do while zero blocks, so a course pattern means
+// exactly what it means in a pledge body. A dispatch that no arm catches, a
+// case a checked program cannot reach, stops the course rather than run an
+// arm it did not choose
 #include "emitc.hpp"
 #include "emittext.hpp"
 
@@ -12,57 +13,52 @@ namespace geas {
 
 namespace {
 
-std::string labelName(CourseLabelId label) {
-    return joined("label_", decimal(label.index));
+std::string labelName(std::int32_t label) {
+    return joined("label_", decimal(label));
 }
 
 }  // namespace
 
-/**
- * Emits one arm of a course dispatch: the pattern test against value, the
- * bindings copied into their slots, and the jump to the arm's label.
- * @params pattern - the arm's pattern, value - the value it tests, bindings - the slot of each
- * binding in pattern order, target - the arm's label
- * @returns {bool} - true when the pattern matches every value, so no later arm can run
- */
-bool CEmitter::genCourseArm(PatternId pattern, const CValue& value,
-                            const std::vector<CoursePatternSlot>& bindings,
-                            CourseLabelId target) {
-    if (isIrrefutable(pattern, value.type)) {
-        if (!bindings.empty()) {
-            storeSlot(bindings.front().slot, value);
-        }
-        line(joined("goto ", labelName(target), ";"));
-        return true;
+// Each binding's value, copied when its slot calls for it, into its slot
+void CEmitter::genCourseStores(const std::vector<LCourseStore>& stores) {
+    for (const LCourseStore& store : stores) {
+        const CValue value = genExpr(store.value);
+        line(joined(slotText(store.slot), " = ", value.name, ";"));
     }
-    std::vector<PatternBind> binds;
-    collectBinds(pattern, value.type, binds);
-    if (binds.size() != bindings.size()) {
-        lookup_.fault(spanLo_, spanHi_, "codegen: a course pattern binds other names than its slots");
-        return false;
+}
+
+/**
+ * Emits one arm of a course dispatch: the test against value, the bindings
+ * stored into their slots, and the jump to the arm's label.
+ * @params arm - the lowered arm, value - the value it tests
+ */
+void CEmitter::genCourseArm(const LCourseMatchArm& arm, const CValue& value) {
+    if (arm.test.isIrrefutable) {
+        if (arm.test.alias) {
+            bindLocal(*arm.test.alias, value.name);
+        }
+        genCourseStores(arm.stores);
+        line(joined("goto ", labelName(arm.target), ";"));
+        return;
+    }
+    nameBinds(arm.test);
+    if (arm.fault) {
+        genFault(*arm.fault);
+        return;
     }
     openCourseBlock();
-    for (const PatternBind& bind : binds) {
-        line(joined("GeasValue ", bind.variable, " = {0};"));
+    for (const LocalId bind : arm.test.binds) {
+        line(joined("GeasValue ", localName(bind), " = {0};"));
     }
     const std::string hit = freshName();
-    line(joined("int ", hit, " = 0;"));
-    line("do {");
-    ++indent_;
-    genPatternTest(pattern, value.name, value.type, binds, 0);
-    line(joined(hit, " = 1;"));
-    --indent_;
-    line("} while (0);");
+    genArmTest(arm.test, value.name, hit);
     line(joined("if (", hit, ") {"));
     ++indent_;
-    for (std::size_t i = 0; i < binds.size(); ++i) {
-        storeSlot(bindings[i].slot, CValue{binds[i].variable, binds[i].type});
-    }
-    line(joined("goto ", labelName(target), ";"));
+    genCourseStores(arm.stores);
+    line(joined("goto ", labelName(arm.target), ";"));
     --indent_;
     line("}");
     closeCourseBlock();
-    return false;
 }
 
 void CEmitter::genCourseNoArm() {
@@ -70,17 +66,13 @@ void CEmitter::genCourseNoArm() {
     line("return GEAS_COURSE_STOPPED;");
 }
 
-void CEmitter::genCourseMatch(const CourseMatch& match) {
+void CEmitter::genCourseMatch(const LCourseMatch& match) {
     openCourseBlock();
-    const CValue scrutinee = genExpr(match.value, TyId{});
-    bool isCaught = false;
-    for (const CourseMatchArm& arm : match.arms) {
-        isCaught = genCourseArm(arm.pattern, scrutinee, arm.bindings, arm.target);
-        if (isCaught) {
-            break;
-        }
+    const CValue scrutinee = genExpr(match.scrutinee);
+    for (const LCourseMatchArm& arm : match.arms) {
+        genCourseArm(arm, scrutinee);
     }
-    if (!isCaught) {
+    if (!match.isCaught) {
         genCourseNoArm();
     }
     closeCourseBlock();
@@ -88,22 +80,19 @@ void CEmitter::genCourseMatch(const CourseMatch& match) {
 
 // The chosen index sits in the step's result slot and an await arm's payload
 // in its own slot, both written when the select answered ready
-void CEmitter::genCourseSelectDispatch(const CourseSelect& select) {
-    const CourseStep& step = course_->steps[static_cast<std::size_t>(select.step - 1)];
-    if (step.arms.size() != select.arms.size()) {
-        lookup_.fault(spanLo_, spanHi_, "codegen: a course select dispatch disagrees with its step");
+void CEmitter::genCourseSelectDispatch(const LCourseSelect& select) {
+    if (select.fault) {
+        genFault(*select.fault);
         return;
     }
     openCourseBlock();
-    const std::string choice = slotText(step.result);
+    const std::string choice = slotText(select.choice);
     for (std::size_t i = 0; i < select.arms.size(); ++i) {
-        const CourseSelectArm& arm = select.arms[i];
+        const LCourseSelectArm& arm = select.arms[i];
         line(joined("if (", choice, ".as.i == ", decimal(static_cast<std::int64_t>(i)), ") {"));
         ++indent_;
-        if (arm.pattern) {
-            const CourseSlotId payload = step.arms[i].payload;
-            genCourseArm(*arm.pattern, CValue{slotText(payload), slotType(payload)}, arm.bindings,
-                         arm.target);
+        if (arm.arm) {
+            genCourseArm(*arm.arm, genExpr(*arm.payload));
         } else {
             line(joined("goto ", labelName(arm.target), ";"));
         }

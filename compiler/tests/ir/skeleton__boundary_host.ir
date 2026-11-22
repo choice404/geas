@@ -14,45 +14,56 @@ module
     pledge row 0 mark_with(letter: Char, size: Byte, choice: Result<Int, String>) -> Result<Int, String> loose
       mangled __geas_ash_12BoundaryHost_9mark_with_95314a77d76bd979_v1
       signature (C,Y,R(I,S))->R(I,S) hash 0x95314a77d76bd979
-      body
-        let base
+      lowered
+        param %0 letter
+        param %1 size
+        param %2 choice
+        let %5 base
           match : Int
-            name choice : Result<Int, String> [local]
+            local %2 choice : Result<Int, String>
             arm
-              pattern Ok : Result<Int, String>
-                pattern bind n : Int
-              name n : Int [local]
+              hoist %3 n
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %3 n = v1
+              body
+              value
+                local %3 n : Int
             arm
-              pattern Err : Result<Int, String>
-                pattern bind why : String
-              binary sub : Int
-                int 0 : Int
-                int 1 : Int
+              hoist %4 why
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %4 why = v1
+              body
+              value
+                checked sub : Int
+                  int 0 : Int
+                  int 1 : Int
         if
-          binary or : Bool
-            binary lt : Bool
-              name base : Int [local]
+          or else : Bool
+            compare lt on Int : Bool
+              local %5 base : Int
               int 0 : Int
-            binary eq : Bool
-              name letter : Char [local]
-              name mark : Char [vow]
+            equal scalar : Bool
+              local %0 letter : Char
+              vow mark borrowed : Char
           then
             return
-              wrap Err : Result<Int, String>
+              box result tag 1 : Result<Int, String>
                 string "refused" : String
         if
-          binary eq : Bool
-            name size : Byte [local]
-            name small : Byte [vow]
+          equal scalar : Bool
+            local %1 size : Byte
+            vow small borrowed : Byte
           then
             return
-              wrap Ok : Result<Int, String>
-                binary add : Int
-                  name base : Int [local]
+              box result tag 0 : Result<Int, String>
+                checked add : Int
+                  local %5 base : Int
                   int 1 : Int
         return
-          wrap Ok : Result<Int, String>
-            name base : Int [local]
+          box result tag 0 : Result<Int, String>
+            local %5 base : Int
     members
       mark vow 0 loose
       mark_with pledge 0 loose

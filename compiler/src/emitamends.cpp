@@ -99,22 +99,15 @@ std::string CEmitter::emitAmendLatches(std::string_view symbol, const IRAmends& 
 }
 
 // The vows function of one block: the counts it was built against, then
-// each vow item in source order, its value lowered and deep copied into this
-// version's slot. Every vow of this version is in scope under its own name
-// as its slot, already holding the carried or default value
+// each lowered vow item in source order, its value deep copied into this
+// version's slot. Every vow of this version reads as its slot, already
+// holding the carried or default value
 std::string CEmitter::emitAmendVows(const IRContract& contract, const IRAmends& amends,
                                     std::string_view symbol) {
-    beginBody(TyId{}, amends.lo, amends.hi);
-    amend_ = &amends;
-    pushScope();
-    for (std::size_t i = 0; i < contract.vows.size(); ++i) {
-        declare(contract.vows[i].name, joined("vows[", countOf(i), "]"), contract.vows[i].type);
+    beginBody();
+    for (const LAmendStore& item : amends.lowered.items) {
+        genAmendStore(item);
     }
-    for (const IRAmendVow& vow : amends.vows) {
-        genAmendVow(contract, vow);
-    }
-    popScope();
-    amend_ = nullptr;
     if (!amends.hasVowItems) {
         body_.clear();
         return std::string{nullText};
@@ -141,37 +134,12 @@ void CEmitter::emitAmendVowsFrame(const IRContract& contract, const IRAmends& am
 }
 
 // One vow item: the value, then an instance owned copy in the vow's slot
-void CEmitter::genAmendVow(const IRContract& contract, const IRAmendVow& item) {
-    if (item.vow < 0) {
-        return;
-    }
-    const IRVow& vow = contract.vows[static_cast<std::size_t>(item.vow)];
-    const CValue value = genExpr(item.value, vow.type);
+void CEmitter::genAmendStore(const LAmendStore& item) {
+    const CValue value = genExpr(item.value);
     const std::string status = freshName();
     line(joined("GeasStatus ", status, " = geas_value_deep_copy(cc, &", value.name, ", &vows[",
                 decimal(item.vow), "]);"));
     returnUnlessOk(status);
-}
-
-// prior.NAME inside a vows function, a copy of the slot of N's vow
-std::optional<CValue> CEmitter::genPriorRead(const Expr& expr, const MemberExpr& member) {
-    if (amend_ == nullptr) {
-        return std::nullopt;
-    }
-    const auto index = static_cast<std::size_t>(&expr - bodies().exprs.data());
-    if (lookup_.ir().exprUses[index] != ExprUse::PriorVow) {
-        return std::nullopt;
-    }
-    for (std::size_t i = 0; i < amend_->from.vows.size(); ++i) {
-        if (amend_->from.vows[i].name != member.name) {
-            continue;
-        }
-        const TyId type = amend_->priorVowTypes[i];
-        std::string value = freshName();
-        line(joined("GeasValue ", value, " = prior_vows[", countOf(i), "];"));
-        return CValue{std::move(value), type.isSet() ? type : unknown()};
-    }
-    return std::nullopt;
 }
 
 // The GeasAmendDesc of one block, its tables emitted first

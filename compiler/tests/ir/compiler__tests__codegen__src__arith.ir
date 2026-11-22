@@ -14,111 +14,122 @@ module
     pledge row 0 ints(a: Int, b: Int) -> Result<Int, E> loose
       mangled __geas_ash_5Arith_4ints_513b2f8cc526b7ce_v1
       signature (I,I)->R(I,NE) hash 0x513b2f8cc526b7ce
-      body
+      lowered
+        param %0 a
+        param %1 b
         return
-          wrap Ok : Result<Int, E>
-            binary mod : Int
-              binary div : Int
-                unary neg : Int
-                  binary sub : Int
-                    binary add : Int
-                      name a : Int [local]
-                      name b : Int [local]
-                    binary mul : Int
-                      name a : Int [local]
-                      name b : Int [local]
-                name b : Int [local]
-              name a : Int [local]
+          box result tag 0 : Result<Int, E>
+            checked mod least guard : Int
+              checked div least guard : Int
+                checked negate : Int
+                  checked sub : Int
+                    checked add : Int
+                      local %0 a : Int
+                      local %1 b : Int
+                    checked mul : Int
+                      local %0 a : Int
+                      local %1 b : Int
+                local %1 b : Int
+              local %0 a : Int
     pledge row 1 uints(a: UInt, b: UInt) -> Result<UInt, E> loose
       mangled __geas_ash_5Arith_5uints_22bac5827d79dcaa_v1
       signature (U,U)->R(U,NE) hash 0x22bac5827d79dcaa
-      body
+      lowered
+        param %2 a
+        param %3 b
         return
-          wrap Ok : Result<UInt, E>
-            binary mod : UInt
-              binary div : UInt
-                binary sub : UInt
-                  binary add : UInt
-                    name a : UInt [local]
-                    name b : UInt [local]
-                  binary mul : UInt
-                    name a : UInt [local]
-                    name b : UInt [local]
-                name b : UInt [local]
-              name a : UInt [local]
+          box result tag 0 : Result<UInt, E>
+            checked mod : UInt
+              checked div : UInt
+                checked sub : UInt
+                  checked add : UInt
+                    local %2 a : UInt
+                    local %3 b : UInt
+                  checked mul : UInt
+                    local %2 a : UInt
+                    local %3 b : UInt
+                local %3 b : UInt
+              local %2 a : UInt
     pledge row 2 bytes(a: Byte, b: Byte) -> Result<Byte, E> loose
       mangled __geas_ash_5Arith_5bytes_a9ed59ebbb62ad9e_v1
       signature (Y,Y)->R(Y,NE) hash 0xa9ed59ebbb62ad9e
-      body
+      lowered
+        param %4 a
+        param %5 b
         return
-          wrap Ok : Result<Byte, E>
-            binary mod : Byte
-              binary div : Byte
-                binary sub : Byte
-                  binary add : Byte
-                    name a : Byte [local]
-                    name b : Byte [local]
-                  binary mul : Byte
-                    name a : Byte [local]
-                    name b : Byte [local]
-                name b : Byte [local]
-              name a : Byte [local]
+          box result tag 0 : Result<Byte, E>
+            checked mod : Byte
+              checked div : Byte
+                checked sub : Byte
+                  checked add : Byte
+                    local %4 a : Byte
+                    local %5 b : Byte
+                  checked mul : Byte
+                    local %4 a : Byte
+                    local %5 b : Byte
+                local %5 b : Byte
+              local %4 a : Byte
     pledge row 3 spans(d: Duration, t: Time, n: Int) -> Result<Duration, E> loose
       mangled __geas_ash_5Arith_5spans_9ef285bee7e8fd05_v1
       signature (D,W,I)->R(D,NE) hash 0x9ef285bee7e8fd05
-      body
-        let later
-          binary sub : Time
-            binary add : Time
-              name t : Time [local]
-              name d : Duration [local]
-            binary mul : Duration
-              name d : Duration [local]
-              name n : Int [local]
+      lowered
+        param %6 d
+        param %7 t
+        param %8 n
+        let %9 later
+          checked sub : Time
+            checked add : Time
+              local %7 t : Time
+              local %6 d : Duration
+            checked mul : Duration
+              local %6 d : Duration
+              local %8 n : Int
         return
-          wrap Ok : Result<Duration, E>
-            unary neg : Duration
-              binary sub : Duration
-                name later : Time [local]
-                name t : Time [local]
+          box result tag 0 : Result<Duration, E>
+            checked negate : Duration
+              checked sub : Duration
+                local %9 later : Time
+                local %7 t : Time
     pledge row 4 floats(a: Float, b: Float) -> Result<Float, E> loose
       mangled __geas_ash_5Arith_6floats_d0fbead3fdfe246d_v1
       signature (F,F)->R(F,NE) hash 0xd0fbead3fdfe246d
-      body
+      lowered
+        param %10 a
+        param %11 b
         return
-          wrap Ok : Result<Float, E>
-            binary div : Float
-              unary neg : Float
-                binary sub : Float
-                  binary add : Float
-                    name a : Float [local]
-                    name b : Float [local]
-                  binary mul : Float
-                    name a : Float [local]
-                    name b : Float [local]
-              name b : Float [local]
+          box result tag 0 : Result<Float, E>
+            float div : Float
+              float negate : Float
+                float sub : Float
+                  float add : Float
+                    local %10 a : Float
+                    local %11 b : Float
+                  float mul : Float
+                    local %10 a : Float
+                    local %11 b : Float
+              local %11 b : Float
     pledge row 5 unit() -> Result<Unit, E> loose
       mangled __geas_ash_5Arith_4unit_450a5eb9c7d6d18f_v1
       signature ()->R(V,NE) hash 0x450a5eb9c7d6d18f
-      body
-        let u
-          name Unit : Unit
+      lowered
+        let %12 u
+          unit : Unit
         return
-          wrap Ok : Result<Unit, E>
-            name u : Unit [local]
+          box result tag 0 : Result<Unit, E>
+            local %12 u : Unit
     pledge row 6 done() -> Result<Unit, E> loose
       mangled __geas_ash_5Arith_4done_450a5eb9c7d6d18f_v1
       signature ()->R(V,NE) hash 0x450a5eb9c7d6d18f
-      body
+      lowered
         return
-          wrap Ok : Result<Unit, E>
-            name Unit : Unit
+          box result tag 0 : Result<Unit, E>
+            unit : Unit
     pledge row 7 text() -> Option<String> loose
       mangled __geas_ash_5Arith_4text_a6644dba614c4502_v1
       signature ()->O(S) hash 0xa6644dba614c4502
-      body
+      lowered
         return
-          wrap Some : Option<String>
+          box option tag 1 : Option<String>
             string "what??/ now??= and ?? then?" : String
     members
       bytes pledge 2 loose

@@ -131,3 +131,64 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 call value into s0
+        call row 0 into s0
+      store s1
+        propagate fail tag 1 ends course : Int
+          slot 0 : Result<Int, Problem>
+      check place
+      step 2 await ready into s2
+        within 1000ms
+      assign
+        place slot 1 : Int
+        propagate fail tag 0 ends course : Int
+          slot 2 : Option<Int>
+      step 3 call value into s3
+        call row 0 into s3
+      eval
+        propagate fail tag 1 ends course : Int
+          slot 3 : Result<Int, Problem>
+      step 4 select into s4
+        arm signal 1 payload s5
+        arm timeout 1000ms
+      dispatch select on s4
+        payload
+          slot 5 : Int
+        arm to L1
+          always as %0
+          store s7
+            local %0 : Int
+        arm to L2
+      label L1
+      store s6
+        deep copy : Option<Int>
+          box option tag 1 : Option<Int>
+            slot 7 : Int
+      jump L0
+      label L2
+      store s6
+        deep copy : Option<Int>
+          none : Option<Int>
+      jump L0
+      label L0
+      store s8
+        propagate fail tag 0 ends course : Int
+          slot 6 : Option<Int>
+      step 5 together
+        call row 0 into s9
+        call row 0 into s10
+      eval
+        propagate fail tag 1 ends course : Int
+          slot 9 : Result<Int, Problem>
+      store s11
+        propagate fail tag 1 ends course : Int
+          slot 10 : Result<Int, Problem>
+      store s12
+        checked add : Int
+          checked add : Int
+            slot 1 : Int
+            slot 8 : Int
+          slot 11 : Int
+      return
+      return

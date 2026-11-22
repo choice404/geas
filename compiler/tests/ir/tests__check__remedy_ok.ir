@@ -50,11 +50,12 @@ module
     remedy 1 release(item: Item) -> Unit for reserve row 1 takes value
       mangled __geas_ash_4Shop_7release_7048d1fc295d5aa8_v1
       signature (NItem)->V hash 0x7048d1fc295d5aa8
-      body
-        let sku
-          member .sku : String [record field]
-            name item : Item [local]
-        return
+      lowered
+        param %0 item
+        let %1 sku
+          field 0 : String
+            local %0 item : Item
+        return unit
     remedy 2 retract() -> Unit for notify row 2
       mangled __geas_ash_4Shop_7retract_0e2ba22315b89a85_v1
       signature ()->V hash 0x0e2ba22315b89a85
@@ -62,10 +63,10 @@ module
     remedy 3 forget() -> Result<Unit, PayError> for lookup row 3
       mangled __geas_ash_4Shop_6forget_c218b655ee1b7462_v1
       signature ()->R(V,NPayError) hash 0xc218b655ee1b7462
-      body
+      lowered
         return
-          wrap Err : Result<Unit, PayError>
-            name Timeout : PayError [variant value]
+          box result tag 1 : Result<Unit, PayError>
+            variant new tag 1 fields 0 : PayError
     remedy 4 erase() -> Unit for log row 4
       mangled __geas_ash_4Shop_5erase_0e2ba22315b89a85_v1
       signature ()->V hash 0x0e2ba22315b89a85

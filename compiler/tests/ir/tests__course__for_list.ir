@@ -61,3 +61,27 @@ module
             Return,
         ],
     },
+    lowered ops
+      store s0
+        deep copy : List<Int>
+          list new tag Int : List<Int>
+            int 1 : Int
+            int 2 : Int
+            int 3 : Int
+      store s1
+        deep copy : List<Int>
+          slot 0 : List<Int>
+      store s2
+        int 0 : Int
+      label L0
+      for next list s1 at s2 into s3 body L1 done L2
+      label L1
+      store s4
+        slot 3 : Int
+      step 1 call visit into s5
+        call row 0 into s5
+          slot 4 : Int
+      eval
+      jump L0
+      label L2
+      return

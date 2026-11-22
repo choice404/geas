@@ -40,7 +40,7 @@ private:
     void dumpClauses(const IRContract& contract);
     void dumpSchemas(const IRContract& contract);
     void dumpMembers(const IRContract& contract);
-    void dumpOptionalBody(int level, const std::optional<BlockId>& body);
+    void dumpOptionalBody(int level, const std::optional<LBody>& body);
 
     // Requirements, amends, the type table, and the course, irdumpdesc.cpp
     void dumpRequirements(const IRRequirements& requirements);
@@ -61,6 +61,31 @@ private:
     void dumpSelect(int level, const SelectExpr& select);
     void dumpArmBody(int level, const ArmBody& body);
     void dumpPattern(int level, PatternId pattern);
+
+    // The lowered body layer, irdumplowered.cpp and irdumploweredstmt.cpp
+    std::string localText(LocalId local) const;
+    std::string loweredHead(const LExprKind& kind) const;
+    void dumpLowered(int level, LExprId expr);
+    void dumpLoweredList(int level, const std::vector<LExprId>& items);
+    void dumpLoweredChildren(int level, const LExprKind& kind);
+    void dumpStoreOp(int level, const LStoreOp& op);
+    void dumpLoweredBody(int level, const LBody& body);
+    void dumpLoweredBlock(int level, LBlockId block);
+    void dumpLoweredStmt(int level, LStmtId stmt);
+    void dumpLoweredFault(int level, const LFault& fault);
+    void dumpPlace(int level, LPlaceId place);
+    void dumpLoweredMatch(int level, const LMatch& match);
+    void dumpArmTest(int level, const LArmTest& test);
+    void dumpPatternOp(int level, const LPatternOp& op, std::int32_t& opened);
+    void dumpLoweredAmends(int level, const LAmendBody& body);
+
+    // The lowered course ops, irdumpcourseops.cpp
+    void dumpCourseOps(int level, const std::vector<LCourseOp>& ops);
+    void dumpCourseOp(int level, const LCourseOp& op);
+    void dumpCourseStore(int level, const LCourseStore& store);
+    void dumpCourseStep(int level, const LCourseStep& step);
+    void dumpCourseArm(int level, const LCourseMatchArm& arm);
+    void dumpCourseSelect(int level, const LCourseSelect& select);
 
     const ModuleIR& ir_;
     std::string out_;

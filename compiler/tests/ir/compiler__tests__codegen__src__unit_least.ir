@@ -14,67 +14,74 @@ module
     pledge row 0 least() -> Result<Int, String> loose
       mangled __geas_ash_5Edges_5least_db846a825aeadfc2_v4294967295
       signature ()->R(I,S) hash 0xdb846a825aeadfc2
-      body
+      lowered
         return
-          wrap Ok : Result<Int, String>
-            binary add : Int
+          box result tag 0 : Result<Int, String>
+            checked add : Int
               int -9223372036854775808 : Int
-              call : Int [clause call]
-                name bucket : ?
-                arg
-                  name floor : Int [vow]
+              clause call bucket : Int
+                vow floor borrowed : Int
     pledge row 1 span() -> Result<Duration, String> loose
       mangled __geas_ash_5Edges_4span_84decc69a5ae35b3_v4294967295
       signature ()->R(D,S) hash 0x84decc69a5ae35b3
-      body
+      lowered
         return
-          wrap Ok : Result<Duration, String>
-            duration -9223372036854775808ms : Duration
+          box result tag 0 : Result<Duration, String>
+            int -9223372036854775808 : Duration
     clause same(a: Unit, b: Unit) -> Bool
-      body
+      lowered
+        param %0 a
+        param %1 b
         return
-          binary and : Bool
-            binary eq : Bool
-              name a : Unit [local]
-              name b : Unit [local]
-            unary not : Bool
-              binary ne : Bool
-                name a : Unit [local]
-                name Unit : Unit
+          and then : Bool
+            equal unit : Bool
+              local %0 a : Unit
+              local %1 b : Unit
+            not : Bool
+              not equal unit : Bool
+                local %0 a : Unit
+                unit : Unit
     clause wrapped(a: Option<Unit>, t: Tagged) -> Bool
-      body
+      lowered
+        param %2 a
+        param %3 t
         return
-          binary and : Bool
-            binary and : Bool
-              binary eq : Bool
-                name a : Option<Unit> [local]
-                wrap Some : Option<Unit>
-                  name Unit : Unit
-              binary eq : Bool
-                name t : Tagged [local]
-                record Tagged : Tagged
-                  field tag
-                    name Unit : Unit
-                  field n
+          and then : Bool
+            and then : Bool
+              equal deep : Bool
+                local %2 a : Option<Unit>
+                box option tag 1 : Option<Unit>
+                  unit : Unit
+              equal deep : Bool
+                local %3 t : Tagged
+                record new slots 2 : Tagged
+                  slot 0
+                    unit : Unit
+                  slot 1
                     int 1 : Int
-            binary ne : Bool
-              list : List<Unit>
-                name Unit : Unit
-              list : List<Unit>
-                name Unit : Unit
-                name Unit : Unit
+            not equal deep : Bool
+              list new tag Unit : List<Unit>
+                unit : Unit
+              list new tag Unit : List<Unit>
+                unit : Unit
+                unit : Unit
     clause bucket(x: Int) -> Int
-      body
+      lowered
+        param %4 x
         return
           match : Int
-            name x : Int [local]
+            local %4 x : Int
             arm
-              pattern literal : Int
+              test equal scalar v0 on Int
                 int -9223372036854775808 : Int
-              int 1 : Int
+              body
+              value
+                int 1 : Int
             arm
-              pattern _ : Int
-              int 0 : Int
+              always
+              body
+              value
+                int 0 : Int
     members
       bucket clause 2 loose
       floor vow 0 loose

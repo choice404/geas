@@ -10,10 +10,11 @@ module
     pledge row 0 b_c(x: Int) -> Option<Int> loose
       mangled __geas_ash_1A_3b_c_1da73ef4d721fbeb_v1
       signature (I)->O(I) hash 0x1da73ef4d721fbeb
-      body
+      lowered
+        param %0 x
         return
-          wrap Some : Option<Int>
-            name x : Int [local]
+          box option tag 1 : Option<Int>
+            local %0 x : Int
     members
       b_c pledge 0 loose
     requirements default
@@ -34,11 +35,12 @@ module
     pledge row 0 c(x: Int) -> Option<Int> loose
       mangled __geas_ash_3A_b_1c_1da73ef4d721fbeb_v1
       signature (I)->O(I) hash 0x1da73ef4d721fbeb
-      body
+      lowered
+        param %1 x
         return
-          wrap Some : Option<Int>
-            binary add : Int
-              name x : Int [local]
+          box option tag 1 : Option<Int>
+            checked add : Int
+              local %1 x : Int
               int 1 : Int
     members
       c pledge 0 loose

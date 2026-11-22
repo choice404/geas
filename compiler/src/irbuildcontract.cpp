@@ -33,7 +33,7 @@ std::vector<IRClause> clausesOf(const ContractDecl& contract, const Sigs& sigs,
         if (clause != nullptr) {
             clauses.push_back(IRClause{clause->name, clause->lo, clause->hi,
                                        paramNames(clause->params),
-                                       sigIn(sigs.clauses, clause, types), clause->body});
+                                       sigIn(sigs.clauses, clause, types), clause->body, {}});
         }
     }
     return clauses;
@@ -80,7 +80,7 @@ IRContract IRBuilder::buildContract(ContractShape& shape) {
     contract.requirements = requirementsOf(shape);
     const auto course = checked_.tables.courses.find(shape.decl);
     if (shape.course != nullptr && course != checked_.tables.courses.end()) {
-        contract.course = IRCourse{shape.course->lo, shape.course->hi, std::move(course->second)};
+        contract.course = IRCourse{shape.course->lo, shape.course->hi, std::move(course->second), {}};
     }
     contract.courseHash = contract.course ? contract.course->lowered.courseHash : 0;
     contract.amends = amendsOf(shape);
@@ -133,7 +133,8 @@ IRPledge IRBuilder::pledgeOf(const ContractShape& shape, const PledgeShape& pled
                     pledge.mangled,
                     decl.body,
                     termsOf(shape, decl.terms),
-                    attrsOf(decl.attrs, AttrTarget::Pledge)};
+                    attrsOf(decl.attrs, AttrTarget::Pledge),
+                    std::nullopt};
 }
 
 IRSignal IRBuilder::signalOf(const ContractShape& shape, const SignalShape& signal) const {
@@ -175,7 +176,8 @@ IRRemedy IRBuilder::remedyOf(const ContractShape& shape, const RemedyShape& reme
                     remedy.mangled,
                     decl.body,
                     termsOf(shape, decl.terms),
-                    attrsOf(decl.attrs, AttrTarget::Remedy)};
+                    attrsOf(decl.attrs, AttrTarget::Remedy),
+                    std::nullopt};
 }
 
 // The terms of one declaration. Of each kind the last one written wins,

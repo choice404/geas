@@ -85,3 +85,39 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 call count into s0
+        call row 0 into s0
+      store s1
+        propagate fail tag 1 ends course : Int
+          slot 0 : Result<Int, E>
+      store s2
+        checked sub : Int
+          checked add : Int
+            checked mul : Int
+              slot 1 : Int
+              int 2 : Int
+            checked div least guard : Int
+              slot 1 : Int
+              checked sub : Int
+                slot 1 : Int
+                int 1 : Int
+          checked mod least guard : Int
+            checked negate : Int
+              slot 1 : Int
+            int 3 : Int
+      store s3
+        checked mul : Duration
+          int 1000 : Duration
+          slot 1 : Int
+      step 2 sleep
+        slot 3 : Duration
+      store s4
+        slot 2 : Int
+      step 3 call keep into s5
+        call row 1 into s5
+          slot 4 : Int
+      eval
+        propagate fail tag 1 ends course : Unit
+          slot 5 : Result<Unit, E>
+      return

@@ -31,19 +31,20 @@ module
     pledge row 0 double_pos(n: Int) -> Result<Int, Int> loose
       mangled __geas_ash_7IntGate_10double_pos_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %0 n
         if
-          binary gt : Bool
-            name n : Int [local]
+          compare gt on Int : Bool
+            local %0 n : Int
             int 1000 : Int
           then
             return
-              wrap Err : Result<Int, Int>
-                name n : Int [local]
+              box result tag 1 : Result<Int, Int>
+                local %0 n : Int
         return
-          wrap Ok : Result<Int, Int>
-            binary mul : Int
-              name n : Int [local]
+          box result tag 0 : Result<Int, Int>
+            checked mul : Int
+              local %0 n : Int
               int 2 : Int
     members
       double_pos pledge 0 loose
@@ -66,224 +67,213 @@ module
     pledge row 0 sort3(a: Int, b: Int, c: Int) -> Result<List<Int>, Int> loose
       mangled __geas_ash_7StdUser_5sort3_68cf0dfa38373bbc_v1
       signature (I,I,I)->R(L(I),I) hash 0x68cf0dfa38373bbc
-      body
-        let mut xs
-          list : List<Int>
-            name a : Int [local]
-            name b : Int [local]
-            name c : Int [local]
+      lowered
+        param %4 a
+        param %5 b
+        param %6 c
+        let %7 xs
+          deep copy : List<Int>
+            list new tag Int : List<Int>
+              local %4 a : Int
+              local %5 b : Int
+              local %6 c : Int
         if
-          binary gt : Bool
-            call : Int [clause call]
-              name compare : ?
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 0 : Int
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 1 : Int
+          compare gt on Int : Bool
+            clause call compare : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 0 : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 1 : Int
             int 0 : Int
           then
-            let t
-              index : Int
-                name xs : List<Int> [local]
+            let %8 t
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 0 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 0 : Int
-              index : Int
-                name xs : List<Int> [local]
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 1 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 1 : Int
-              name t : Int [local]
+              local %8 t : Int
         if
-          binary gt : Bool
-            call : Int [clause call]
-              name compare : ?
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 1 : Int
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 2 : Int
+          compare gt on Int : Bool
+            clause call compare : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 1 : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 2 : Int
             int 0 : Int
           then
-            let t
-              index : Int
-                name xs : List<Int> [local]
+            let %9 t
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 1 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 1 : Int
-              index : Int
-                name xs : List<Int> [local]
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 2 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 2 : Int
-              name t : Int [local]
+              local %9 t : Int
         if
-          binary gt : Bool
-            call : Int [clause call]
-              name compare : ?
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 0 : Int
-              arg
-                index : Int
-                  name xs : List<Int> [local]
-                  int 1 : Int
+          compare gt on Int : Bool
+            clause call compare : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 0 : Int
+              list index checked : Int
+                local %7 xs : List<Int>
+                int 1 : Int
             int 0 : Int
           then
-            let t
-              index : Int
-                name xs : List<Int> [local]
+            let %10 t
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 0 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 0 : Int
-              index : Int
-                name xs : List<Int> [local]
+              list index checked : Int
+                local %7 xs : List<Int>
                 int 1 : Int
             assign
-              index : ?
-                name xs : List<Int> [local]
+              place list checked : Int
+                place local %7 xs : List<Int>
                 int 1 : Int
-              name t : Int [local]
+              local %10 t : Int
         return
-          wrap Ok : Result<List<Int>, Int>
-            name xs : List<Int> [local]
+          box result tag 0 : Result<List<Int>, Int>
+            local %7 xs : List<Int>
     pledge row 1 check_positive(n: Int) -> Result<Int, CommonError> loose
       mangled __geas_ash_7StdUser_14check_positive_e48419e7eb8dd411_v1
       signature (I)->R(I,NCommonError) hash 0xe48419e7eb8dd411
-      body
+      lowered
+        param %11 n
         if
-          binary lt : Bool
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %11 n : Int
             int 0 : Int
           then
             return
-              wrap Err : Result<Int, CommonError>
-                name Invalid : CommonError [variant value]
+              box result tag 1 : Result<Int, CommonError>
+                variant new tag 1 fields 0 : CommonError
         return
-          wrap Ok : Result<Int, CommonError>
-            name n : Int [local]
+          box result tag 0 : Result<Int, CommonError>
+            local %11 n : Int
     pledge row 2 describe(n: Int) -> Result<String, CommonError> loose
       mangled __geas_ash_7StdUser_8describe_bbf075dd95f7a80f_v1
       signature (I)->R(S,NCommonError) hash 0xbbf075dd95f7a80f
-      body
+      lowered
+        param %12 n
         if
-          binary lt : Bool
-            call : Int [clause call]
-              name compare : ?
-              arg
-                name n : Int [local]
-              arg
-                int 0 : Int
+          compare lt on Int : Bool
+            clause call compare : Int
+              local %12 n : Int
+              int 0 : Int
             int 0 : Int
           then
             return
-              wrap Ok : Result<String, CommonError>
-                call : String [clause call]
-                  name log_line : ?
-                  arg
-                    string "negative" : String
+              box result tag 0 : Result<String, CommonError>
+                clause call log_line : String
+                  string "negative" : String
         return
-          wrap Ok : Result<String, CommonError>
-            call : String [clause call]
-              name log_line : ?
-              arg
-                string "non-negative" : String
+          box result tag 0 : Result<String, CommonError>
+            clause call log_line : String
+              string "non-negative" : String
     pledge row 3 compute(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_7StdUser_7compute_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
-        let ops
-          call : MathOps [sign call]
-            member .sign : ?
-              name MathOps : ?
-            arg epsilon
+      lowered
+        param %13 x
+        let %14 ops
+          sign MathOps : MathOps
+            vow epsilon
               float 0.5 : Float
-        let r
-          call : Result<Int, GeasMathError> [instance pledge call]
-            member .abs : ?
-              name ops : MathOps [local]
-            arg
-              name x : Int [local]
-        expr
-          call : Unit [instance builtin call]
-            member .break : ?
-              name ops : MathOps [local]
-        expr
-          match : Unit
-            name r : Result<Int, GeasMathError> [local]
+        let %15 r
+          deep copy : Result<Int, GeasMathError>
+            copy home : Result<Int, GeasMathError>
+              fulfill abs : Result<Int, GeasMathError>
+                local %14 ops : MathOps
+                local %13 x : Int
+        eval
+          instance break : Unit
+            local %14 ops : MathOps
+        eval
+          match : _
+            local %15 r : Result<Int, GeasMathError>
             arm
-              pattern Ok : Result<Int, GeasMathError>
-                pattern bind v : Int
-              block
-                let gate
-                  call : IntGate [sign call]
-                    member .sign : ?
-                      name IntGate : ?
-                let d
-                  question : Int
-                    call : Result<Int, Int> [instance pledge call]
-                      member .double_pos : ?
-                        name gate : IntGate [local]
-                      arg
-                        name v : Int [local]
-                expr
-                  call : Unit [instance builtin call]
-                    member .break : ?
-                      name gate : IntGate [local]
+              hoist %16 v
+              test tag v0 is 0
+              v1 = unbox v0
+              bind %16 v = v1
+              body
+                let %17 gate
+                  sign IntGate : IntGate
+                let %18 d
+                  propagate fail tag 1 returns as Result<Int, Int> : Int
+                    copy home : Result<Int, Int>
+                      fulfill double_pos : Result<Int, Int>
+                        local %17 gate : IntGate
+                        local %16 v : Int
+                eval
+                  instance break : Unit
+                    local %17 gate : IntGate
                 return
-                  wrap Ok : Result<Int, Int>
-                    name d : Int [local]
+                  box result tag 0 : Result<Int, Int>
+                    local %18 d : Int
             arm
-              pattern Err : Result<Int, GeasMathError>
-                pattern _ : GeasMathError
-              block
+              test tag v0 is 1
+              v1 = unbox v0
+              body
                 return
-                  wrap Err : Result<Int, Int>
-                    unary neg : Int
+                  box result tag 1 : Result<Int, Int>
+                    checked negate : Int
                       int 1 : Int
     clause compare(a: Int, b: Int) -> Int
-      body
+      lowered
+        param %1 a
+        param %2 b
         if
-          binary lt : Bool
-            name a : Int [local]
-            name b : Int [local]
+          compare lt on Int : Bool
+            local %1 a : Int
+            local %2 b : Int
           then
             return
-              unary neg : Int
+              checked negate : Int
                 int 1 : Int
         if
-          binary gt : Bool
-            name a : Int [local]
-            name b : Int [local]
+          compare gt on Int : Bool
+            local %1 a : Int
+            local %2 b : Int
           then
             return
               int 1 : Int
         return
           int 0 : Int
     clause log_line(msg: String) -> String
-      body
+      lowered
+        param %3 msg
         return
-          binary add : String
+          concat string : String
             string "[stduser] " : String
-            name msg : String [local]
+            local %3 msg : String
     members
       check_positive pledge 1 loose
       compare clause 0 loose
@@ -330,346 +320,359 @@ module
     pledge row 0 abs(n: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_3abs_a318ec0a4d8f64bd_v1
       signature (I)->R(I,NGeasMathError) hash 0xa318ec0a4d8f64bd
-      body
+      lowered
+        param %22 n
         if
-          binary eq : Bool
-            name n : Int [local]
-            call : Int [clause call]
-              name int_min : ?
+          equal scalar : Bool
+            local %22 n : Int
+            clause call int_min : Int
           then
             return
-              wrap Err : Result<Int, GeasMathError>
-                name Overflowed : GeasMathError [variant value]
+              box result tag 1 : Result<Int, GeasMathError>
+                variant new tag 1 fields 0 : GeasMathError
         if
-          binary lt : Bool
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %22 n : Int
             int 0 : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                unary neg : Int
-                  name n : Int [local]
+              box result tag 0 : Result<Int, GeasMathError>
+                checked negate : Int
+                  local %22 n : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
-            name n : Int [local]
+          box result tag 0 : Result<Int, GeasMathError>
+            local %22 n : Int
     pledge row 1 sign(n: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_4sign_a318ec0a4d8f64bd_v1
       signature (I)->R(I,NGeasMathError) hash 0xa318ec0a4d8f64bd
-      body
+      lowered
+        param %23 n
         if
-          binary lt : Bool
-            name n : Int [local]
+          compare lt on Int : Bool
+            local %23 n : Int
             int 0 : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                unary neg : Int
+              box result tag 0 : Result<Int, GeasMathError>
+                checked negate : Int
                   int 1 : Int
         if
-          binary gt : Bool
-            name n : Int [local]
+          compare gt on Int : Bool
+            local %23 n : Int
             int 0 : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
+              box result tag 0 : Result<Int, GeasMathError>
                 int 1 : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
+          box result tag 0 : Result<Int, GeasMathError>
             int 0 : Int
     pledge row 2 min(a: Int, b: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_3min_5f090dc695f53dde_v1
       signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
-      body
+      lowered
+        param %24 a
+        param %25 b
         if
-          binary lt : Bool
-            name a : Int [local]
-            name b : Int [local]
+          compare lt on Int : Bool
+            local %24 a : Int
+            local %25 b : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                name a : Int [local]
+              box result tag 0 : Result<Int, GeasMathError>
+                local %24 a : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
-            name b : Int [local]
+          box result tag 0 : Result<Int, GeasMathError>
+            local %25 b : Int
     pledge row 3 max(a: Int, b: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_3max_5f090dc695f53dde_v1
       signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
-      body
+      lowered
+        param %26 a
+        param %27 b
         if
-          binary gt : Bool
-            name a : Int [local]
-            name b : Int [local]
+          compare gt on Int : Bool
+            local %26 a : Int
+            local %27 b : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                name a : Int [local]
+              box result tag 0 : Result<Int, GeasMathError>
+                local %26 a : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
-            name b : Int [local]
+          box result tag 0 : Result<Int, GeasMathError>
+            local %27 b : Int
     pledge row 4 clamp(x: Int, lo: Int, hi: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_5clamp_9ed89d6d7f975e6d_v1
       signature (I,I,I)->R(I,NGeasMathError) hash 0x9ed89d6d7f975e6d
-      body
+      lowered
+        param %28 x
+        param %29 lo
+        param %30 hi
         if
-          binary gt : Bool
-            name lo : Int [local]
-            name hi : Int [local]
+          compare gt on Int : Bool
+            local %29 lo : Int
+            local %30 hi : Int
           then
             return
-              wrap Err : Result<Int, GeasMathError>
-                name DomainError : GeasMathError [variant value]
+              box result tag 1 : Result<Int, GeasMathError>
+                variant new tag 0 fields 0 : GeasMathError
         if
-          binary lt : Bool
-            name x : Int [local]
-            name lo : Int [local]
+          compare lt on Int : Bool
+            local %28 x : Int
+            local %29 lo : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                name lo : Int [local]
+              box result tag 0 : Result<Int, GeasMathError>
+                local %29 lo : Int
         if
-          binary gt : Bool
-            name x : Int [local]
-            name hi : Int [local]
+          compare gt on Int : Bool
+            local %28 x : Int
+            local %30 hi : Int
           then
             return
-              wrap Ok : Result<Int, GeasMathError>
-                name hi : Int [local]
+              box result tag 0 : Result<Int, GeasMathError>
+                local %30 hi : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
-            name x : Int [local]
+          box result tag 0 : Result<Int, GeasMathError>
+            local %28 x : Int
     pledge row 5 pow_int(base: Int, exp: Int) -> Result<Int, GeasMathError> loose
       mangled __geas_ash_7MathOps_7pow_int_5f090dc695f53dde_v1
       signature (I,I)->R(I,NGeasMathError) hash 0x5f090dc695f53dde
-      body
+      lowered
+        param %31 base
+        param %32 exp
         if
-          binary lt : Bool
-            name exp : Int [local]
+          compare lt on Int : Bool
+            local %32 exp : Int
             int 0 : Int
           then
             return
-              wrap Err : Result<Int, GeasMathError>
-                name DomainError : GeasMathError [variant value]
-        let mut acc
+              box result tag 1 : Result<Int, GeasMathError>
+                variant new tag 0 fields 0 : GeasMathError
+        let %33 acc
           int 1 : Int
-        let mut i
+        let %34 i
           int 0 : Int
         while
-          binary lt : Bool
-            name i : Int [local]
-            name exp : Int [local]
+          compare lt on Int : Bool
+            local %34 i : Int
+            local %32 exp : Int
           do
             if
-              call : Bool [clause call]
-                name mul_overflows : ?
-                arg
-                  name acc : Int [local]
-                arg
-                  name base : Int [local]
+              clause call mul_overflows : Bool
+                local %33 acc : Int
+                local %31 base : Int
               then
                 return
-                  wrap Err : Result<Int, GeasMathError>
-                    name Overflowed : GeasMathError [variant value]
+                  box result tag 1 : Result<Int, GeasMathError>
+                    variant new tag 1 fields 0 : GeasMathError
             assign
-              name acc : Int [local]
-              binary mul : Int
-                name acc : Int [local]
-                name base : Int [local]
+              place local %33 acc : Int
+              checked mul : Int
+                local %33 acc : Int
+                local %31 base : Int
             assign
-              name i : Int [local]
-              binary add : Int
-                name i : Int [local]
+              place local %34 i : Int
+              checked add : Int
+                local %34 i : Int
                 int 1 : Int
         return
-          wrap Ok : Result<Int, GeasMathError>
-            name acc : Int [local]
+          box result tag 0 : Result<Int, GeasMathError>
+            local %33 acc : Int
     pledge row 6 abs_f(x: Float) -> Result<Float, GeasMathError> loose
       mangled __geas_ash_7MathOps_5abs_f_bbe6048dc2677789_v1
       signature (F)->R(F,NGeasMathError) hash 0xbbe6048dc2677789
-      body
+      lowered
+        param %35 x
         return
-          wrap Ok : Result<Float, GeasMathError>
-            call : Float [clause call]
-              name abs_float : ?
-              arg
-                name x : Float [local]
+          box result tag 0 : Result<Float, GeasMathError>
+            clause call abs_float : Float
+              local %35 x : Float
     pledge row 7 sign_f(x: Float) -> Result<Float, GeasMathError> loose
       mangled __geas_ash_7MathOps_6sign_f_bbe6048dc2677789_v1
       signature (F)->R(F,NGeasMathError) hash 0xbbe6048dc2677789
-      body
+      lowered
+        param %36 x
         if
-          binary lt : Bool
-            name x : Float [local]
+          compare lt on Float : Bool
+            local %36 x : Float
             float 0.0 : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
-                unary neg : Float
+              box result tag 0 : Result<Float, GeasMathError>
+                float negate : Float
                   float 1.0 : Float
         if
-          binary gt : Bool
-            name x : Float [local]
+          compare gt on Float : Bool
+            local %36 x : Float
             float 0.0 : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
+              box result tag 0 : Result<Float, GeasMathError>
                 float 1.0 : Float
         return
-          wrap Ok : Result<Float, GeasMathError>
+          box result tag 0 : Result<Float, GeasMathError>
             float 0.0 : Float
     pledge row 8 min_f(a: Float, b: Float) -> Result<Float, GeasMathError> loose
       mangled __geas_ash_7MathOps_5min_f_5e73eefa4d11d063_v1
       signature (F,F)->R(F,NGeasMathError) hash 0x5e73eefa4d11d063
-      body
+      lowered
+        param %37 a
+        param %38 b
         if
-          binary lt : Bool
-            name a : Float [local]
-            name b : Float [local]
+          compare lt on Float : Bool
+            local %37 a : Float
+            local %38 b : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
-                name a : Float [local]
+              box result tag 0 : Result<Float, GeasMathError>
+                local %37 a : Float
         return
-          wrap Ok : Result<Float, GeasMathError>
-            name b : Float [local]
+          box result tag 0 : Result<Float, GeasMathError>
+            local %38 b : Float
     pledge row 9 max_f(a: Float, b: Float) -> Result<Float, GeasMathError> loose
       mangled __geas_ash_7MathOps_5max_f_5e73eefa4d11d063_v1
       signature (F,F)->R(F,NGeasMathError) hash 0x5e73eefa4d11d063
-      body
+      lowered
+        param %39 a
+        param %40 b
         if
-          binary gt : Bool
-            name a : Float [local]
-            name b : Float [local]
+          compare gt on Float : Bool
+            local %39 a : Float
+            local %40 b : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
-                name a : Float [local]
+              box result tag 0 : Result<Float, GeasMathError>
+                local %39 a : Float
         return
-          wrap Ok : Result<Float, GeasMathError>
-            name b : Float [local]
+          box result tag 0 : Result<Float, GeasMathError>
+            local %40 b : Float
     pledge row 10 clamp_f(x: Float, lo: Float, hi: Float) -> Result<Float, GeasMathError> loose
       mangled __geas_ash_7MathOps_7clamp_f_3233404172772e69_v1
       signature (F,F,F)->R(F,NGeasMathError) hash 0x3233404172772e69
-      body
+      lowered
+        param %41 x
+        param %42 lo
+        param %43 hi
         if
-          binary gt : Bool
-            name lo : Float [local]
-            name hi : Float [local]
+          compare gt on Float : Bool
+            local %42 lo : Float
+            local %43 hi : Float
           then
             return
-              wrap Err : Result<Float, GeasMathError>
-                name DomainError : GeasMathError [variant value]
+              box result tag 1 : Result<Float, GeasMathError>
+                variant new tag 0 fields 0 : GeasMathError
         if
-          binary lt : Bool
-            name x : Float [local]
-            name lo : Float [local]
+          compare lt on Float : Bool
+            local %41 x : Float
+            local %42 lo : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
-                name lo : Float [local]
+              box result tag 0 : Result<Float, GeasMathError>
+                local %42 lo : Float
         if
-          binary gt : Bool
-            name x : Float [local]
-            name hi : Float [local]
+          compare gt on Float : Bool
+            local %41 x : Float
+            local %43 hi : Float
           then
             return
-              wrap Ok : Result<Float, GeasMathError>
-                name hi : Float [local]
+              box result tag 0 : Result<Float, GeasMathError>
+                local %43 hi : Float
         return
-          wrap Ok : Result<Float, GeasMathError>
-            name x : Float [local]
+          box result tag 0 : Result<Float, GeasMathError>
+            local %41 x : Float
     pledge row 11 approx_eq(a: Float, b: Float) -> Result<Bool, GeasMathError> loose
       mangled __geas_ash_7MathOps_9approx_eq_2955f1214d42da9f_v1
       signature (F,F)->R(B,NGeasMathError) hash 0x2955f1214d42da9f
-      body
+      lowered
+        param %44 a
+        param %45 b
         return
-          wrap Ok : Result<Bool, GeasMathError>
-            binary le : Bool
-              call : Float [clause call]
-                name abs_float : ?
-                arg
-                  binary sub : Float
-                    name a : Float [local]
-                    name b : Float [local]
-              name epsilon : Float [vow]
+          box result tag 0 : Result<Bool, GeasMathError>
+            compare le on Float : Bool
+              clause call abs_float : Float
+                float sub : Float
+                  local %44 a : Float
+                  local %45 b : Float
+              vow epsilon borrowed : Float
     clause int_max() -> Int
-      body
+      lowered
         return
           int 9223372036854775807 : Int
     clause int_min() -> Int
-      body
+      lowered
         return
-          binary sub : Int
-            unary neg : Int
+          checked sub : Int
+            checked negate : Int
               int 9223372036854775807 : Int
             int 1 : Int
     clause mul_overflows(a: Int, b: Int) -> Bool
-      body
+      lowered
+        param %19 a
+        param %20 b
         if
-          binary or : Bool
-            binary eq : Bool
-              name a : Int [local]
+          or else : Bool
+            equal scalar : Bool
+              local %19 a : Int
               int 0 : Int
-            binary eq : Bool
-              name b : Int [local]
+            equal scalar : Bool
+              local %20 b : Int
               int 0 : Int
           then
             return
               bool false : Bool
         if
-          binary gt : Bool
-            name a : Int [local]
+          compare gt on Int : Bool
+            local %19 a : Int
             int 0 : Int
           then
             if
-              binary gt : Bool
-                name b : Int [local]
+              compare gt on Int : Bool
+                local %20 b : Int
                 int 0 : Int
               then
                 return
-                  binary gt : Bool
-                    name a : Int [local]
-                    binary div : Int
-                      call : Int [clause call]
-                        name int_max : ?
-                      name b : Int [local]
+                  compare gt on Int : Bool
+                    local %19 a : Int
+                    checked div least guard : Int
+                      clause call int_max : Int
+                      local %20 b : Int
             return
-              binary lt : Bool
-                name b : Int [local]
-                binary div : Int
-                  call : Int [clause call]
-                    name int_min : ?
-                  name a : Int [local]
+              compare lt on Int : Bool
+                local %20 b : Int
+                checked div least guard : Int
+                  clause call int_min : Int
+                  local %19 a : Int
         if
-          binary gt : Bool
-            name b : Int [local]
+          compare gt on Int : Bool
+            local %20 b : Int
             int 0 : Int
           then
             return
-              binary lt : Bool
-                name a : Int [local]
-                binary div : Int
-                  call : Int [clause call]
-                    name int_min : ?
-                  name b : Int [local]
+              compare lt on Int : Bool
+                local %19 a : Int
+                checked div least guard : Int
+                  clause call int_min : Int
+                  local %20 b : Int
         return
-          binary lt : Bool
-            name b : Int [local]
-            binary div : Int
-              call : Int [clause call]
-                name int_max : ?
-              name a : Int [local]
+          compare lt on Int : Bool
+            local %20 b : Int
+            checked div least guard : Int
+              clause call int_max : Int
+              local %19 a : Int
     clause abs_float(x: Float) -> Float
-      body
+      lowered
+        param %21 x
         if
-          binary lt : Bool
-            name x : Float [local]
+          compare lt on Float : Bool
+            local %21 x : Float
             float 0.0 : Float
           then
             return
-              unary neg : Float
-                name x : Float [local]
+              float negate : Float
+                local %21 x : Float
         return
-          name x : Float [local]
+          local %21 x : Float
     members
       abs pledge 0 loose
       abs_f pledge 6 loose
@@ -747,275 +750,282 @@ module
     pledge row 0 sum(xs: List<Int>) -> Result<Int, CommonError> loose
       mangled __geas_ash_7ListOps_3sum_03dd8f77689df9be_v1
       signature (L(I))->R(I,NCommonError) hash 0x03dd8f77689df9be
-      body
-        let mut total
+      lowered
+        param %48 xs
+        let %49 total
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %50 x
+          local %48 xs : List<Int>
           do
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
-                name x : Int [local]
+              place local %49 total : Int
+              checked add : Int
+                local %49 total : Int
+                local %50 x : Int
         return
-          wrap Ok : Result<Int, CommonError>
-            name total : Int [local]
+          box result tag 0 : Result<Int, CommonError>
+            local %49 total : Int
     pledge row 1 product(xs: List<Int>) -> Result<Int, CommonError> loose
       mangled __geas_ash_7ListOps_7product_03dd8f77689df9be_v1
       signature (L(I))->R(I,NCommonError) hash 0x03dd8f77689df9be
-      body
-        let mut acc
+      lowered
+        param %51 xs
+        let %52 acc
           int 1 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %53 x
+          local %51 xs : List<Int>
           do
             if
-              call : Bool [clause call]
-                name list_mul_overflows : ?
-                arg
-                  name acc : Int [local]
-                arg
-                  name x : Int [local]
+              clause call list_mul_overflows : Bool
+                local %52 acc : Int
+                local %53 x : Int
               then
                 return
-                  wrap Err : Result<Int, CommonError>
-                    name Invalid : CommonError [variant value]
+                  box result tag 1 : Result<Int, CommonError>
+                    variant new tag 1 fields 0 : CommonError
             assign
-              name acc : Int [local]
-              binary mul : Int
-                name acc : Int [local]
-                name x : Int [local]
+              place local %52 acc : Int
+              checked mul : Int
+                local %52 acc : Int
+                local %53 x : Int
         return
-          wrap Ok : Result<Int, CommonError>
-            name acc : Int [local]
+          box result tag 0 : Result<Int, CommonError>
+            local %52 acc : Int
     pledge row 2 min_of(xs: List<Int>) -> Option<Int> loose
       mangled __geas_ash_7ListOps_6min_of_a4953c25fab4fe16_v1
       signature (L(I))->O(I) hash 0xa4953c25fab4fe16
-      body
-        let mut found
+      lowered
+        param %54 xs
+        let %55 found
           bool false : Bool
-        let mut best
+        let %56 best
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %57 x
+          local %54 xs : List<Int>
           do
             if
-              unary not : Bool
-                name found : Bool [local]
+              not : Bool
+                local %55 found : Bool
               then
                 assign
-                  name best : Int [local]
-                  name x : Int [local]
+                  place local %56 best : Int
+                  local %57 x : Int
                 assign
-                  name found : Bool [local]
+                  place local %55 found : Bool
                   bool true : Bool
               else
                 if
-                  binary lt : Bool
-                    name x : Int [local]
-                    name best : Int [local]
+                  compare lt on Int : Bool
+                    local %57 x : Int
+                    local %56 best : Int
                   then
                     assign
-                      name best : Int [local]
-                      name x : Int [local]
+                      place local %56 best : Int
+                      local %57 x : Int
         if
-          unary not : Bool
-            name found : Bool [local]
+          not : Bool
+            local %55 found : Bool
           then
             return
               none : Option<Int>
         return
-          wrap Some : Option<Int>
-            name best : Int [local]
+          box option tag 1 : Option<Int>
+            local %56 best : Int
     pledge row 3 max_of(xs: List<Int>) -> Option<Int> loose
       mangled __geas_ash_7ListOps_6max_of_a4953c25fab4fe16_v1
       signature (L(I))->O(I) hash 0xa4953c25fab4fe16
-      body
-        let mut found
+      lowered
+        param %58 xs
+        let %59 found
           bool false : Bool
-        let mut best
+        let %60 best
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %61 x
+          local %58 xs : List<Int>
           do
             if
-              unary not : Bool
-                name found : Bool [local]
+              not : Bool
+                local %59 found : Bool
               then
                 assign
-                  name best : Int [local]
-                  name x : Int [local]
+                  place local %60 best : Int
+                  local %61 x : Int
                 assign
-                  name found : Bool [local]
+                  place local %59 found : Bool
                   bool true : Bool
               else
                 if
-                  binary gt : Bool
-                    name x : Int [local]
-                    name best : Int [local]
+                  compare gt on Int : Bool
+                    local %61 x : Int
+                    local %60 best : Int
                   then
                     assign
-                      name best : Int [local]
-                      name x : Int [local]
+                      place local %60 best : Int
+                      local %61 x : Int
         if
-          unary not : Bool
-            name found : Bool [local]
+          not : Bool
+            local %59 found : Bool
           then
             return
               none : Option<Int>
         return
-          wrap Some : Option<Int>
-            name best : Int [local]
+          box option tag 1 : Option<Int>
+            local %60 best : Int
     pledge row 4 contains(xs: List<Int>, want: Int) -> Result<Bool, CommonError> loose
       mangled __geas_ash_7ListOps_8contains_5b6985d7961e0de8_v1
       signature (L(I),I)->R(B,NCommonError) hash 0x5b6985d7961e0de8
-      body
-        for x
-          name xs : List<Int> [local]
+      lowered
+        param %62 xs
+        param %63 want
+        for list %64 x
+          local %62 xs : List<Int>
           do
             if
-              binary eq : Bool
-                name x : Int [local]
-                name want : Int [local]
+              equal scalar : Bool
+                local %64 x : Int
+                local %63 want : Int
               then
                 return
-                  wrap Ok : Result<Bool, CommonError>
+                  box result tag 0 : Result<Bool, CommonError>
                     bool true : Bool
         return
-          wrap Ok : Result<Bool, CommonError>
+          box result tag 0 : Result<Bool, CommonError>
             bool false : Bool
     pledge row 5 count_of(xs: List<Int>, want: Int) -> Result<Int, CommonError> loose
       mangled __geas_ash_7ListOps_8count_of_12a3a603b2cf5d65_v1
       signature (L(I),I)->R(I,NCommonError) hash 0x12a3a603b2cf5d65
-      body
-        let mut n
+      lowered
+        param %65 xs
+        param %66 want
+        let %67 n
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %68 x
+          local %65 xs : List<Int>
           do
             if
-              binary eq : Bool
-                name x : Int [local]
-                name want : Int [local]
+              equal scalar : Bool
+                local %68 x : Int
+                local %66 want : Int
               then
                 assign
-                  name n : Int [local]
-                  binary add : Int
-                    name n : Int [local]
+                  place local %67 n : Int
+                  checked add : Int
+                    local %67 n : Int
                     int 1 : Int
         return
-          wrap Ok : Result<Int, CommonError>
-            name n : Int [local]
+          box result tag 0 : Result<Int, CommonError>
+            local %67 n : Int
     pledge row 6 index_of(xs: List<Int>, want: Int) -> Option<Int> loose
       mangled __geas_ash_7ListOps_8index_of_18ac3672ca25b51f_v1
       signature (L(I),I)->O(I) hash 0x18ac3672ca25b51f
-      body
-        let mut i
+      lowered
+        param %69 xs
+        param %70 want
+        let %71 i
           int 0 : Int
-        for x
-          name xs : List<Int> [local]
+        for list %72 x
+          local %69 xs : List<Int>
           do
             if
-              binary eq : Bool
-                name x : Int [local]
-                name want : Int [local]
+              equal scalar : Bool
+                local %72 x : Int
+                local %70 want : Int
               then
                 return
-                  wrap Some : Option<Int>
-                    name i : Int [local]
+                  box option tag 1 : Option<Int>
+                    local %71 i : Int
             assign
-              name i : Int [local]
-              binary add : Int
-                name i : Int [local]
+              place local %71 i : Int
+              checked add : Int
+                local %71 i : Int
                 int 1 : Int
         return
           none : Option<Int>
     pledge row 7 all_eq(xs: List<Int>, want: Int) -> Result<Bool, CommonError> loose
       mangled __geas_ash_7ListOps_6all_eq_5b6985d7961e0de8_v1
       signature (L(I),I)->R(B,NCommonError) hash 0x5b6985d7961e0de8
-      body
-        for x
-          name xs : List<Int> [local]
+      lowered
+        param %73 xs
+        param %74 want
+        for list %75 x
+          local %73 xs : List<Int>
           do
             if
-              binary ne : Bool
-                name x : Int [local]
-                name want : Int [local]
+              not equal scalar : Bool
+                local %75 x : Int
+                local %74 want : Int
               then
                 return
-                  wrap Ok : Result<Bool, CommonError>
+                  box result tag 0 : Result<Bool, CommonError>
                     bool false : Bool
         return
-          wrap Ok : Result<Bool, CommonError>
+          box result tag 0 : Result<Bool, CommonError>
             bool true : Bool
     clause list_int_max() -> Int
-      body
+      lowered
         return
           int 9223372036854775807 : Int
     clause list_int_min() -> Int
-      body
+      lowered
         return
-          binary sub : Int
-            unary neg : Int
+          checked sub : Int
+            checked negate : Int
               int 9223372036854775807 : Int
             int 1 : Int
     clause list_mul_overflows(a: Int, b: Int) -> Bool
-      body
+      lowered
+        param %46 a
+        param %47 b
         if
-          binary or : Bool
-            binary eq : Bool
-              name a : Int [local]
+          or else : Bool
+            equal scalar : Bool
+              local %46 a : Int
               int 0 : Int
-            binary eq : Bool
-              name b : Int [local]
+            equal scalar : Bool
+              local %47 b : Int
               int 0 : Int
           then
             return
               bool false : Bool
         if
-          binary gt : Bool
-            name a : Int [local]
+          compare gt on Int : Bool
+            local %46 a : Int
             int 0 : Int
           then
             if
-              binary gt : Bool
-                name b : Int [local]
+              compare gt on Int : Bool
+                local %47 b : Int
                 int 0 : Int
               then
                 return
-                  binary gt : Bool
-                    name a : Int [local]
-                    binary div : Int
-                      call : Int [clause call]
-                        name list_int_max : ?
-                      name b : Int [local]
+                  compare gt on Int : Bool
+                    local %46 a : Int
+                    checked div least guard : Int
+                      clause call list_int_max : Int
+                      local %47 b : Int
             return
-              binary lt : Bool
-                name b : Int [local]
-                binary div : Int
-                  call : Int [clause call]
-                    name list_int_min : ?
-                  name a : Int [local]
+              compare lt on Int : Bool
+                local %47 b : Int
+                checked div least guard : Int
+                  clause call list_int_min : Int
+                  local %46 a : Int
         if
-          binary gt : Bool
-            name b : Int [local]
+          compare gt on Int : Bool
+            local %47 b : Int
             int 0 : Int
           then
             return
-              binary lt : Bool
-                name a : Int [local]
-                binary div : Int
-                  call : Int [clause call]
-                    name list_int_min : ?
-                  name b : Int [local]
+              compare lt on Int : Bool
+                local %46 a : Int
+                checked div least guard : Int
+                  clause call list_int_min : Int
+                  local %47 b : Int
         return
-          binary lt : Bool
-            name b : Int [local]
-            binary div : Int
-              call : Int [clause call]
-                name list_int_max : ?
-              name a : Int [local]
+          compare lt on Int : Bool
+            local %47 b : Int
+            checked div least guard : Int
+              clause call list_int_max : Int
+              local %46 a : Int
     members
       all_eq pledge 7 loose
       contains pledge 4 loose

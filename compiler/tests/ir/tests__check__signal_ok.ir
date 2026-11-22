@@ -63,33 +63,25 @@ module
     pledge row 0 run() -> Unit loose
       mangled __geas_ash_4Host_3run_0e2ba22315b89a85_v1
       signature ()->V hash 0x0e2ba22315b89a85
-      body
-        let shop
-          call : Shop [sign call]
-            member .sign : ?
-              name Shop : ?
-        expr
-          call : Unit [instance pledge call]
-            member .ship : ?
-              name shop : Shop [local]
-        expr
-          call : Unit [instance signal call]
-            member .delivered : ?
-              name shop : Shop [local]
-            arg
-              string "sku" : String
-            arg
-              int 2 : Int
-        expr
-          call : Unit [instance signal call]
-            member .rated : ?
-              name shop : Shop [local]
-            arg
-              int 5 : Int
-        let nothing: Unit
-          call : Unit [instance signal call]
-            member .cancelled : ?
-              name shop : Shop [local]
+      lowered
+        let %0 shop
+          sign Shop : Shop
+        eval
+          copy home : Unit
+            fulfill ship : Unit
+              local %0 shop : Shop
+        eval
+          signal delivered : Unit
+            local %0 shop : Shop
+            string "sku" : String
+            int 2 : Int
+        eval
+          signal rated : Unit
+            local %0 shop : Shop
+            int 5 : Int
+        let %1 nothing
+          signal cancelled : Unit
+            local %0 shop : Shop
     members
       run pledge 0 loose
     requirements default

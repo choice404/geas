@@ -66,41 +66,41 @@ module
     pledge row 2 reserve(sku: String, hold: Duration) -> Result<Reservation, StockError> loose
       mangled __geas_ash_9OrderSaga_7reserve_164137f834809cbf_v1
       signature (S,D)->R(NReservation,NStockError) hash 0x164137f834809cbf
-      body
+      lowered
+        param %0 sku
+        param %1 hold
         if
-          binary eq : Bool
-            name sku : String [local]
+          equal string : Bool
+            local %0 sku : String
             string "" : String
           then
             return
-              wrap Err : Result<Reservation, StockError>
-                call : StockError [variant call]
-                  name OutOfStock : ?
-                  arg
-                    name sku : String [local]
-        let total
-          binary add : Duration
-            name hold : Duration [local]
-            name grace : Duration [vow]
+              box result tag 1 : Result<Reservation, StockError>
+                variant new tag 0 fields 1 : StockError
+                  local %0 sku : String
+        let %2 total
+          checked add : Duration
+            local %1 hold : Duration
+            vow grace borrowed : Duration
         if
-          binary gt : Bool
-            name total : Duration [local]
-            duration 86400000ms : Duration
+          compare gt on Duration : Bool
+            local %2 total : Duration
+            int 86400000 : Duration
           then
             return
-              wrap Err : Result<Reservation, StockError>
-                name Unavailable : StockError [variant value]
+              box result tag 1 : Result<Reservation, StockError>
+                variant new tag 1 fields 0 : StockError
         return
-          wrap Ok : Result<Reservation, StockError>
-            record Reservation : Reservation
-              field id
-                binary add : String
+          box result tag 0 : Result<Reservation, StockError>
+            record new slots 3 : Reservation
+              slot 0
+                concat string : String
                   string "R-" : String
-                  name sku : String [local]
-              field sku
-                name sku : String [local]
-              field hold
-                name total : Duration [local]
+                  local %0 sku : String
+              slot 1
+                local %0 sku : String
+              slot 2
+                local %2 total : Duration
     pledge row 3 ship(res: Reservation) -> Result<Tracking, ShipError> loose
       mangled __geas_ash_9OrderSaga_4ship_ad537d643b4ebed9_v1
       signature (NReservation)->R(NTracking,NShipError) hash 0xad537d643b4ebed9
@@ -119,31 +119,31 @@ module
     remedy 1 release(res: Reservation) -> Result<Unit, StockError> for reserve row 2 takes value
       mangled __geas_ash_9OrderSaga_7release_193ad2efdb97ef80_v1
       signature (NReservation)->R(V,NStockError) hash 0x193ad2efdb97ef80
-      body
+      lowered
+        param %3 res
         if
-          binary or : Bool
-            binary ne : Bool
-              member .id : String [record field]
-                name res : Reservation [local]
-              binary add : String
+          or else : Bool
+            not equal string : Bool
+              field 0 : String
+                local %3 res : Reservation
+              concat string : String
                 string "R-" : String
-                member .sku : String [record field]
-                  name res : Reservation [local]
-            binary lt : Bool
-              member .hold : Duration [record field]
-                name res : Reservation [local]
-              name grace : Duration [vow]
+                field 1 : String
+                  local %3 res : Reservation
+            compare lt on Duration : Bool
+              field 2 : Duration
+                local %3 res : Reservation
+              vow grace borrowed : Duration
           then
             return
-              wrap Err : Result<Unit, StockError>
-                name Unavailable : StockError [variant value]
+              box result tag 1 : Result<Unit, StockError>
+                variant new tag 1 fields 0 : StockError
         return
-          wrap Ok : Result<Unit, StockError>
-            call : Unit [clause call]
-              name released : ?
+          box result tag 0 : Result<Unit, StockError>
+            clause call released : Unit
     clause released() -> Unit
-      body
-        return
+      lowered
+        return unit
     members
       Payment subcontract 0 loose
       amount vow 0 loose

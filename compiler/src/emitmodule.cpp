@@ -53,12 +53,12 @@ void CEmitter::emitContract(const IRContract& contract) {
     emitSchemas(contract);
     lookup_.checkVersionAttr(contract);
     for (const IRPledge& pledge : contract.pledges) {
-        if (pledge.body) {
+        if (pledge.lowered) {
             emitThunk(pledge);
         }
     }
     for (const IRRemedy& remedy : contract.remedies) {
-        if (remedy.body) {
+        if (remedy.lowered) {
             emitRemedyThunk(remedy);
         }
     }
@@ -99,16 +99,8 @@ void CEmitter::emitClausePrototypes(const std::vector<IRClause>& clauses) {
 // counts and types were settled by the checker, and every call site is in
 // this translation unit, so the frame carries no runtime checks
 void CEmitter::emitClause(const IRClause& clause) {
-    const CallableSig& sig = clause.sig;
-    beginBody(sig.ret, clause.lo, clause.hi);
-    pushScope();
-    for (std::size_t i = 0; i < clause.params.size(); ++i) {
-        const TyId type = i < sig.params.size() ? sig.params[i] : unknown();
-        declare(clause.params[i], joined("args[", decimal(static_cast<std::int64_t>(i)), "]"),
-                type);
-    }
-    genBlock(clause.body);
-    popScope();
+    beginBody();
+    genBlock(clause.lowered.block);
     top(joined("static GeasStatus ", clauseFunctionName(contract_->name, clause.name),
                "(GeasContract* cc, const GeasValue* args, GeasValue* out) {"));
     top("    (void)cc;");
@@ -116,15 +108,14 @@ void CEmitter::emitClause(const IRClause& clause) {
     endBody();
 }
 
-// Emits one thunk: the uniform frame, the argument count and tag checks, the
-// parameters bound by name, and the lowered body
+// Emits one thunk: the uniform frame, the argument count and tag checks,
+// and the lowered body, whose parameters read the frame's args slots. A
+// body inside a transactional episode needs nothing of its own, the
+// runtime opens and closes the episode around it
 void CEmitter::emitThunk(const IRPledge& pledge) {
-    const CallableSig& sig = pledge.sig;
-    beginBody(sig.ret, pledge.lo, pledge.hi);
-    pushScope();
-    emitFrameChecks(pledge.params, sig);
-    genBlock(*pledge.body);
-    popScope();
+    beginBody();
+    emitFrameChecks(pledge.params, pledge.sig);
+    genBlock(pledge.lowered->block);
     top(joined("static GeasStatus ", pledge.mangled,
                "(void* ctx, const GeasValue* args, size_t nargs,"));
     top("                           GeasValue* out) {");

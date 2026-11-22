@@ -17,54 +17,62 @@ module
     pledge row 0 sum() -> Result<Float, String> loose
       mangled __geas_ash_6Floats_3sum_ba5f9c58aacecb45_v1
       signature ()->R(F,S) hash 0xba5f9c58aacecb45
-      body
+      lowered
         return
-          wrap Ok : Result<Float, String>
-            binary add : Float
-              binary add : Float
-                binary sub : Float
-                  binary add : Float
-                    binary add : Float
-                      binary add : Float
-                        binary add : Float
+          box result tag 0 : Result<Float, String>
+            float add : Float
+              float add : Float
+                float sub : Float
+                  float add : Float
+                    float add : Float
+                      float add : Float
+                        float add : Float
                           float 1_000.5 : Float
                           float 1.0e3 : Float
                         float 0.1 : Float
-                      name wide : Float [vow]
-                    name round : Float [vow]
-                  name tiny : Float [vow]
+                      vow wide borrowed : Float
+                    vow round borrowed : Float
+                  vow tiny borrowed : Float
                 float 2.5e-3 : Float
               float 12_345.678_9 : Float
     pledge row 1 pick(x: Float) -> Result<Int, String> loose
       mangled __geas_ash_6Floats_4pick_bdc8090688fec3be_v1
       signature (F)->R(I,S) hash 0xbdc8090688fec3be
-      body
+      lowered
+        param %1 x
         return
-          wrap Ok : Result<Int, String>
-            call : Int [clause call]
-              name bucket : ?
-              arg
-                name x : Float [local]
+          box result tag 0 : Result<Int, String>
+            clause call bucket : Int
+              local %1 x : Float
     clause bucket(x: Float) -> Int
-      body
+      lowered
+        param %0 x
         return
           match : Int
-            name x : Float [local]
+            local %0 x : Float
             arm
-              pattern literal : Float
+              test equal scalar v0 on Float
                 float 1_000.5 : Float
-              int 1 : Int
+              body
+              value
+                int 1 : Int
             arm
-              pattern literal : Float
+              test equal scalar v0 on Float
                 float 1.0e3 : Float
-              int 2 : Int
+              body
+              value
+                int 2 : Int
             arm
-              pattern literal : Float
+              test equal scalar v0 on Float
                 float 0.1 : Float
-              int 3 : Int
+              body
+              value
+                int 3 : Int
             arm
-              pattern _ : Float
-              int 0 : Int
+              always
+              body
+              value
+                int 0 : Int
     members
       bucket clause 0 loose
       pick pledge 1 loose

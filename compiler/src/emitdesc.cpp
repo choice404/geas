@@ -11,6 +11,21 @@ namespace geas {
 
 namespace {
 
+// Whether a vow default is static data the table points at rather than one
+// union arm of its own: every composite, and Unit, whose one value has none
+bool isStaticComposite(TyKind kind) {
+    switch (kind) {
+        case TyKind::Named:
+        case TyKind::List:
+        case TyKind::Map:
+        case TyKind::Tuple:
+        case TyKind::Option:
+        case TyKind::Result:
+        case TyKind::Unit: return true;
+        default: return false;
+    }
+}
+
 constexpr std::string_view noDefaultText = "{ .ty = GEAS_TY_UNIT, .tag = 0, .as = { .i = 0 } }";
 
 std::string countOf(std::size_t count) {
@@ -112,7 +127,7 @@ std::vector<std::string> CEmitter::vowDefaultTexts(const IRContract& contract) {
         const TyId type = vow.type;
         if (!vow.init) {
             texts.emplace_back(noDefaultText);
-        } else if (isComposite(type) || kindOf(type) == TyKind::Unit) {
+        } else if (isStaticComposite(kindOf(type))) {
             texts.push_back(constValueText(stem, *vow.init, type));
         } else {
             texts.push_back(scalarConstText(bodies().expr(*vow.init), type));

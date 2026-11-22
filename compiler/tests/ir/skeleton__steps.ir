@@ -22,42 +22,37 @@ module
     pledge row 0 run(command: Command) -> Result<Unit, ExitError> loose
       mangled __geas_ash_5Steps_3run_2addd32b8cea04ce_v1
       signature (NCommand)->R(V,NExitError) hash 0x2addd32b8cea04ce
-      body
+      lowered
+        param %1 command
         return
-          call : Result<Unit, ExitError> [clause call]
-            name execute : ?
-            arg
-              name command : Command [local]
+          clause call execute : Result<Unit, ExitError>
+            local %1 command : Command
     pledge row 1 copy(target: String) -> Result<Unit, ExitError> loose
       mangled __geas_ash_5Steps_4copy_9bb86e3aa1258785_v1
       signature (S)->R(V,NExitError) hash 0x9bb86e3aa1258785
-      body
+      lowered
+        param %2 target
         return
-          call : Result<Unit, ExitError>
-            member .run : ?
-              name Process : ?
-            arg
-              record Command : Command
-                field program
-                  string "/bin/cp" : String
-                field args
-                  list : List<String>
-                    name target : String [local]
-                    binary add : String
-                      name target : String [local]
-                      string ".copy" : String
-                field stdout_path
-                  string "" : String
-                field stderr_path
-                  string "" : String
+          process run : Result<Unit, ExitError>
+            record new slots 4 : Command
+              slot 0
+                string "/bin/cp" : String
+              slot 1
+                list new tag String : List<String>
+                  local %2 target : String
+                  concat string : String
+                    local %2 target : String
+                    string ".copy" : String
+              slot 2
+                string "" : String
+              slot 3
+                string "" : String
     clause execute(command: Command) -> Result<Unit, ExitError>
-      body
+      lowered
+        param %0 command
         return
-          call : Result<Unit, ExitError>
-            member .run : ?
-              name Process : ?
-            arg
-              name command : Command [local]
+          process run : Result<Unit, ExitError>
+            local %0 command : Command
     members
       copy pledge 1 loose
       execute clause 0 loose
@@ -93,59 +88,50 @@ module
     pledge row 0 prepare() -> Result<Unit, ExitError> loose
       mangled __geas_ash_13ProgramRemedy_7prepare_a8c45e9fc603aab4_v1
       signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
-      body
+      lowered
         return
-          call : Result<Unit, ExitError>
-            member .run : ?
-              name Process : ?
-            arg
-              record Command : Command
-                field program
-                  string "/bin/true" : String
-                field args
-                  list : List<String>
-                field stdout_path
-                  string "" : String
-                field stderr_path
-                  string "" : String
+          process run : Result<Unit, ExitError>
+            record new slots 4 : Command
+              slot 0
+                string "/bin/true" : String
+              slot 1
+                list new tag String : List<String>
+              slot 2
+                string "" : String
+              slot 3
+                string "" : String
     pledge row 1 fail() -> Result<Unit, ExitError> loose
       mangled __geas_ash_13ProgramRemedy_4fail_a8c45e9fc603aab4_v1
       signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
       after row 0
-      body
+      lowered
         return
-          call : Result<Unit, ExitError>
-            member .run : ?
-              name Process : ?
-            arg
-              record Command : Command
-                field program
-                  string "/bin/false" : String
-                field args
-                  list : List<String>
-                field stdout_path
-                  string "" : String
-                field stderr_path
-                  string "" : String
+          process run : Result<Unit, ExitError>
+            record new slots 4 : Command
+              slot 0
+                string "/bin/false" : String
+              slot 1
+                list new tag String : List<String>
+              slot 2
+                string "" : String
+              slot 3
+                string "" : String
     remedy 0 undo() -> Result<Unit, ExitError> for prepare row 0
       mangled __geas_ash_13ProgramRemedy_4undo_a8c45e9fc603aab4_v1
       signature ()->R(V,NExitError) hash 0xa8c45e9fc603aab4
-      body
+      lowered
         return
-          call : Result<Unit, ExitError>
-            member .run : ?
-              name Process : ?
-            arg
-              record Command : Command
-                field program
-                  string "/bin/echo" : String
-                field args
-                  list : List<String>
-                    string "undone" : String
-                field stdout_path
-                  name output_path : String [vow]
-                field stderr_path
-                  string "" : String
+          process run : Result<Unit, ExitError>
+            record new slots 4 : Command
+              slot 0
+                string "/bin/echo" : String
+              slot 1
+                list new tag String : List<String>
+                  string "undone" : String
+              slot 2
+                vow output_path borrowed : String
+              slot 3
+                string "" : String
     members
       fail pledge 1 loose
       output_path vow 0 loose

@@ -71,3 +71,20 @@ module
             Return,
         ],
     },
+    lowered ops
+      label L0
+      step 1 call again into s0
+        call row 0 into s0
+      store s1
+        propagate fail tag 0 ends course : Bool
+          slot 0 : Option<Bool>
+      branch L1 else L2
+        slot 1 : Bool
+      label L1
+      step 2 call visit into s2
+        call row 1 into s2
+      eval
+      jump L0
+      jump L0
+      label L2
+      return

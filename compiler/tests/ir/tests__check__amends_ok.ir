@@ -48,16 +48,18 @@ module
       prior vow store_url: String
       prior vow url: String
       prior vow grace: Duration
-      vow 0
-        member .store_url : String [prior vow]
-          name prior : ? [prior instance]
-      vow 1
-        string "us" : String
-      vow 2
-        binary add : Duration
-          member .grace : Duration [prior vow]
-            name prior : ? [prior instance]
-          duration 1800000ms : Duration
+      lowered
+        vow slot %0 dsn
+        vow slot %1 region
+        vow slot %2 grace
+        store vow 0 deep copy
+          prior vow 0 : String
+        store vow 1 deep copy
+          string "us" : String
+        store vow 2 deep copy
+          checked add : Duration
+            prior vow 2 : Duration
+            int 1800000 : Duration
     amends 2 from shape hash 0xe6a7fd0f54bb9891
       vow map [0, 1, 2]
       item map [2]
@@ -68,6 +70,10 @@ module
       prior vow dsn: String
       prior vow region: String
       prior vow grace: Duration
+      lowered
+        vow slot %3 dsn
+        vow slot %4 region
+        vow slot %5 grace
     types
       node 0 GEAS_TY_STRING []
       node 1 GEAS_TY_INT []

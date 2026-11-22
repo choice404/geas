@@ -14,19 +14,19 @@ module
     pledge row 0 post(amount: Int) -> Result<Int, String> loose
       mangled __geas_ash_6Ledger_4post_a821ae9487abd245_v1
       signature (I)->R(I,S) hash 0xa821ae9487abd245
-      body
+      lowered
+        param %1 amount
         return
-          wrap Ok : Result<Int, String>
-            call : Int [clause call]
-              name note_entry : ?
-              arg
-                name amount : Int [local]
+          box result tag 0 : Result<Int, String>
+            clause call note_entry : Int
+              local %1 amount : Int
     clause note_entry(amount: Int) -> Int
-      body
+      lowered
+        param %0 amount
         return
-          binary add : Int
-            name amount : Int [local]
-            name opening : Int [vow]
+          checked add : Int
+            local %0 amount : Int
+            vow opening borrowed : Int
     members
       note_entry clause 0 loose
       opening vow 0 loose
@@ -50,10 +50,11 @@ module
     pledge row 0 post(amount: Int) -> Result<Int, String> loose
       mangled __geas_ash_12Ledger_types_4post_a821ae9487abd245_v1
       signature (I)->R(I,S) hash 0xa821ae9487abd245
-      body
+      lowered
+        param %2 amount
         return
-          wrap Ok : Result<Int, String>
-            name amount : Int [local]
+          box result tag 0 : Result<Int, String>
+            local %2 amount : Int
     members
       post pledge 0 loose
     requirements default
@@ -75,10 +76,11 @@ module
     pledge row 0 post(amount: Int) -> Result<Int, String> loose
       mangled __geas_ash_11Ledger_item_4post_a821ae9487abd245_v1
       signature (I)->R(I,S) hash 0xa821ae9487abd245
-      body
+      lowered
+        param %3 amount
         return
-          wrap Ok : Result<Int, String>
-            name amount : Int [local]
+          box result tag 0 : Result<Int, String>
+            local %3 amount : Int
     members
       post pledge 0 loose
     requirements default
@@ -100,17 +102,17 @@ module
     pledge row 0 post(amount: Int) -> Result<Int, String> loose
       mangled __geas_ash_11Ledger_note_4post_a821ae9487abd245_v1
       signature (I)->R(I,S) hash 0xa821ae9487abd245
-      body
+      lowered
+        param %5 amount
         return
-          wrap Ok : Result<Int, String>
-            call : Int [clause call]
-              name entry : ?
-              arg
-                name amount : Int [local]
+          box result tag 0 : Result<Int, String>
+            clause call entry : Int
+              local %5 amount : Int
     clause entry(amount: Int) -> Int
-      body
+      lowered
+        param %4 amount
         return
-          name amount : Int [local]
+          local %4 amount : Int
     members
       entry clause 0 loose
       post pledge 0 loose

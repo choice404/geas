@@ -73,41 +73,41 @@ module
     pledge row 2 reserve(sku: String, hold: Duration) -> Result<Reservation, StockError> loose
       mangled __geas_ash_9OrderSaga_7reserve_164137f834809cbf_v2
       signature (S,D)->R(NReservation,NStockError) hash 0x164137f834809cbf
-      body
+      lowered
+        param %0 sku
+        param %1 hold
         if
-          binary eq : Bool
-            name sku : String [local]
+          equal string : Bool
+            local %0 sku : String
             string "" : String
           then
             return
-              wrap Err : Result<Reservation, StockError>
-                call : StockError [variant call]
-                  name OutOfStock : ?
-                  arg
-                    name sku : String [local]
-        let total
-          binary add : Duration
-            name hold : Duration [local]
-            name grace : Duration [vow]
+              box result tag 1 : Result<Reservation, StockError>
+                variant new tag 0 fields 1 : StockError
+                  local %0 sku : String
+        let %2 total
+          checked add : Duration
+            local %1 hold : Duration
+            vow grace borrowed : Duration
         if
-          binary gt : Bool
-            name total : Duration [local]
-            duration 86400000ms : Duration
+          compare gt on Duration : Bool
+            local %2 total : Duration
+            int 86400000 : Duration
           then
             return
-              wrap Err : Result<Reservation, StockError>
-                name Unavailable : StockError [variant value]
+              box result tag 1 : Result<Reservation, StockError>
+                variant new tag 1 fields 0 : StockError
         return
-          wrap Ok : Result<Reservation, StockError>
-            record Reservation : Reservation
-              field id
-                binary add : String
+          box result tag 0 : Result<Reservation, StockError>
+            record new slots 3 : Reservation
+              slot 0
+                concat string : String
                   string "R-" : String
-                  name sku : String [local]
-              field sku
-                name sku : String [local]
-              field hold
-                name total : Duration [local]
+                  local %0 sku : String
+              slot 1
+                local %0 sku : String
+              slot 2
+                local %2 total : Duration
     pledge row 3 ship(res: Reservation) -> Result<Tracking, ShipError> loose
       mangled __geas_ash_9OrderSaga_4ship_ad537d643b4ebed9_v2
       signature (NReservation)->R(NTracking,NShipError) hash 0xad537d643b4ebed9
@@ -282,3 +282,86 @@ module
             Return,
         ],
     },
+    lowered ops
+      store s0
+        deep copy : Card
+          record new slots 1 : Card
+            slot 0
+              vow card borrowed : String
+      store s1
+        vow amount borrowed : Float
+      step 1 call authorize into s2
+        call row 0 into s2
+          slot 0 : Card
+          slot 1 : Float
+      store s3
+        deep copy : AuthId
+          propagate fail tag 1 ends course : AuthId
+            slot 2 : Result<AuthId, PayError>
+      store s4
+        deep copy : AuthId
+          slot 3 : AuthId
+      store s7
+        vow sku borrowed : String
+      store s8
+        vow hold borrowed : Duration
+      step 2 together
+        call row 1 into s5
+          slot 4 : AuthId
+        call row 2 into s9
+          slot 7 : String
+          slot 8 : Duration
+      store s6
+        deep copy : Receipt
+          propagate fail tag 1 ends course : Receipt
+            slot 5 : Result<Receipt, PayError>
+      store s10
+        deep copy : Reservation
+          propagate fail tag 1 ends course : Reservation
+            slot 9 : Result<Reservation, StockError>
+      store s11
+        deep copy : Reservation
+          slot 10 : Reservation
+      step 3 call ship into s12
+        call row 3 into s12
+          slot 11 : Reservation
+      store s13
+        deep copy : Tracking
+          propagate fail tag 1 ends course : Tracking
+            slot 12 : Result<Tracking, ShipError>
+      step 4 select into s14
+        arm signal 4 payload s15
+        arm timeout 1209600000ms
+      dispatch select on s14
+        payload
+          slot 15 : Tracking
+        arm to L1
+          always as %3
+          store s17
+            deep copy : Tracking
+              local %3 : Tracking
+        arm to L2
+      label L1
+      store s16
+        equal string : Bool
+          field 1 : String
+            slot 17 : Tracking
+          field 1 : String
+            slot 13 : Tracking
+      jump L0
+      label L2
+      store s16
+        bool false : Bool
+      jump L0
+      label L0
+      store s18
+        slot 16 : Bool
+      branch L3 else L4
+        not : Bool
+          slot 18 : Bool
+      label L3
+      return
+      jump L5
+      label L4
+      label L5
+      return

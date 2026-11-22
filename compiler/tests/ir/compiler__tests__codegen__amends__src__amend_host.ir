@@ -83,19 +83,22 @@ module
       prior vow account: String
       prior vow limit: Int
       prior vow note: String
-      vow 3
-        binary add : String
-          binary add : String
-            member .note : String [prior vow]
-              name prior : ? [prior instance]
-            string "@" : String
-          member .account : String [prior vow]
-            name prior : ? [prior instance]
-      vow 1
-        binary mul : Int
-          member .limit : Int [prior vow]
-            name prior : ? [prior instance]
-          int 2 : Int
+      lowered
+        vow slot %0 account
+        vow slot %1 limit
+        vow slot %2 ratio
+        vow slot %3 owner
+        vow slot %4 strict
+        store vow 3 deep copy
+          concat string : String
+            concat string : String
+              prior vow 2 : String
+              string "@" : String
+            prior vow 0 : String
+        store vow 1 deep copy
+          checked mul : Int
+            prior vow 1 : Int
+            int 2 : Int
     amends 2 from shape hash 0xcec2ba68ef8be341
       vow map [0, 1, 2]
       item map [0, 1, 2, 4]
@@ -105,13 +108,18 @@ module
       prior vow account: String
       prior vow limit: Int
       prior vow ratio: Float
-      vow 3
-        name account : String [vow]
-      vow 4
-        binary gt : Bool
-          member .ratio : Float [prior vow]
-            name prior : ? [prior instance]
-          float 0.75 : Float
+      lowered
+        vow slot %5 account
+        vow slot %6 limit
+        vow slot %7 ratio
+        vow slot %8 owner
+        vow slot %9 strict
+        store vow 3 deep copy
+          local %5 account : String
+        store vow 4 deep copy
+          compare gt on Float : Bool
+            prior vow 2 : Float
+            float 0.75 : Float
     types
       node 0 GEAS_TY_STRING []
       node 1 GEAS_TY_INT []

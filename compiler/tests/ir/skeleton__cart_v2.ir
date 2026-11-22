@@ -59,303 +59,327 @@ module
     pledge row 0 count() -> Result<Int, CartError> loose
       mangled __geas_ash_4Cart_5count_22e197ed6c18654e_v2
       signature ()->R(I,NCartError) hash 0x22e197ed6c18654e
-      body
+      lowered
         if
-          binary eq : Bool
-            call : Int [len call]
-              name len : ?
-              arg
-                member .lines : List<Line> [record field]
-                  name basket : Basket [vow]
+          equal scalar : Bool
+            len list : Int
+              deep copy : List<Line>
+                field 1 : List<Line>
+                  vow basket borrowed : Basket
             int 0 : Int
           then
             return
-              wrap Err : Result<Int, CartError>
-                name Empty : CartError [variant value]
-        let bonus
+              box result tag 1 : Result<Int, CartError>
+                variant new tag 0 fields 0 : CartError
+        let %4 bonus
           match : Int
-            name tier : Tier [vow]
+            vow tier borrowed : Tier
             arm
-              pattern bind Plain : Tier
-              int 0 : Int
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
             arm
-              pattern variant Member : Tier
-                pattern bind points : Int
-              name points : Int [local]
+              hoist %3 points
+              test tag v0 is 1
+              v1 = field 0 of v0
+              bind %3 points = v1
+              body
+              value
+                local %3 points : Int
         return
-          wrap Ok : Result<Int, CartError>
-            binary add : Int
-              call : Int [clause call]
-                name units : ?
-                arg
-                  name basket : Basket [vow]
-              name bonus : Int [local]
+          box result tag 0 : Result<Int, CartError>
+            checked add : Int
+              clause call units : Int
+                vow basket borrowed : Basket
+              local %4 bonus : Int
     pledge row 1 describe(tag: String) -> Result<String, CartError> loose
       mangled __geas_ash_4Cart_8describe_8016c512dd2a3b87_v2
       signature (S)->R(S,NCartError) hash 0x8016c512dd2a3b87
-      body
+      lowered
+        param %5 tag
         if
-          binary eq : Bool
-            call : Int [len call]
-              name len : ?
-              arg
-                member .lines : List<Line> [record field]
-                  name basket : Basket [vow]
+          equal scalar : Bool
+            len list : Int
+              deep copy : List<Line>
+                field 1 : List<Line>
+                  vow basket borrowed : Basket
             int 0 : Int
           then
             return
-              wrap Err : Result<String, CartError>
-                name Empty : CartError [variant value]
-        let coupon
+              box result tag 1 : Result<String, CartError>
+                variant new tag 0 fields 0 : CartError
+        let %7 coupon
           match : String
-            member .coupon : Option<String> [record field]
-              name basket : Basket [vow]
+            deep copy : Option<String>
+              field 2 : Option<String>
+                vow basket borrowed : Basket
             arm
-              pattern Some : Option<String>
-                pattern bind code : String
-              name code : String [local]
+              hoist %6 code
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %6 code = v1
+              body
+              value
+                local %6 code : String
             arm
-              pattern None : Option<String>
-              string "none" : String
-        let weight
+              test tag v0 is 0
+              body
+              value
+                string "none" : String
+        let %9 weight
           match : Int
-            index : Option<Int>
-              member .tags : Map<String, Int> [record field]
-                name basket : Basket [vow]
-              name tag : String [local]
+            map lookup copied : Option<Int>
+              deep copy : Map<String, Int>
+                field 3 : Map<String, Int>
+                  vow basket borrowed : Basket
+              local %5 tag : String
             arm
-              pattern Some : Option<Int>
-                pattern bind n : Int
-              name n : Int [local]
+              hoist %8 n
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %8 n = v1
+              body
+              value
+                local %8 n : Int
             arm
-              pattern None : Option<Int>
-              int 0 : Int
+              test tag v0 is 0
+              body
+              value
+                int 0 : Int
         if
-          binary gt : Bool
-            name weight : Int [local]
+          compare gt on Int : Bool
+            local %9 weight : Int
             int 0 : Int
           then
             return
-              wrap Ok : Result<String, CartError>
-                binary add : String
-                  binary add : String
-                    binary add : String
-                      binary add : String
-                        member .sku : String [record field]
-                          index : Line
-                            member .lines : List<Line> [record field]
-                              name basket : Basket [vow]
-                            int 0 : Int
+              box result tag 0 : Result<String, CartError>
+                concat string : String
+                  concat string : String
+                    concat string : String
+                      concat string : String
+                        field 0 : String
+                          deep copy : Line
+                            list index checked : Line
+                              deep copy : List<Line>
+                                field 1 : List<Line>
+                                  vow basket borrowed : Basket
+                              int 0 : Int
                         string "/" : String
-                      name coupon : String [local]
+                      local %7 coupon : String
                     string "/" : String
-                  name tag : String [local]
+                  local %5 tag : String
         return
-          wrap Ok : Result<String, CartError>
-            binary add : String
-              binary add : String
-                member .sku : String [record field]
-                  index : Line
-                    member .lines : List<Line> [record field]
-                      name basket : Basket [vow]
-                    int 0 : Int
+          box result tag 0 : Result<String, CartError>
+            concat string : String
+              concat string : String
+                field 0 : String
+                  deep copy : Line
+                    list index checked : Line
+                      deep copy : List<Line>
+                        field 1 : List<Line>
+                          vow basket borrowed : Basket
+                      int 0 : Int
                 string "/" : String
-              name coupon : String [local]
+              local %7 coupon : String
     pledge row 2 add(sku: String, qty: Int) -> Result<Basket, CartError> loose
       mangled __geas_ash_4Cart_3add_e6f965c9a8ad2e56_v2
       signature (S,I)->R(NBasket,NCartError) hash 0xe6f965c9a8ad2e56
-      body
+      lowered
+        param %10 sku
+        param %11 qty
         if
-          binary le : Bool
-            name qty : Int [local]
+          compare le on Int : Bool
+            local %11 qty : Int
             int 0 : Int
           then
             return
-              wrap Err : Result<Basket, CartError>
-                call : CartError [variant call]
-                  name Rejected : ?
-                  arg
-                    string "qty" : String
-        let mut next
-          wrap mut : Basket
-            name basket : Basket [vow]
-        let mut lines
-          wrap mut : List<Line>
-            member .lines : List<Line> [record field]
-              name basket : Basket [vow]
+              box result tag 1 : Result<Basket, CartError>
+                variant new tag 1 fields 1 : CartError
+                  string "qty" : String
+        let %12 next
+          deep copy : Basket
+            vow basket borrowed : Basket
+        let %13 lines
+          deep copy : List<Line>
+            deep copy : List<Line>
+              field 1 : List<Line>
+                vow basket borrowed : Basket
         if
-          binary eq : Bool
-            call : Int [len call]
-              name len : ?
-              arg
-                name lines : List<Line> [local]
+          equal scalar : Bool
+            len list : Int
+              local %13 lines : List<Line>
             int 0 : Int
           then
             assign
-              name lines : List<Line> [local]
-              new List<Line> : List<Line>
-                arg
-                  record Line : Line
-                    field sku
-                      name sku : String [local]
-                    field qty
-                      name qty : Int [local]
+              place local %13 lines : List<Line>
+              deep copy : List<Line>
+                list new tag Line : List<Line>
+                  record new slots 2 : Line
+                    slot 0
+                      local %10 sku : String
+                    slot 1
+                      local %11 qty : Int
           else
             assign
-              index : ?
-                name lines : List<Line> [local]
+              place list checked : Line
+                place local %13 lines : List<Line>
                 int 0 : Int
-              record Line : Line
-                field sku
-                  name sku : String [local]
-                field qty
-                  binary add : Int
-                    member .qty : Int [record field]
-                      index : Line
-                        name lines : List<Line> [local]
-                        int 0 : Int
-                    name qty : Int [local]
+              deep copy : Line
+                record new slots 2 : Line
+                  slot 0
+                    local %10 sku : String
+                  slot 1
+                    checked add : Int
+                      field 1 : Int
+                        deep copy : Line
+                          list index checked : Line
+                            local %13 lines : List<Line>
+                            int 0 : Int
+                      local %11 qty : Int
         assign
-          member .lines : ?
-            name next : Basket [local]
-          name lines : List<Line> [local]
-        assign
-          index : ?
-            member .tags : ?
-              name next : Basket [local]
-            name sku : String [local]
-          name qty : Int [local]
+          place field 1 : List<Line>
+            place local %12 next : Basket
+          deep copy : List<Line>
+            local %13 lines : List<Line>
+        map set
+          place field 3 : Map<String, Int>
+            place local %12 next : Basket
+          local %10 sku : String
+          local %11 qty : Int
         return
-          wrap Ok : Result<Basket, CartError>
-            name next : Basket [local]
+          box result tag 0 : Result<Basket, CartError>
+            local %12 next : Basket
     pledge row 3 rewrite(code: String) -> Result<Basket, CartError> loose
       mangled __geas_ash_4Cart_7rewrite_4298dd56c6967763_v2
       signature (S)->R(NBasket,NCartError) hash 0x4298dd56c6967763
-      body
-        let mut next
-          wrap mut : Basket
-            name basket : Basket [vow]
+      lowered
+        param %14 code
+        let %15 next
+          deep copy : Basket
+            vow basket borrowed : Basket
         assign
-          name next : Basket [local]
-          record Basket : Basket
-            field owner
-              member .owner : String [record field]
-                name basket : Basket [vow]
-            field lines
-              wrap mut : List<Line>
-                member .lines : List<Line> [record field]
-                  name basket : Basket [vow]
-            field coupon
-              new Option<String> : Option<String>
-                arg
-                  name code : String [local]
-            field tags
-              map new Map<String, Int> : Map<String, Int>
+          place local %15 next : Basket
+          deep copy : Basket
+            record new slots 4 : Basket
+              slot 0
+                field 0 : String
+                  vow basket borrowed : Basket
+              slot 1
+                deep copy : List<Line>
+                  field 1 : List<Line>
+                    vow basket borrowed : Basket
+              slot 2
+                box option tag 1 : Option<String>
+                  local %14 code : String
+              slot 3
+                map new key String : Map<String, Int>
         if
-          binary gt : Bool
-            call : Int [len call]
-              name len : ?
-              arg
-                member .lines : List<Line> [record field]
-                  name next : Basket [local]
+          compare gt on Int : Bool
+            len list : Int
+              deep copy : List<Line>
+                field 1 : List<Line>
+                  local %15 next : Basket
             int 0 : Int
           then
             assign
-              index : ?
-                member .lines : ?
-                  name next : Basket [local]
+              place list checked : Line
+                place field 1 : List<Line>
+                  place local %15 next : Basket
                 int 0 : Int
-              record Line : Line
-                field sku
-                  member .sku : String [record field]
-                    index : Line
-                      member .lines : List<Line> [record field]
-                        name next : Basket [local]
-                      int 0 : Int
-                field qty
-                  binary add : Int
-                    member .qty : Int [record field]
-                      index : Line
-                        member .lines : List<Line> [record field]
-                          name next : Basket [local]
-                        int 0 : Int
-                    int 1 : Int
+              deep copy : Line
+                record new slots 2 : Line
+                  slot 0
+                    field 0 : String
+                      deep copy : Line
+                        list index checked : Line
+                          deep copy : List<Line>
+                            field 1 : List<Line>
+                              local %15 next : Basket
+                          int 0 : Int
+                  slot 1
+                    checked add : Int
+                      field 1 : Int
+                        deep copy : Line
+                          list index checked : Line
+                            deep copy : List<Line>
+                              field 1 : List<Line>
+                                local %15 next : Basket
+                            int 0 : Int
+                      int 1 : Int
         return
-          wrap Ok : Result<Basket, CartError>
-            name next : Basket [local]
+          box result tag 0 : Result<Basket, CartError>
+            local %15 next : Basket
     pledge row 4 listed(sku: String) -> Result<Bool, CartError> loose
       mangled __geas_ash_4Cart_6listed_d68350bbefaaac34_v2
       signature (S)->R(B,NCartError) hash 0xd68350bbefaaac34
-      body
+      lowered
+        param %16 sku
         if
-          binary ne : Bool
-            name window : Tuple<Int, Int, String> [vow]
-            tuple : Tuple<Int, Int, String>
+          not equal deep : Bool
+            vow window borrowed : Tuple<Int, Int, String>
+            tuple new : Tuple<Int, Int, String>
               int 1 : Int
               int 99 : Int
-              member .owner : String [record field]
-                name basket : Basket [vow]
+              field 0 : String
+                vow basket borrowed : Basket
           then
             return
-              wrap Err : Result<Bool, CartError>
-                call : CartError [variant call]
-                  name Rejected : ?
-                  arg
-                    string "window" : String
-        let mut i
+              box result tag 1 : Result<Bool, CartError>
+                variant new tag 1 fields 1 : CartError
+                  string "window" : String
+        let %17 i
           int 0 : Int
         while
-          binary lt : Bool
-            name i : Int [local]
-            call : Int [len call]
-              name len : ?
-              arg
-                name catalog : List<String> [vow]
+          compare lt on Int : Bool
+            local %17 i : Int
+            len list : Int
+              vow catalog borrowed : List<String>
           do
             if
-              binary eq : Bool
-                index : String
-                  name catalog : List<String> [vow]
-                  name i : Int [local]
-                name sku : String [local]
+              equal string : Bool
+                list index checked : String
+                  vow catalog borrowed : List<String>
+                  local %17 i : Int
+                local %16 sku : String
               then
                 return
-                  wrap Ok : Result<Bool, CartError>
+                  box result tag 0 : Result<Bool, CartError>
                     bool true : Bool
             assign
-              name i : Int [local]
-              binary add : Int
-                name i : Int [local]
+              place local %17 i : Int
+              checked add : Int
+                local %17 i : Int
                 int 1 : Int
         return
-          wrap Ok : Result<Bool, CartError>
+          box result tag 0 : Result<Bool, CartError>
             bool false : Bool
     pledge row 5 coupon_count() -> Result<Int, CartError> loose
       mangled __geas_ash_4Cart_12coupon_count_22e197ed6c18654e_v2
       signature ()->R(I,NCartError) hash 0x22e197ed6c18654e
-      body
+      lowered
         return
-          wrap Ok : Result<Int, CartError>
-            call : Int [len call]
-              name len : ?
-              arg
-                name coupons : List<String> [vow]
+          box result tag 0 : Result<Int, CartError>
+            len list : Int
+              vow coupons borrowed : List<String>
     clause units(b: Basket) -> Int
-      body
-        let mut total
+      lowered
+        param %0 b
+        let %1 total
           int 0 : Int
-        for line
-          member .lines : List<Line> [record field]
-            name b : Basket [local]
+        for list %2 line
+          deep copy : List<Line>
+            field 1 : List<Line>
+              local %0 b : Basket
           do
             assign
-              name total : Int [local]
-              binary add : Int
-                name total : Int [local]
-                member .qty : Int [record field]
-                  name line : Line [local]
+              place local %1 total : Int
+              checked add : Int
+                local %1 total : Int
+                field 1 : Int
+                  local %2 line : Line
         return
-          name total : Int [local]
+          local %1 total : Int
     members
       add pledge 2 loose
       basket vow 0 loose
@@ -394,30 +418,37 @@ module
       prior vow tier: Tier
       prior vow window: Tuple<Int, Int>
       prior vow skus: List<String>
-      vow 2
-        new Tuple<Int, Int, String> : Tuple<Int, Int, String>
-          arg
+      lowered
+        vow slot %18 basket
+        vow slot %19 tier
+        vow slot %20 window
+        vow slot %21 catalog
+        vow slot %22 coupons
+        store vow 2 deep copy
+          tuple new : Tuple<Int, Int, String>
             int 1 : Int
-          arg
             int 99 : Int
-          arg
-            member .owner : String [record field]
-              member .basket : Basket [prior vow]
-                name prior : ? [prior instance]
-      vow 4
-        match : List<String>
-          member .coupon : Option<String> [record field]
-            member .basket : Basket [prior vow]
-              name prior : ? [prior instance]
-          arm
-            pattern Some : Option<String>
-              pattern bind code : String
-            new List<String> : List<String>
-              arg
-                name code : String [local]
-          arm
-            pattern None : Option<String>
-            new List<String> : List<String>
+            field 0 : String
+              prior vow 0 : Basket
+        store vow 4 deep copy
+          match : List<String>
+            deep copy : Option<String>
+              field 2 : Option<String>
+                prior vow 0 : Basket
+            arm
+              hoist %23 code
+              test tag v0 is 1
+              v1 = unbox v0
+              bind %23 code = v1
+              body
+              value
+                list new tag String : List<String>
+                  local %23 code : String
+            arm
+              test tag v0 is 0
+              body
+              value
+                list new tag String : List<String>
     types
       node 0 GEAS_TY_RECORD Basket [1, 2, 5, 6]
       node 1 GEAS_TY_STRING []

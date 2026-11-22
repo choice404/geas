@@ -17,14 +17,16 @@ module
     pledge row 0 greet(name: String, suffix: String) -> Result<String, GreetError2> loose
       mangled __geas_ash_8Greeter2_5greet_0b2357619b406722_v2
       signature (S,S)->R(S,NGreetError2) hash 0x0b2357619b406722
-      body
+      lowered
+        param %0 name
+        param %1 suffix
         return
-          wrap Ok : Result<String, GreetError2>
-            binary add : String
-              binary add : String
-                name prefix : String [vow]
-                name name : String [local]
-              name suffix : String [local]
+          box result tag 0 : Result<String, GreetError2>
+            concat string : String
+              concat string : String
+                vow prefix borrowed : String
+                local %0 name : String
+              local %1 suffix : String
     members
       greet pledge 0 loose
       prefix vow 0 loose

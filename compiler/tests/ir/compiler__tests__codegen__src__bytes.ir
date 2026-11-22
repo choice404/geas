@@ -20,9 +20,10 @@ module
     pledge row 0 raw(data: Bytes) -> Bytes loose
       mangled __geas_ash_6Buffer_3raw_dc5b8728a2ad90ad_v1
       signature (X)->X hash 0xdc5b8728a2ad90ad
-      body
+      lowered
+        param %0 data
         return
-          name data : Bytes [local]
+          local %0 data : Bytes
     pledge row 1 host(data: Bytes) -> Result<Bytes, Bytes> loose
       mangled __geas_ash_6Buffer_4host_298497ba046b5126_v1
       signature (X)->R(X,X) hash 0x298497ba046b5126
@@ -30,129 +31,120 @@ module
     pledge row 2 convert(data: Bytes, label: String) -> Result<Bytes, Int> loose
       mangled __geas_ash_6Buffer_7convert_06f52ea1a8bfb390_v1
       signature (X,S)->R(X,I) hash 0x06f52ea1a8bfb390
-      body
-        let packed
-          call : Bytes
-            name bytes : ?
-            arg
-              call : List<Byte>
-                name byte_list : ?
-                arg
-                  name data : Bytes [local]
-        let raw
-          call : Bytes
-            name bytes : ?
-            arg
-              list : List<Byte>
-                int 0 : Byte
-                int 255 : Byte
-        let empty
-          call : Bytes
-            name bytes : ?
-            arg
-              list : List<Byte>
-        let count
-          call : Int [len call]
-            name len : ?
-            arg
-              name packed : Bytes [local]
+      lowered
+        param %1 data
+        param %2 label
+        let %3 packed
+          convert bytes : Bytes
+            convert byte_list : List<Byte>
+              local %1 data : Bytes
+        let %4 raw
+          convert bytes : Bytes
+            list new tag Byte : List<Byte>
+              int 0 : Byte
+              int 255 : Byte
+        let %5 empty
+          convert bytes : Bytes
+            list new tag Byte : List<Byte>
+        let %6 count
+          len bytes : Int
+            local %3 packed : Bytes
         if
-          binary and : Bool
-            binary gt : Bool
-              name count : Int [local]
+          and then : Bool
+            compare gt on Int : Bool
+              local %6 count : Int
               int 0 : Int
-            binary eq : Bool
-              index : Byte
-                name packed : Bytes [local]
+            equal scalar : Bool
+              bytes index checked : Byte
+                local %3 packed : Bytes
                 int 0 : Int
-              index : Byte
-                name raw : Bytes [local]
+              bytes index checked : Byte
+                local %4 raw : Bytes
                 int 0 : Int
           then
             return
-              wrap Ok : Result<Bytes, Int>
-                binary add : Bytes
-                  name packed : Bytes [local]
-                  call : Bytes
-                    name bytes : ?
-                    arg
-                      name label : String [local]
+              box result tag 0 : Result<Bytes, Int>
+                concat bytes : Bytes
+                  local %3 packed : Bytes
+                  convert bytes : Bytes
+                    local %2 label : String
         return
-          wrap Ok : Result<Bytes, Int>
-            binary add : Bytes
-              name seed : Bytes [vow]
-              name empty : Bytes [local]
+          box result tag 0 : Result<Bytes, Int>
+            concat bytes : Bytes
+              vow seed borrowed : Bytes
+              local %5 empty : Bytes
     pledge row 3 decode(data: Bytes) -> Option<String> loose
       mangled __geas_ash_6Buffer_6decode_5936b5add715a0d0_v1
       signature (X)->O(S) hash 0x5936b5add715a0d0
-      body
+      lowered
+        param %7 data
         return
-          call : Option<String>
-            name text : ?
-            arg
-              name data : Bytes [local]
+          convert text : Option<String>
+            local %7 data : Bytes
     pledge row 4 maybe(data: Bytes) -> Option<Bytes> loose
       mangled __geas_ash_6Buffer_5maybe_5947b5add7241403_v1
       signature (X)->O(X) hash 0x5947b5add7241403
-      body
+      lowered
+        param %8 data
         return
-          wrap Some : Option<Bytes>
-            name data : Bytes [local]
+          box option tag 1 : Option<Bytes>
+            local %8 data : Bytes
     pledge row 5 compare(left: Bytes, right: Bytes) -> Result<Bool, Int> loose
       mangled __geas_ash_6Buffer_7compare_9ed2428630730bb1_v1
       signature (X,X)->R(B,I) hash 0x9ed2428630730bb1
-      body
+      lowered
+        param %9 left
+        param %10 right
         return
-          wrap Ok : Result<Bool, Int>
-            binary and : Bool
-              binary eq : Bool
-                name left : Bytes [local]
-                name right : Bytes [local]
-              unary not : Bool
-                binary ne : Bool
-                  name left : Bytes [local]
-                  name right : Bytes [local]
+          box result tag 0 : Result<Bool, Int>
+            and then : Bool
+              equal deep : Bool
+                local %9 left : Bytes
+                local %10 right : Bytes
+              not : Bool
+                not equal deep : Bool
+                  local %9 left : Bytes
+                  local %10 right : Bytes
     pledge row 6 containers(data: Bytes) -> Result<Tuple<Packet, List<Bytes>, Map<String, Bytes>>, Int> loose
       mangled __geas_ash_6Buffer_10containers_d5ed29b78b7a4c31_v1
       signature (X)->R(T(NPacket,L(X),M(S,X)),I) hash 0xd5ed29b78b7a4c31
-      body
-        let mut table
-          map new Map<String, Bytes> : Map<String, Bytes>
-        assign
-          index : ?
-            name table : Map<String, Bytes> [local]
-            string "data" : String
-          name data : Bytes [local]
+      lowered
+        param %11 data
+        let %12 table
+          deep copy : Map<String, Bytes>
+            map new key String : Map<String, Bytes>
+        map set
+          place local %12 table : Map<String, Bytes>
+          string "data" : String
+          local %11 data : Bytes
         return
-          wrap Ok : Result<Tuple<Packet, List<Bytes>, Map<String, Bytes>>, Int>
-            tuple : Tuple<Packet, List<Bytes>, Map<String, Bytes>>
-              record Packet : Packet
-                field data
-                  name data : Bytes [local]
-              list : List<Bytes>
-                name data : Bytes [local]
-              name table : Map<String, Bytes> [local]
+          box result tag 0 : Result<Tuple<Packet, List<Bytes>, Map<String, Bytes>>, Int>
+            tuple new : Tuple<Packet, List<Bytes>, Map<String, Bytes>>
+              record new slots 1 : Packet
+                slot 0
+                  local %11 data : Bytes
+              list new tag Bytes : List<Bytes>
+                local %11 data : Bytes
+              local %12 table : Map<String, Bytes>
     pledge row 7 payload(data: Bytes) -> Result<PacketPayload, Bytes> loose
       mangled __geas_ash_6Buffer_7payload_7e21f2d6edfdfcb0_v1
       signature (X)->R(NPacketPayload,X) hash 0x7e21f2d6edfdfcb0
-      body
+      lowered
+        param %13 data
         return
-          wrap Ok : Result<PacketPayload, Bytes>
-            call : PacketPayload [variant call]
-              name Data : ?
-              arg
-                name data : Bytes [local]
+          box result tag 0 : Result<PacketPayload, Bytes>
+            variant new tag 1 fields 1 : PacketPayload
+              local %13 data : Bytes
     signal row 8 received(data: Bytes) -> Unit loose
     remedy 0 observe_raw(data: Bytes) -> Unit for raw row 0
       mangled __geas_ash_6Buffer_11observe_raw_dc5b7928a2ad78e3_v1
       signature (X)->V hash 0xdc5b7928a2ad78e3
-      body
-        let count
-          call : Int [len call]
-            name len : ?
-            arg
-              name data : Bytes [local]
-        return
+      lowered
+        param %14 data
+        let %15 count
+          len bytes : Int
+            local %14 data : Bytes
+        return unit
     members
       compare pledge 5 loose
       containers pledge 6 loose

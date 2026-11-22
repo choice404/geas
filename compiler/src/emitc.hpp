@@ -7,11 +7,13 @@
 // geas/geas.h and nothing else defines a layout.
 //
 // One CEmitter rides through the module: the finished file, the body of the
-// thunk being lowered, a scope stack binding a local's name to the C
-// variable that holds it, and the counter fresh temporaries are named from.
-// Every expression lowers to a fresh GeasValue temporary and hands back its
-// name beside its checked type, so the parent reads fields off a value whose
-// shape it knows. The codegen goldens pin the text byte for byte, so the
+// function being spelled, the C name each local of a lowered body was
+// given, and the counter fresh temporaries are named from. Bodies arrive
+// lowered, see lowered.hpp, every implicit operation already a node, so the
+// emitter spells each node as a fixed run of C statements over the
+// temporaries of its children, in the order the node lists them, and hands
+// back the temporary carrying its value. It decides no copy, check, or
+// expansion itself. The codegen goldens pin the text byte for byte, so the
 // order temporaries are named in is part of the contract.
 // The member functions are spread over the emit*.cpp files by area
 #pragma once
@@ -30,26 +32,13 @@
 
 namespace geas {
 
-// One lowered expression, the C temporary that carries the value and its
-// checked type. A local binding is the same pair
+// One translated expression, the C temporary that carries the value and the
+// node's type. isPointer marks a borrowed const GeasValue* rather than a
+// GeasValue, the vow of another instance a copy home reads
 struct CValue {
     std::string name;
     TyId type;
-};
-
-// The resolved storage slot of an assignment target, a C GeasValue* aimed at
-// the exact memory the assignment writes
-struct LSlot {
-    std::string pointer;
-    TyId type;
-};
-
-// One hoisted pattern binding: the source name, the C local that carries the
-// matched value, and its checked type
-struct PatternBind {
-    std::string name;
-    std::string variable;
-    TyId type;
+    bool isPointer = false;
 };
 
 // A string literal lowered to C, the quoted spelling and the byte length
@@ -66,31 +55,6 @@ struct RequirementCounts {
     std::int64_t fulfill = 0;
     std::int64_t partial = 0;
     std::int64_t breakLine = 0;
-};
-
-// One comparison of a Store predicate with every negation already folded
-// into its operator
-struct StoreTerm {
-    BinaryOp op;
-    ExprId column;
-    ExprId value;
-};
-
-// A Store predicate in disjunctive normal form, an OR of AND groups
-using StoreGroups = std::vector<std::vector<StoreTerm>>;
-
-// One Store call being lowered: the row shape, the descriptor entry it
-// names, and the temporaries its result and status land in
-struct StoreOp {
-    const Expr* expr;
-    const CallExpr* call;
-    const IRRecord* row;
-    std::string schemaRef;
-    std::string out;
-    std::string status;
-    TyId rowType;
-    TyId keyType;
-    TyId errorType;
 };
 
 /**
@@ -136,9 +100,8 @@ public:
 private:
     // Shared state and helpers, emitc.cpp
     const BodyArena& bodies() const { return lookup_.bodies(); }
-    // The arena expressions and patterns are read from: the IR's bodies, or
-    // the lowered course's own arena while a course function is emitted
-    const BodyArena& arena() const { return course_ != nullptr ? course_->ast : bodies(); }
+    // The lowered bodies every thunk, clause, course, and vows function reads
+    const LoweredArena& lowered() const { return lookup_.ir().lowered; }
     TypeArena& types() const { return lookup_.types(); }
     TyKind kindOf(TyId type) const { return lookup_.kindOf(type); }
     TyNode nodeOf(TyId type) const;
@@ -146,20 +109,14 @@ private:
     std::string freshName();
     void line(std::string_view text);
     void top(std::string_view text);
-    void pushScope();
-    void popScope();
-    void declare(const std::string& name, std::string variable, TyId type);
-    const CValue* lookupLocal(std::string_view name) const;
     CValue badValue() const;
     std::string newValue();
     void setTag(std::string_view value, std::string_view tag);
     void returnUnlessOk(std::string_view status);
     std::string failExit(std::string_view status) const;
-    void unsupportedAt(const Expr& expr, std::string_view what);
-    bool isComposite(TyId type) const;
-    CValue copyOut(const CValue& value);
     CString cString(std::string_view body) const;
-    void beginBody(TyId ret, std::int64_t lo, std::int64_t hi);
+    CString cBytes(std::string_view raw) const;
+    void beginBody();
     void endBody();
 
     // The module and its contracts, emitmodule.cpp
@@ -224,179 +181,139 @@ private:
     void emitAtomRow(const IRAtom& atom);
     void emitOps(std::string_view tag, const std::vector<IRReqOp>& ops);
 
-    // Statements and blocks, emitstmt.cpp
-    void genBlock(BlockId id);
-    TyId genBlockInto(BlockId id, TyId want, std::string_view dest);
-    void genStmt(StmtId id);
-    void genLet(const LetStmt& let);
-    void genReturn(const ReturnStmt& ret);
-    void genIf(const IfStmt& branch);
-    void genWhile(const WhileStmt& loop);
-    void genFor(const ForStmt& loop);
-    void genForBody(const ForStmt& loop, std::string_view iterable, std::string_view index,
-                    TyId element);
-
-    // Assignment and the lvalue walk, emitassign.cpp
-    void genAssign(const AssignStmt& assign);
-    void genIndexAssign(const AssignStmt& assign, const Expr& target, const IndexExpr& index);
-    std::optional<LSlot> genLvalue(ExprId id);
-    std::optional<LSlot> genMemberSlot(const Expr& expr, const MemberExpr& member);
-    std::optional<LSlot> genIndexSlot(const Expr& expr, const IndexExpr& index);
-    std::string genListSlot(std::string_view base, ExprId index);
+    // Statements, blocks, and places, emitstmt.cpp and emitassign.cpp
+    void genBlock(LBlockId id);
+    void genStmt(LStmtId id);
+    void genLet(const LLet& let);
+    void genReturn(const LReturn& ret);
+    void genIf(const LIf& branch);
+    void genWhile(const LWhile& loop);
+    void genFor(const LFor& loop);
+    void genForBody(const LFor& loop, std::string_view iterable, std::string_view index);
+    void genAssign(const LAssign& assign);
+    void genMapSet(const LMapSet& set);
+    std::optional<std::string> genPlace(LPlaceId id);
+    std::optional<std::string> genPlaceKind(const LPlaceKind& kind);
+    std::string genListSlot(std::string_view base, LExprId position);
+    void genFault(const LFault& fault);
 
     // Expressions, emitexpr.cpp
-    CValue genExpr(ExprId id, TyId want);
-    CValue genInt(const IntLiteral& literal, TyId want);
-    CValue genScalar(std::string_view tag, std::string_view field, std::string_view text,
-                     TyKind kind);
-    CValue genString(const StringLiteral& literal);
-    CValue genIdentifier(const Expr& expr, const Identifier& identifier);
-    CValue genVowRead(const IRVow& vow);
-    CValue genUnary(const Expr& expr, const UnaryExpr& unary);
-    CValue genBinary(const Expr& expr, const BinaryExpr& binary, TyId want);
-    CValue genShortCircuit(const BinaryExpr& binary);
-    CValue genEquality(const Expr& expr, const BinaryExpr& binary, const CValue& lhs,
-                       const CValue& rhs, TyId operand);
-    CValue genCompare(const BinaryExpr& binary, const CValue& lhs, const CValue& rhs,
-                      std::string_view field);
-    CValue genConcat(const CValue& lhs, const CValue& rhs);
+    CValue genExpr(LExprId id);
+    CValue genExprKind(const LExprKind& kind, TyId type);
+    CValue genLiteral(const LLiteral& literal, TyId type);
+    CValue genString(const LString& literal);
+    CValue genTagged(std::string_view tag, TyId type);
+    CValue genVowRead(const LVowRead& read, TyId type);
+    CValue genNow();
+    CValue genNot(const LNot& negation);
+    CValue genCompare(const LCompare& compare);
+    CValue genEqual(const LEqual& equal);
+    CValue genConcat(const LConcat& concat, TyId type);
+    CValue genShortCircuit(const LShortCircuit& circuit);
+    CValue genMapNew(const LMapNew& ctor, TyId type);
+    CValue genFaultValue(const LFault& fault);
 
-    // Checked integer arithmetic, emitarith.cpp
-    void genCheckedArithmetic(BinaryOp op, const CValue& lhs, const CValue& rhs,
+    // Checked integer arithmetic and the copies, emitarith.cpp
+    CValue genArith(const LArith& arith, TyId type);
+    CValue genNegate(const LNegate& negate, TyId type);
+    void genCheckedArithmetic(const LArith& arith, const CValue& lhs, const CValue& rhs,
                               std::string_view field, std::string_view value);
-    void genCheckedNegation(const CValue& operand, std::string_view field, std::string_view value);
-    CValue genMapNew(const Expr& expr, const MapNewExpr& ctor);
+    std::string genDeepCopy(std::string_view source);
+    CValue genCopyHome(const LCopyHome& copy, TyId type);
 
     // Constructors and reads, emitvalue.cpp
-    CValue genWrap(const WrapExpr& wrap, TyId want);
-    CValue genSome(const WrapExpr& wrap, TyId want);
-    CValue genOkErr(const WrapExpr& wrap, TyId want);
-    CValue genBoxed(const CValue& payload, std::string_view tag, int variant, TyId type);
-    CValue genNone(TyId want);
-    CValue genList(const ListExpr& list, TyId want);
-    CValue genTuple(const TupleExpr& tuple, TyId want);
-    CValue genRecord(const Expr& expr, const RecordLiteral& record);
+    CValue genBox(const LBox& box, TyId type);
+    CValue genListNew(const LListNew& list, TyId type);
+    CValue genTupleNew(const LTupleNew& tuple, TyId type);
+    CValue genRecordNew(const LRecordNew& record, TyId type);
     std::string genFieldArray(std::size_t count);
     void adoptFieldArray(std::string_view value, std::string_view array, std::size_t count);
-    CValue genVariant(const Expr& expr, std::string_view name, const std::vector<Argument>& args);
-    CValue genMember(const Expr& expr, const MemberExpr& member);
-    CValue genInstanceVow(const Expr& expr, const MemberExpr& member, const CValue& base);
-    CValue genIndex(const Expr& expr, const IndexExpr& index);
-    CValue genMapIndex(const CValue& base, const IndexExpr& index);
-    CValue genQuestion(const Expr& expr, const QuestionExpr& question);
+    CValue genVariantNew(const LVariantNew& variant, TyId type);
+    CValue genField(const LField& field, TyId type);
+    CValue genListIndex(const LListIndex& index, TyId type);
+    CValue genBytesIndex(const LBytesIndex& index, TyId type);
+    CValue genMapLookup(const LMapLookup& lookup, TyId type);
+    CValue genPropagate(const LPropagate& propagate, TyId type);
 
-    // Calls, emitcall.cpp
-    CValue genCall(const Expr& expr, const CallExpr& call);
-    std::optional<CValue> genNamedCall(const Expr& expr, const CallExpr& call,
-                                       const Identifier& callee);
-    std::optional<CValue> genStaticCall(const Expr& expr, const CallExpr& call,
-                                        const MemberExpr& callee);
-    CValue genInstanceCall(const Expr& expr, const CallExpr& call, const MemberExpr& callee,
-                           const CValue& base);
-    std::vector<CValue> genArgs(const std::vector<TyId>& params, const std::vector<Argument>& args);
+    // Calls, emitcall.cpp and emitpledgevalue.cpp
+    std::vector<CValue> genArgs(const std::vector<LExprId>& args);
     std::string genValueArray(const std::vector<CValue>& values);
-    CValue genLen(const CallExpr& call);
-    CValue genBytesConversion(const CallExpr& call, std::string_view name);
-    CValue genProcessCall(const CallExpr& call);
-    CValue genBytesIndex(const CValue& base, const CValue& position);
-    CValue genClauseCall(const IRClause& clause, const CallExpr& call);
-    CValue genSign(const Expr& expr, const CallExpr& call, const IRContract& contract);
-    std::string genVowBindings(const CallExpr& call, const IRContract& contract);
-    CValue genResume(const Expr& expr, const CallExpr& call, const IRContract& contract);
-    CValue genInstanceHandle(std::string_view instance, const IRContract& contract);
-
-    // The first class pledge value, emitpledgevalue.cpp
-    CValue genPledgeValue(std::string_view handle, const IRPledge& pledge);
-    CValue genInstancePledgeValue(const Expr& expr, const MemberExpr& member, const CValue& base);
-    CValue genPledgeValueCall(const CallExpr& call, const CValue& callee);
-    CValue genPledgeCall(const Expr& expr, const CallExpr& call, const MemberExpr& callee,
-                         const CValue& base);
-    CValue genBreakCall(const CValue& base);
-    CValue genStatusCall(const CValue& base);
-    CValue genParkCall(const CallExpr& call, const CValue& base);
-    CValue genPartialCall(const CValue& base);
+    CValue genLen(const LLen& len, TyId type);
+    CValue genBytesConvert(const LBytesConvert& convert, TyId type);
+    CValue genProcessRun(const LProcessRun& run, TyId type);
+    CValue genClauseCall(const LClauseCall& call, TyId type);
+    CValue genSign(const LSign& sign, TyId type);
+    std::string genVowBindings(const LSign& sign);
+    CValue genResume(const LResume& resume, TyId type);
+    CValue genInstanceHandle(std::string_view instance, TyId type);
+    CValue genFulfill(const LFulfill& fulfill, TyId type);
+    CValue genInstanceCall(const LInstanceCall& call, TyId type);
+    CValue genSignal(const LSignal& signal, TyId type);
+    CValue genInstanceVow(const LInstanceVow& read);
+    CValue genPledgeValue(const LPledgeValue& value, TyId type);
+    CValue genFulfillValue(const LFulfillValue& fulfill, TyId type);
 
     // The Store operations, emitstore.cpp and emitstorequery.cpp
-    CValue genStoreOp(const Expr& expr, const CallExpr& call, std::string_view operation);
-    std::optional<StoreOp> openStoreOp(const Expr& expr, const CallExpr& call);
-    CValue finishStoreOp(const StoreOp& op, std::string_view callText, TyId okType);
-    CValue genStoreKeyed(const StoreOp& op, std::string_view primitive, bool takesRow, TyId okType);
-    CValue genStoreInsert(const StoreOp& op);
-    CValue genStoreCount(const StoreOp& op);
-    CValue genStoreSum(const StoreOp& op);
-    CValue genStoreAggregate(const StoreOp& op, std::string_view operation);
-    CValue genStoreQuery(const StoreOp& op);
-    CValue genStoreWhere(const StoreOp& op);
-    CValue genStoreOrdered(const StoreOp& op, std::string_view direction, ExprId column);
-    CValue genStorePage(const StoreOp& op);
-    CValue genStoreEq(const StoreOp& op);
-    void genStoreSelect(const StoreOp& op, const StoreGroups& groups, std::string_view orderColumn,
-                        std::string_view direction, std::string_view limitRef);
-    std::optional<FieldSlot> columnOf(const StoreOp& op, ExprId column) const;
-    StoreGroups predicateGroups(ExprId id, bool isNegated) const;
-    std::string genStoreTerm(const StoreOp& op, const StoreTerm& term);
-    std::string genTermArray(const StoreOp& op, const std::vector<StoreTerm>& terms);
+    CValue genStoreOp(const LStoreOp& op, TyId type);
+    void genStoreBody(const LStoreOp& op, std::string_view schemaRef, std::string_view out,
+                      std::string_view status);
+    std::string genStoreKeyed(const LStoreOp& op, std::string_view schemaRef, std::string_view out);
+    std::string genStoreGrouped(const LStoreOp& op, std::string_view head, std::string_view out);
+    std::string genStoreAggregate(const LStoreOp& op, std::string_view schemaRef,
+                                  std::string_view out);
+    void genStoreQuery(const LStoreOp& op, std::string_view schemaRef, std::string_view out,
+                       std::string_view status);
+    std::string genStorePage(const LStoreOp& op, std::string_view schemaRef, std::string_view out,
+                             std::string_view status);
+    void genStoreSelect(const LStoreOp& op, std::string_view schemaRef, std::string_view out,
+                        std::string_view status, std::string_view limitRef);
+    std::string genStoreTerm(const LStoreTerm& term);
+    std::string genTermArray(const std::vector<LStoreTerm>& terms);
     void emitInitArray(std::string_view declaration, std::string_view array,
                        const std::vector<std::string>& items);
-    std::string genGroupArrays(const StoreOp& op, const StoreGroups& groups, std::string& lengths);
+    std::string genGroupArrays(const LStoreOp& op, std::string& lengths);
 
     // Match, emitmatch.cpp
-    CValue genMatch(const MatchExpr& match, TyId want);
-    TyId genArms(const MatchExpr& match, const CValue& scrutinee, std::string_view result,
-                 std::size_t index, TyId want);
-    TyId genArmBody(const MatchArm& arm, const std::vector<PatternBind>& binds,
-                    std::string_view result, TyId want);
-    bool isVariantBind(std::string_view name, TyId scrutinee) const;
-    bool isIrrefutable(PatternId id, TyId scrutinee) const;
-    void collectBinds(PatternId id, TyId scrutinee, std::vector<PatternBind>& binds);
-    std::size_t genPatternTest(PatternId id, std::string_view value, TyId type,
-                               const std::vector<PatternBind>& binds, std::size_t cursor);
-    std::size_t genWrapTest(const WrapPattern& wrap, std::string_view value, TyId type,
-                            const std::vector<PatternBind>& binds, std::size_t cursor);
-    std::size_t genVariantTest(const VariantPattern& pattern, std::string_view value,
-                               const std::vector<PatternBind>& binds, std::size_t cursor);
-    void genLiteralTest(const LiteralPattern& pattern, std::string_view value, TyId type);
-    TyId wrapInner(WrapKind kind, TyId type) const;
+    CValue genMatch(const LMatch& match, TyId type);
+    void genArms(const std::vector<LArm>& arms, const CValue& scrutinee, std::string_view result,
+                 std::size_t index);
+    void genArmBody(const LArm& arm, std::string_view result);
+    void nameBinds(const LArmTest& test);
+    void genArmTest(const LArmTest& test, std::string_view scrutinee, std::string_view hit);
+    void genPatternOp(const LPatternOp& op, std::vector<std::string>& values);
 
-    // The seam the workflow constructs land on, emitworkflow.cpp
-    CValue genWorkflowExpr(const Expr& expr);
-    void genWorkflowStmt(const Stmt& stmt);
-    CValue genGenericNew(const Expr& expr, const GenericNewExpr& ctor);
-    CValue genSignalCall(const CallExpr& call, const IRSignal& signal, const CValue& base);
+    // Locals, emitc.cpp
+    std::string localName(LocalId local) const;
+    void bindLocal(LocalId local, std::string name);
 
     // The course, emitcourse.cpp, emitcoursestep.cpp, and emitcoursematch.cpp
     std::string emitCourse(const IRContract& contract);
     void emitCourseDispatch(const LoweredCourse& course);
-    void genCourseInstruction(const CourseInstruction& instruction);
-    void genCourseStore(const CourseStore& store);
-    void genCourseCheckTarget(const CourseCheckTarget& check);
-    void genCourseEvaluate(const CourseEvaluate& evaluate);
-    void genCourseBranch(const CourseBranch& branch);
-    void genCourseForNext(const CourseForNext& loop);
+    void genCourseOp(const LCourseOp& op);
+    void genCourseStore(const LCourseStore& store);
+    void genCourseCheck(const LCourseCheck& check);
+    void genCourseEval(const LCourseEval& evaluate);
+    void genCourseBranch(const LCourseBranch& branch);
+    void genCourseForNext(const LCourseForNext& loop);
     void courseLabel(std::string_view name);
     void openCourseBlock();
     void closeCourseBlock();
-    void storeSlot(CourseSlotId slot, const CValue& value);
-    std::string slotText(CourseSlotId slot) const;
-    TyId slotType(CourseSlotId slot) const;
-    CourseSlotId courseSlotOf(ExprId id) const;
-    std::optional<CValue> courseValue(ExprId id);
-    void genCourseResume(const CourseResume& resume);
-    void genCourseCall(const CourseStep& step);
-    void genCourseAwait(const CourseStep& step);
-    void genCourseSleep(const CourseStep& step);
-    std::string genCourseArmTable(const CourseStep& step);
-    void genCourseSelect(const CourseStep& step);
-    std::string genCourseCallTable(const CourseStep& step);
-    void genCourseTogether(const CourseStep& step);
-    std::string genCourseArgs(std::uint32_t pledge, const std::vector<ExprId>& arguments);
+    std::string slotText(std::int32_t slot) const;
+    void genCourseResume(const LCourseStep& step);
+    void genCourseCall(const LCourseStep& step);
+    void genCourseAwait(const LCourseStep& step);
+    void genCourseSleep(const LCourseStep& step);
+    std::string genCourseArmTable(const LCourseStep& step);
+    void genCourseSelect(const LCourseStep& step);
+    std::string genCourseCallTable(const LCourseStep& step);
+    void genCourseTogether(const LCourseStep& step);
+    std::string genCourseArgs(const std::vector<LExprId>& args);
     std::string genReadyFlag();
     void suspendUnlessReady(std::string_view ready);
-    bool checkMember(std::uint32_t member, bool isSignal, std::string_view what);
-    void genCourseMatch(const CourseMatch& match);
-    void genCourseSelectDispatch(const CourseSelect& select);
-    bool genCourseArm(PatternId pattern, const CValue& value,
-                      const std::vector<CoursePatternSlot>& bindings, CourseLabelId target);
+    void genCourseMatch(const LCourseMatch& match);
+    void genCourseSelectDispatch(const LCourseSelect& select);
+    void genCourseArm(const LCourseMatchArm& arm, const CValue& value);
+    void genCourseStores(const std::vector<LCourseStore>& stores);
     void genCourseNoArm();
     std::string emitCourseTail(const IRContract& contract, std::string_view function);
 
@@ -410,8 +327,7 @@ private:
                               std::string_view symbol);
     void emitAmendVowsFrame(const IRContract& contract, const IRAmends& amends,
                             std::string_view symbol);
-    void genAmendVow(const IRContract& contract, const IRAmendVow& item);
-    std::optional<CValue> genPriorRead(const Expr& expr, const MemberExpr& member);
+    void genAmendStore(const LAmendStore& item);
 
     // The type table, emittypes.cpp
     std::string emitTypeTables(const IRContract& contract);
@@ -425,17 +341,13 @@ private:
     IRLookup lookup_;
     std::string out_;
     std::string body_;
-    std::vector<std::unordered_map<std::string, CValue>> scopes_;
+    std::vector<std::string> localNames_;
     std::int64_t nextTemporary_ = 0;
     std::int64_t nextConstant_ = 0;
     int indent_ = 0;
     const IRContract* contract_ = nullptr;
     const LoweredCourse* course_ = nullptr;
-    const IRAmends* amend_ = nullptr;
     std::vector<std::size_t> courseBlockMarks_;
-    TyId returnType_;
-    std::int64_t spanLo_ = 0;
-    std::int64_t spanHi_ = 0;
 };
 
 }  // namespace geas

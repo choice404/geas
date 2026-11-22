@@ -22,245 +22,158 @@ module
     pledge row 0 drop(id: Int) -> Result<Unit, StoreError> loose
       mangled __geas_ash_5Stock_4drop_086b9865436e8354_v1
       signature (I)->R(V,NStoreError) hash 0x086b9865436e8354
-      body
+      lowered
+        param %0 id
         return
-          call : Result<Unit, StoreError> [store call]
-            member .delete : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              name id : Int [local]
+          store delete schema 0 : Result<Unit, StoreError>
+            local %0 id : Int
     pledge row 1 named(n: String) -> Result<List<Parts>, StoreError> loose
       mangled __geas_ash_5Stock_5named_ff4d3881e24a055f_v1
       signature (S)->R(L(NParts),NStoreError) hash 0xff4d3881e24a055f
-      body
+      lowered
+        param %1 n
         return
-          call : Result<List<Parts>, StoreError> [store call]
-            member .query : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              name name : ?
-            arg
-              name n : String [local]
+          store equal schema 0 column 1 : Result<List<Parts>, StoreError>
+            local %1 n : String
     pledge row 2 outside(a: Int, b: Int) -> Result<List<Parts>, StoreError> loose
       mangled __geas_ash_5Stock_7outside_c9d4193eb41c1ed2_v1
       signature (I,I)->R(L(NParts),NStoreError) hash 0xc9d4193eb41c1ed2
-      body
+      lowered
+        param %2 a
+        param %3 b
         return
-          call : Result<List<Parts>, StoreError> [store call]
-            member .query : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              binary or : ?
-                binary lt : ?
-                  name qty : ?
-                  name a : Int [local]
-                binary gt : ?
-                  name qty : ?
-                  name b : Int [local]
+          store where schema 0 grouped : Result<List<Parts>, StoreError>
+            group
+              term column 2 lt
+                local %2 a : Int
+            group
+              term column 2 gt
+                local %3 b : Int
     pledge row 3 top(a: Int, b: Int, k: Int) -> Result<List<Parts>, StoreError> loose
       mangled __geas_ash_5Stock_3top_ec419be0725565e5_v1
       signature (I,I,I)->R(L(NParts),NStoreError) hash 0xec419be0725565e5
-      body
+      lowered
+        param %4 a
+        param %5 b
+        param %6 k
         return
-          call : Result<List<Parts>, StoreError> [store call]
-            member .query : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              binary and : ?
-                binary or : ?
-                  binary lt : ?
-                    name qty : ?
-                    name a : Int [local]
-                  binary gt : ?
-                    name qty : ?
-                    name b : Int [local]
-                binary eq : ?
-                  name live : ?
-                  bool true : Bool
-            arg
-              call : ?
-                name desc : ?
-                arg
-                  name price : ?
-            arg
-              call : ?
-                name limit : ?
-                arg
-                  name k : Int [local]
+          store page schema 0 column 3 desc grouped : Result<List<Parts>, StoreError>
+            group
+              term column 2 lt
+                local %4 a : Int
+              term column 4 eq
+                bool true : Bool
+            group
+              term column 2 gt
+                local %5 b : Int
+              term column 4 eq
+                bool true : Bool
+            limit
+              local %6 k : Int
     pledge row 4 not_not(a: Int) -> Result<List<Parts>, StoreError> loose
       mangled __geas_ash_5Stock_7not_not_bb5ae22fe5c45b75_v1
       signature (I)->R(L(NParts),NStoreError) hash 0xbb5ae22fe5c45b75
-      body
+      lowered
+        param %7 a
         return
-          call : Result<List<Parts>, StoreError> [store call]
-            member .query : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              binary and : ?
-                binary and : ?
-                  unary not : ?
-                    unary not : ?
-                      binary ge : ?
-                        name qty : ?
-                        name a : Int [local]
-                  unary not : ?
-                    binary gt : ?
-                      name price : ?
-                      float 2.5 : Float
-                unary not : ?
-                  binary ne : ?
-                    name name : ?
-                    string "x" : String
+          store where schema 0 : Result<List<Parts>, StoreError>
+            group
+              term column 2 ge
+                local %7 a : Int
+              term column 3 le
+                float 2.5 : Float
+              term column 1 eq
+                string "x" : String
     pledge row 5 de_morgan(a: Int, b: Int) -> Result<Int, StoreError> loose
       mangled __geas_ash_5Stock_9de_morgan_b1f5d4195cfe726a_v1
       signature (I,I)->R(I,NStoreError) hash 0xb1f5d4195cfe726a
-      body
+      lowered
+        param %8 a
+        param %9 b
         return
-          call : Result<Int, StoreError> [store call]
-            member .count : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              unary not : ?
-                binary and : ?
-                  binary lt : ?
-                    name qty : ?
-                    name a : Int [local]
-                  binary or : ?
-                    binary gt : ?
-                      name qty : ?
-                      name b : Int [local]
-                    binary eq : ?
-                      name live : ?
-                      bool false : Bool
+          store count schema 0 grouped : Result<Int, StoreError>
+            group
+              term column 2 ge
+                local %8 a : Int
+            group
+              term column 2 le
+                local %9 b : Int
+              term column 4 ne
+                bool false : Bool
     pledge row 6 total(a: Int) -> Result<Float, StoreError> loose
       mangled __geas_ash_5Stock_5total_3502ebeb325635a4_v1
       signature (I)->R(F,NStoreError) hash 0x3502ebeb325635a4
-      body
+      lowered
+        param %10 a
         return
-          call : Result<Float, StoreError> [store call]
-            member .sum : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              name price : ?
-            arg
-              binary or : ?
-                binary eq : ?
-                  name qty : ?
-                  name a : Int [local]
-                unary not : ?
-                  binary le : ?
-                    name qty : ?
-                    int 100 : Int
+          store sum schema 0 column 3 grouped : Result<Float, StoreError>
+            group
+              term column 2 eq
+                local %10 a : Int
+            group
+              term column 2 gt
+                int 100 : Int
     pledge row 7 edges(a: Int) -> Result<Option<Int>, StoreError> loose
       mangled __geas_ash_5Stock_5edges_e28a4f09665253eb_v1
       signature (I)->R(O(I),NStoreError) hash 0xe28a4f09665253eb
-      body
-        let low
-          question : Option<Int>
-            call : Result<Option<Int>, StoreError> [store call]
-              member .min : ?
-                name Store : ?
-              arg
-                name Parts : ?
-              arg
-                name qty : ?
-              arg
-                binary and : ?
-                  binary ge : ?
-                    name qty : ?
-                    name a : Int [local]
-                  binary eq : ?
-                    name live : ?
+      lowered
+        param %11 a
+        let %12 low
+          deep copy : Option<Int>
+            propagate fail tag 1 returns as Result<Option<Int>, StoreError> : Option<Int>
+              store min schema 0 column 2 : Result<Option<Int>, StoreError>
+                group
+                  term column 2 ge
+                    local %11 a : Int
+                  term column 4 eq
                     bool true : Bool
         return
-          call : Result<Option<Int>, StoreError> [store call]
-            member .max : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              name qty : ?
-            arg
-              binary or : ?
-                binary ge : ?
-                  name qty : ?
-                  name a : Int [local]
-                binary eq : ?
-                  name live : ?
-                  bool false : Bool
+          store max schema 0 column 2 grouped : Result<Option<Int>, StoreError>
+            group
+              term column 2 ge
+                local %11 a : Int
+            group
+              term column 4 eq
+                bool false : Bool
     pledge row 8 mean(a: Int) -> Result<Option<Float>, StoreError> loose
       mangled __geas_ash_5Stock_4mean_aa4c2a4d75a51b88_v1
       signature (I)->R(O(F),NStoreError) hash 0xaa4c2a4d75a51b88
-      body
+      lowered
+        param %13 a
         return
-          call : Result<Option<Float>, StoreError> [store call]
-            member .avg : ?
-              name Store : ?
-            arg
-              name Parts : ?
-            arg
-              name qty : ?
-            arg
-              unary not : ?
-                binary lt : ?
-                  name qty : ?
-                  name a : Int [local]
+          store avg schema 0 column 2 : Result<Option<Float>, StoreError>
+            group
+              term column 2 ge
+                local %13 a : Int
     pledge row 9 bin(code: String, part: Int) -> Result<Unit, StoreError> loose
       mangled __geas_ash_5Stock_3bin_61958e4906370bd5_v1
       signature (S,I)->R(V,NStoreError) hash 0x61958e4906370bd5
-      body
-        let made
-          question : Unit
-            call : Result<Unit, StoreError> [store call]
-              member .insert : ?
-                name Store : ?
-              arg
-                name Bins : ?
-              arg
-                record Bins : Bins
-                  field code
-                    name code : String [local]
-                  field part
-                    name part : Int [local]
-        let found
-          question : Option<Bins>
-            call : Result<Option<Bins>, StoreError> [store call]
-              member .find : ?
-                name Store : ?
-              arg
-                name Bins : ?
-              arg
-                name code : String [local]
+      lowered
+        param %14 code
+        param %15 part
+        let %16 made
+          propagate fail tag 1 returns as Result<Unit, StoreError> : Unit
+            store insert schema 1 : Result<Unit, StoreError>
+              record new slots 2 : Bins
+                slot 0
+                  local %14 code : String
+                slot 1
+                  local %15 part : Int
+        let %17 found
+          deep copy : Option<Bins>
+            propagate fail tag 1 returns as Result<Unit, StoreError> : Option<Bins>
+              store find schema 1 : Result<Option<Bins>, StoreError>
+                local %14 code : String
         return
-          call : Result<Unit, StoreError> [store call]
-            member .update : ?
-              name Store : ?
-            arg
-              name Bins : ?
-            arg
-              name code : String [local]
-            arg
-              record Bins : Bins
-                field code
-                  name code : String [local]
-                field part
-                  binary add : Int
-                    name part : Int [local]
-                    int 1 : Int
+          store update schema 1 : Result<Unit, StoreError>
+            local %14 code : String
+            record new slots 2 : Bins
+              slot 0
+                local %14 code : String
+              slot 1
+                checked add : Int
+                  local %15 part : Int
+                  int 1 : Int
     schema Parts row record 0
     schema Bins row record 1
     members

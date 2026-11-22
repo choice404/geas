@@ -72,22 +72,23 @@ module
     pledge row 2 plan(asked: Duration) -> Result<Duration, StockError> loose
       mangled __geas_ash_11OrderCourse_4plan_30ee672754834e1e_v2
       signature (D)->R(D,NStockError) hash 0x30ee672754834e1e
-      body
-        let total
-          binary add : Duration
-            name asked : Duration [local]
-            name grace : Duration [vow]
+      lowered
+        param %0 asked
+        let %1 total
+          checked add : Duration
+            local %0 asked : Duration
+            vow grace borrowed : Duration
         if
-          binary gt : Bool
-            name total : Duration [local]
-            duration 86400000ms : Duration
+          compare gt on Duration : Bool
+            local %1 total : Duration
+            int 86400000 : Duration
           then
             return
-              wrap Err : Result<Duration, StockError>
-                name Unavailable : StockError [variant value]
+              box result tag 1 : Result<Duration, StockError>
+                variant new tag 1 fields 0 : StockError
         return
-          wrap Ok : Result<Duration, StockError>
-            name total : Duration [local]
+          box result tag 0 : Result<Duration, StockError>
+            local %1 total : Duration
     pledge row 3 reserve(sku: String, hold: Duration) -> Result<Reservation, StockError> loose
       mangled __geas_ash_11OrderCourse_7reserve_164137f834809cbf_v2
       signature (S,D)->R(NReservation,NStockError) hash 0x164137f834809cbf
@@ -115,32 +116,32 @@ module
     remedy 1 release(res: Reservation) -> Result<Unit, StockError> for reserve row 3 takes value
       mangled __geas_ash_11OrderCourse_7release_193ad2efdb97ef80_v2
       signature (NReservation)->R(V,NStockError) hash 0x193ad2efdb97ef80
-      body
+      lowered
+        param %2 res
         if
-          binary or : Bool
-            binary ne : Bool
-              member .sku : String [record field]
-                name res : Reservation [local]
-              name sku : String [vow]
-            binary lt : Bool
-              member .hold : Duration [record field]
-                name res : Reservation [local]
-              name grace : Duration [vow]
+          or else : Bool
+            not equal string : Bool
+              field 1 : String
+                local %2 res : Reservation
+              vow sku borrowed : String
+            compare lt on Duration : Bool
+              field 2 : Duration
+                local %2 res : Reservation
+              vow grace borrowed : Duration
           then
             return
-              wrap Err : Result<Unit, StockError>
-                name Unavailable : StockError [variant value]
+              box result tag 1 : Result<Unit, StockError>
+                variant new tag 1 fields 0 : StockError
         return
-          wrap Ok : Result<Unit, StockError>
-            call : Unit [clause call]
-              name released : ?
+          box result tag 0 : Result<Unit, StockError>
+            clause call released : Unit
     remedy 2 recall(tracking: Tracking) -> Result<Unit, ShipError> for dispatch row 4 takes value
       mangled __geas_ash_11OrderCourse_6recall_ff1ceb266be45f1f_v2
       signature (NTracking)->R(V,NShipError) hash 0xff1ceb266be45f1f
       abstract
     clause released() -> Unit
-      body
-        return
+      lowered
+        return unit
     members
       Payment subcontract 0 loose
       card vow 0 loose
@@ -177,11 +178,16 @@ module
       prior vow sku: String
       prior vow hold: Duration
       prior vow grace: Duration
-      vow 1
-        binary mul : Int
-          member .amount : Int [prior vow]
-            name prior : ? [prior instance]
-          int 100 : Int
+      lowered
+        vow slot %3 card
+        vow slot %4 cents
+        vow slot %5 sku
+        vow slot %6 hold
+        vow slot %7 grace
+        store vow 1 deep copy
+          checked mul : Int
+            prior vow 1 : Int
+            int 100 : Int
     types
       node 0 GEAS_TY_STRING []
       node 1 GEAS_TY_INT []
@@ -326,3 +332,76 @@ module
             Return,
         ],
     },
+    lowered ops
+      branch L0 else L1
+        compare le on Int : Bool
+          vow cents borrowed : Int
+          int 0 : Int
+      label L0
+      return
+      jump L2
+      label L1
+      label L2
+      store s0
+        vow hold borrowed : Duration
+      step 1 call plan into s1
+        call row 2 into s1
+          slot 0 : Duration
+      store s2
+        propagate fail tag 1 ends course : Duration
+          slot 1 : Result<Duration, StockError>
+      store s3
+        deep copy : Card
+          record new slots 1 : Card
+            slot 0
+              vow card borrowed : String
+      step 2 call authorize into s4
+        call row 0 into s4
+          slot 3 : Card
+      store s5
+        deep copy : AuthId
+          propagate fail tag 1 ends course : AuthId
+            slot 4 : Result<AuthId, PayError>
+      store s6
+        deep copy : AuthId
+          slot 5 : AuthId
+      store s9
+        vow sku borrowed : String
+      store s10
+        slot 2 : Duration
+      step 3 together
+        call row 1 into s7
+          slot 6 : AuthId
+        call row 3 into s11
+          slot 9 : String
+          slot 10 : Duration
+      store s8
+        deep copy : Receipt
+          propagate fail tag 1 ends course : Receipt
+            slot 7 : Result<Receipt, PayError>
+      store s12
+        deep copy : Reservation
+          propagate fail tag 1 ends course : Reservation
+            slot 11 : Result<Reservation, StockError>
+      store s13
+        deep copy : Reservation
+          slot 12 : Reservation
+      step 4 call dispatch into s14
+        call row 4 into s14
+          slot 13 : Reservation
+      store s15
+        deep copy : Tracking
+          propagate fail tag 1 ends course : Tracking
+            slot 14 : Result<Tracking, ShipError>
+      store s16
+        deep copy : Tracking
+          slot 15 : Tracking
+      step 5 call notify into s17
+        call row 5 into s17
+          slot 16 : Tracking
+      eval
+        propagate fail tag 1 ends course : Unit
+          slot 17 : Result<Unit, ShipError>
+      step 6 await delivered into s18
+      eval
+      return

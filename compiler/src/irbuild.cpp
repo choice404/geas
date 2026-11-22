@@ -6,6 +6,7 @@
 
 #include "irbuilder.hpp"
 #include "irlookup.hpp"
+#include "lowerbody.hpp"
 #include "typetable.hpp"
 
 namespace geas {
@@ -35,6 +36,7 @@ ModuleIR IRBuilder::run() && {
     ir_.exprUses = std::move(checked_.tables.exprUses);
     ir_.patternTypes = std::move(checked_.tables.patternTypes);
     buildTypeTables();
+    lowerBodies(ir_);
     return std::move(ir_);
 }
 

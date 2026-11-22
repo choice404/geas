@@ -208,7 +208,7 @@ IRAmends IRBuilder::amendOf(const ContractShape& shape, const AmendsDecl& amends
     IRAmends lowered{amends.version, amends.lo,  amends.hi,     plan.from,
                      plan.vowMap,    plan.itemMap, plan.subMap, plan.remedyMap,
                      {},             plan.isCourseRestarted,    false,
-                     {},             {}};
+                     {},             {},                        {}};
     for (const AmendSeed& seed : plan.seeds) {
         lowered.seeds.push_back(IRLatchSeed{seed.item, latchStateOf(seed.state)});
     }

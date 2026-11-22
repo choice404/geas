@@ -145,3 +145,89 @@ module
             Return,
         ],
     },
+    lowered ops
+      step 1 select into s0
+        arm signal 1 payload s1
+        arm signal 2 payload s2
+        arm timeout 2000ms
+      dispatch select on s0
+        payload
+          slot 1 : Int
+        arm to L1
+          always as %0
+          store s4
+            local %0 : Int
+        payload
+          slot 2 : Option<Int>
+        arm to L2
+          always as %1
+          store s7
+            deep copy : Option<Int>
+              local %1 : Option<Int>
+        arm to L6
+      label L1
+      store s5
+        slot 4 : Int
+      step 2 call visit into s6
+        call row 0 into s6
+          slot 5 : Int
+      store s3
+        propagate fail tag 0 ends course : Int
+          slot 6 : Option<Int>
+      jump L0
+      label L2
+      step 3 sleep
+        int 1000 : Duration
+      dispatch match or stop
+        slot 7 : Option<Int>
+        arm to L4
+          hoist %2 value
+          test tag v0 is 1
+          v1 = unbox v0
+          bind %2 value = v1
+          store s9
+            local %2 value : Int
+        arm to L5
+          test tag v0 is 0
+      label L4
+      store s10
+        slot 9 : Int
+      step 4 call visit into s11
+        call row 0 into s11
+          slot 10 : Int
+      store s8
+        propagate fail tag 0 ends course : Int
+          slot 11 : Option<Int>
+      jump L3
+      label L5
+      step 5 call visit into s12
+        call row 0 into s12
+          int 1 : Int
+      store s8
+        propagate fail tag 0 ends course : Int
+          slot 12 : Option<Int>
+      jump L3
+      label L3
+      store s3
+        slot 8 : Int
+      jump L0
+      label L6
+      step 6 call visit into s13
+        call row 0 into s13
+          int 0 : Int
+      store s3
+        propagate fail tag 0 ends course : Int
+          slot 13 : Option<Int>
+      jump L0
+      label L0
+      store s14
+        slot 3 : Int
+      store s15
+        slot 14 : Int
+      step 7 call visit into s16
+        call row 0 into s16
+          slot 15 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 16 : Option<Int>
+      return

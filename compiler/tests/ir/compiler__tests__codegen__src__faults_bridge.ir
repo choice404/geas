@@ -16,36 +16,42 @@ module
     pledge row 0 session(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_4Wire_7session_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %0 x
         return
-          wrap Ok : Result<Int, Int>
-            name x : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %0 x : Int
     pledge row 1 get_partial(x: Int) -> Result<Int, Int> loose
       mangled __geas_ash_4Wire_11get_partial_a7c9229487606e8b_v1
       signature (I)->R(I,I) hash 0xa7c9229487606e8b
-      body
+      lowered
+        param %1 x
         return
-          wrap Ok : Result<Int, Int>
-            name x : Int [local]
+          box result tag 0 : Result<Int, Int>
+            local %1 x : Int
     pledge row 2 raw(r: Raw) -> Result<Raw, Char> loose
       mangled __geas_ash_4Wire_3raw_6b11505540ee2f31_v1
       signature (NRaw)->R(NRaw,C) hash 0x6b11505540ee2f31
-      body
+      lowered
+        param %2 r
         return
-          wrap Ok : Result<Raw, Char>
-            name r : Raw [local]
+          box result tag 0 : Result<Raw, Char>
+            local %2 r : Raw
     pledge row 3 bytes(xs: List<Byte>, m: Map<Char, Int>) -> Option<Tuple<Int, Byte>> loose
       mangled __geas_ash_4Wire_5bytes_959d876ce837a6d4_v1
       signature (L(Y),M(C,I))->O(T(I,Y)) hash 0x959d876ce837a6d4
-      body
+      lowered
+        param %3 xs
+        param %4 m
         return
           none : Option<Tuple<Int, Byte>>
     pledge row 4 plain(x: Int) -> Unit loose
       mangled __geas_ash_4Wire_5plain_38a3aab7fdf5db00_v1
       signature (I)->V hash 0x38a3aab7fdf5db00
-      body
-        let y
-          name x : Int [local]
+      lowered
+        param %5 x
+        let %6 y
+          local %5 x : Int
     members
       bytes pledge 3 loose
       get_partial pledge 1 loose

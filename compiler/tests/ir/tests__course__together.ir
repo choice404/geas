@@ -18,7 +18,7 @@ module
     signal row 2 ready(value: Int) -> Unit sub 0
     sub 0 Second
     clause argument() -> Int
-      body
+      lowered
         return
           int 2 : Int
     members
@@ -102,3 +102,32 @@ module
             Return,
         ],
     },
+    lowered ops
+      store s0
+        clause call argument : Int
+      store s3
+        clause call argument : Int
+      step 1 together
+        call row 0 into s1
+          slot 0 : Int
+        call row 1 into s4
+          slot 3 : Int
+      store s2
+        propagate fail tag 0 ends course : Int
+          slot 1 : Option<Int>
+      store s5
+        propagate fail tag 0 ends course : Int
+          slot 4 : Option<Int>
+      store s6
+        checked add : Int
+          slot 2 : Int
+          slot 5 : Int
+      step 2 call first into s7
+        call row 0 into s7
+          slot 6 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 7 : Option<Int>
+      step 3 await ready into s8
+      eval
+      return
