@@ -1,10 +1,10 @@
 # Maintainer: Austin Choi <austin.c.percussion@gmail.com>
-pkgname=geas-lang-bin
+pkgname=geas-bin
 pkgver=1.0.1
 pkgrel=1
 pkgdesc="Language for durable obligations: contracts with deadlines, remedies, and signals, enforced by a C runtime any language can load (release binary)"
 # The release binary is the x86_64 linux build the release workflow ran the
-# quick gates over; other platforms build from source through geas-lang-git.
+# quick gates over; other platforms build from source through geas-git.
 arch=('x86_64')
 url="https://github.com/choice404/geas"
 license=('MIT')
@@ -12,8 +12,8 @@ license=('MIT')
 # runtime dependency, and the compiler itself links libstdc++. The runtime's
 # SQLite is vendored and compiled in, so the store adds nothing here.
 depends=('gcc' 'glibc' 'libgcc' 'libstdc++')
-provides=('geas-lang')
-conflicts=('geas-lang' 'geas-lang-git' 'geas')
+provides=('geas')
+conflicts=('geas' 'geas-git')
 options=('!debug' '!strip')
 # Nothing is compiled here: the compiler, the runtime, its headers, and the
 # std modules all come from the tagged release, laid out by the same make

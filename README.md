@@ -169,10 +169,10 @@ Where Geas differs is what it makes declarative. The requirements block is the s
 
 ## Installing
 
-On Arch the toolchain is on the AUR as three packages, take whichever fits: [geas-lang](https://aur.archlinux.org/packages/geas-lang) builds the latest tagged release from source, [geas-lang-bin](https://aur.archlinux.org/packages/geas-lang-bin) installs the prebuilt x86_64 release tarball, and [geas-lang-git](https://aur.archlinux.org/packages/geas-lang-git) builds the head of the repository:
+On Arch the toolchain is on the AUR as three packages, take whichever fits: [geas](https://aur.archlinux.org/packages/geas) builds the latest tagged release from source, [geas-bin](https://aur.archlinux.org/packages/geas-bin) installs the prebuilt x86_64 release tarball, and [geas-git](https://aur.archlinux.org/packages/geas-git) builds the head of the repository:
 
 ```sh
-paru -S geas-lang   # or geas-lang-bin, or geas-lang-git, or yay -S
+paru -S geas   # or geas-bin, or geas-git, or yay -S
 ```
 
 Each tagged release also carries `geas-lang-<version>-x86_64-linux.tar.gz` and its `.sha256` on the [releases page](https://github.com/choice404/geas/releases), the same files `make install PREFIX=/usr` lays down, under `usr/`.

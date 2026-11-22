@@ -1,4 +1,4 @@
-pkgbase = geas-lang-git
+pkgbase = geas-git
 	pkgdesc = Language for durable obligations: contracts with deadlines, remedies, and signals, enforced by a C runtime any language can load (development build)
 	pkgver = 1.0.1.r0.g0000000
 	pkgrel = 1
@@ -10,11 +10,10 @@ pkgbase = geas-lang-git
 	depends = gcc
 	depends = glibc
 	depends = libstdc++
-	provides = geas-lang
-	conflicts = geas-lang
-	conflicts = geas-lang-bin
+	provides = geas
 	conflicts = geas
+	conflicts = geas-bin
 	source = geas::git+https://github.com/choice404/geas.git
 	sha256sums = SKIP
 
-pkgname = geas-lang-git
+pkgname = geas-git

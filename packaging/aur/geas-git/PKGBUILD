@@ -1,5 +1,5 @@
 # Maintainer: Austin Choi <austin.c.percussion@gmail.com>
-pkgname=geas-lang-git
+pkgname=geas-git
 pkgver=1.0.1.r0.g0000000
 pkgrel=1
 pkgdesc="Language for durable obligations: contracts with deadlines, remedies, and signals, enforced by a C runtime any language can load (development build)"
@@ -14,8 +14,8 @@ depends=('gcc' 'glibc' 'libstdc++')
 # The compiler is C++23 built by CMake; the g++ it needs comes with gcc above,
 # which has to be 13 or newer for std::expected.
 makedepends=('cmake' 'git')
-provides=('geas-lang')
-conflicts=('geas-lang' 'geas-lang-bin' 'geas')
+provides=('geas')
+conflicts=('geas' 'geas-bin')
 source=("geas::git+https://github.com/choice404/geas.git")
 sha256sums=('SKIP')
 

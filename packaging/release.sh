@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cuts the x86_64 linux release tarball geas-lang-bin installs. It builds the
+# Cuts the x86_64 linux release tarball geas-bin installs. It builds the
 # compiler and the runtime, runs the quick gates over them, lays the toolchain
 # out with the same make install the source packages run, and packs that
 # tree beside its sha256.
