@@ -104,6 +104,7 @@ add_executable(geas
     src/emitarith.cpp
     src/emitvalue.cpp
     src/emitcall.cpp
+    src/emitpledgevalue.cpp
     src/emitstore.cpp
     src/emitstorequery.cpp
     src/emitmatch.cpp

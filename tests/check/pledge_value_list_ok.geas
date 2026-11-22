@@ -1,0 +1,44 @@
+// Pledge values inside the values a body builds: a List walked by a for
+// loop, an Option matched, a Tuple, a Map value, and match arms that agree
+// on a pledge type
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open(n: Int) -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let all = List<pledge(Int) -> Result<Int, StepError>>(s.add, s.twice)
+        let mut total = 0
+        for step in all {
+            total = total + step(n)?
+        }
+        let picked = match n > 2 {
+            true -> s.twice
+            false -> s.add
+        }
+        let maybe = Option<pledge(Int) -> Result<Int, StepError>>(picked)
+        let extra = match maybe {
+            Some(step) -> step(1)?
+            None -> 0
+        }
+        let pair = Tuple<pledge(Int) -> Result<Int, StepError>, Int>(s.add, 4)
+        let named = Map<String, pledge(Int) -> Result<Int, StepError>>()
+        let mut table = named
+        table["add"] = s.add
+        let found = match table["add"] {
+            Some(step) -> step(2)?
+            None -> 0
+        }
+        return Ok(total + extra + found + len(all))
+    }
+}

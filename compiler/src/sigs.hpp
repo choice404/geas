@@ -7,8 +7,9 @@
 // Unit. A contract type is rejected at every boundary position, pledge,
 // signal, and remedy signatures, vow types, record and variant fields, and
 // provisional clause signatures; clause signatures and let annotations keep
-// it. A pledge type is rejected everywhere, since pledge values are not
-// part of this version of the language. A name no declaration owns is a
+// it. A pledge type follows the contract type, refused at every boundary
+// position and kept in clause signatures and let annotations, since a
+// pledge value holds a signed instance. A name no declaration owns is a
 // fault, StoreError aside, which the compiler brings in
 #pragma once
 
@@ -26,9 +27,9 @@
 
 namespace geas {
 
-// The fault a pledge type or a pledge value reports wherever it appears
-constexpr std::string_view pledgeValueFault =
-    "pledge values are not part of this version of the language";
+// The tail a pledge type reports at a boundary position, after its spelling
+constexpr std::string_view pledgeBoundaryFault =
+    "cannot cross the contract boundary; a pledge value holds a signed instance";
 
 struct FieldSig {
     std::string name;
@@ -107,6 +108,7 @@ private:
     TyId lowerMap(const NamedType& named, std::int64_t lo, std::int64_t hi);
     TyId lowerPair(const NamedType& named, std::int64_t lo, std::int64_t hi);
     TyId lowerDeclared(const NamedType& named, std::int64_t lo, std::int64_t hi);
+    TyId lowerPledge(const PledgeType& pledge, std::int64_t lo, std::int64_t hi);
     TyId lowerContract(const NamedType& named, const GlobalEntry& global, std::int64_t lo,
                        std::int64_t hi);
     void emit(std::int64_t lo, std::int64_t hi, std::string message);

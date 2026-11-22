@@ -156,6 +156,7 @@ private:
     TyId inferInt(const Expr& expr, const IntLiteral& literal, TyId want);
     TyId inferIdent(const Expr& expr, const Identifier& ident);
     TyId inferMemberIdent(const Expr& expr, const std::string& name, const MemberEntry& member);
+    TyId ownPledgeName(const Expr& expr, const std::string& name);
     TyId inferGlobalIdent(const Expr& expr, const std::string& name);
     TyId inferUndeclaredIdent(const Expr& expr, const std::string& name);
     TyId inferVariantIdent(const Expr& expr, const std::string& name);
@@ -219,6 +220,7 @@ private:
     std::string noPledgeFault(const ContractDecl& target, const MemberEntry* entry,
                               std::string_view name) const;
     TyId instanceMember(const Expr& expr, const MemberExpr& member, TyId base);
+    TyId pledgeValue(const Expr& expr, const ContractDecl& target, const PledgeDecl& pledge);
     TyId memberWithBase(const Expr& expr, const MemberExpr& member, TyId base);
     const ContractDecl* staticContract(ExprId base) const;
     TyId inferMember(const Expr& expr, const MemberExpr& member);
@@ -269,6 +271,7 @@ private:
     void checkTogether(const TogetherStmt& together);
     void checkTogetherStatement(StmtId statement);
     bool hasContractType(TyId type) const;
+    bool hasPledgeType(TyId type) const;
     TyId checkNow(const Expr& expr, const CallExpr& call);
 
     // Terms and ordering, checkterms.cpp

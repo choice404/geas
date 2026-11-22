@@ -1,0 +1,44 @@
+// A whole program over pledge values. Main signs Steps twice, gathers
+// pledges off both instances into a List, walks them through a clause, and
+// answers the sum as the exit code. A value taken before its instance broke answers
+// the call the way the call on the instance does, GEAS_ERR_STATE, so the
+// run with an argument stops there with status 1
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    vow base: Int = 10
+
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + base)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Main {
+    pledge run(args: List<String>) -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let t = Steps.sign(base: 1)
+        let steps = List<pledge(Int) -> Result<Int, StepError>>(s.add, s.twice, t.add)
+        let total = walk(steps, 3)?
+        let late = s.add
+        s.break()
+        t.break()
+        if len(args) > 0 {
+            let v = late(1)?
+            return Ok(v)
+        }
+        return Ok(total)
+    }
+
+    clause walk(steps: List<pledge(Int) -> Result<Int, StepError>>, x: Int) -> Result<Int, StepError> {
+        let mut sum = 0
+        for step in steps {
+            sum = sum + step(x)?
+        }
+        return Ok(sum)
+    }
+}

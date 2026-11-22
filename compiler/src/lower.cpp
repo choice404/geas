@@ -78,11 +78,38 @@ TyId TypeLowering::lower(TypeId type, std::int64_t lo, std::int64_t hi) {
     if (const auto* named = std::get_if<NamedType>(&node)) {
         return lowerNamed(*named, lo, hi);
     }
-    // The pledge type pledge(T, ...) -> R parses, so the spelling stays
-    // reserved, but pledge values are left out of this version of the
-    // language, so the type is refused wherever it appears
-    emit(lo, hi, std::string{pledgeValueFault});
-    return types_.unknown();
+    return lowerPledge(std::get<PledgeType>(node), lo, hi);
+}
+
+// A pledge value binds a signed instance to one of its pledges, so like the
+// instance it holds it never crosses the boundary. Inside a body it lowers
+// to the structural pledge type, its params in order and its return held to
+// the pledge return rule. The params and the return are a pledge's own
+// signature, so they lower as the boundary positions they are
+TyId TypeLowering::lowerPledge(const PledgeType& pledge, std::int64_t lo, std::int64_t hi) {
+    const bool wasABIPosition = isABIPosition;
+    isABIPosition = true;
+    std::vector<TyId> params;
+    for (const TypeId param : pledge.params) {
+        params.push_back(lower(param, lo, hi));
+    }
+    const TyId ret = lower(pledge.ret, lo, hi);
+    isABIPosition = wasABIPosition;
+    const TyId type = types_.pledge(std::move(params), ret);
+    if (isABIPosition) {
+        emit(lo, hi, "pledge type " + quoted(types_.render(type)) + " " +
+                         std::string{pledgeBoundaryFault});
+        return types_.unknown();
+    }
+    const TyKind kind = types_.kindOf(ret);
+    const bool isAllowed = kind == TyKind::Result || kind == TyKind::Option ||
+                           kind == TyKind::Unit || kind == TyKind::Bytes || kind == TyKind::Unknown;
+    if (!isAllowed) {
+        emit(lo, hi, "pledge type " + quoted(types_.render(type)) +
+                         " must return Result, Option, or Unit, or a Bytes value");
+        return types_.unknown();
+    }
+    return type;
 }
 
 std::vector<TyId> TypeLowering::lowerParams(const std::vector<Field>& params, std::int64_t lo,

@@ -199,8 +199,8 @@ CValue CEmitter::genVariant(const Expr& expr, std::string_view name,
 }
 
 // A member read: a record field lifts out of its slot by declaration index,
-// a vow reads through the instance that carries it. A pledge read off an
-// instance, the first class pledge value, has no lowering
+// a vow reads through the instance that carries it, and a pledge read off an
+// instance is the first class pledge value
 CValue CEmitter::genMember(const Expr& expr, const MemberExpr& member) {
     if (std::optional<CValue> prior = genPriorRead(expr, member)) {
         return *prior;
@@ -217,6 +217,10 @@ CValue CEmitter::genMember(const Expr& expr, const MemberExpr& member) {
         return copyOut(CValue{std::move(value), field->type});
     }
     if (kindOf(base.type) == TyKind::Contract) {
+        const ContractDecl* contract = lookup_.contractOf(base.type);
+        if (lookup_.resolved().findPledge(contract, member.name) != nullptr) {
+            return genInstancePledgeValue(expr, member, base);
+        }
         return genInstanceVow(expr, member, base);
     }
     unsupportedAt(expr, joined("member access '.", member.name, "' in a pledge body"));
@@ -230,7 +234,7 @@ CValue CEmitter::genInstanceVow(const Expr& expr, const MemberExpr& member, cons
     const MemberEntry* entry =
         contract == nullptr ? nullptr : lookup_.resolved().member(contract, member.name);
     if (entry == nullptr || entry->kind() != MemberKind::Vow) {
-        unsupportedAt(expr, "a first class pledge value in a pledge body");
+        unsupportedAt(expr, joined("member access '.", member.name, "' on this instance"));
         return badValue();
     }
     const std::string borrowed = freshName();

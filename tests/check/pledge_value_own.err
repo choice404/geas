@@ -1,0 +1,2 @@
+pledge 'pack' is fulfilled through a signed instance, so a pledge value is taken off one as 'instance.pack'
+pledge 'ship' is fulfilled through a signed instance, so a pledge value is taken off one as 'instance.ship'

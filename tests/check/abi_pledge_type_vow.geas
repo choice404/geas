@@ -1,5 +1,5 @@
-// A vow of pledge type, refused: pledge values are not part of this version
-// of the language.
+// A vow of pledge type, refused: a vow is locked at sign and rides the park
+// row, and a pledge value holds a signed instance, which never crosses.
 
 contract Gate {
     vow step: pledge(Int) -> Unit

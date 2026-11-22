@@ -1,0 +1,35 @@
+// A pledge value in a clause signature, as a parameter and as the return,
+// where the value never leaves the module. The clause calls the value it
+// received and hands back the one it picked
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open(n: Int) -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let p = choose(s, n)
+        return run(p, n)
+    }
+
+    clause choose(s: Steps, n: Int) -> pledge(Int) -> Result<Int, StepError> {
+        if n > 3 {
+            return s.twice
+        }
+        return s.add
+    }
+
+    clause run(step: pledge(Int) -> Result<Int, StepError>, n: Int) -> Result<Int, StepError> {
+        let v = step(n)?
+        return Ok(v + 1)
+    }
+}

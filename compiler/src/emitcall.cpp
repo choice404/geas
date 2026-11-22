@@ -4,8 +4,8 @@
 // status, park, and partial operations on a signed instance, and a signal
 // delivered through one. An instance value is the internal GEAS_TY_INSTANCE
 // handle in as.box, the one exception to value semantics: a let or a bind
-// copies the handle, not the contract.
-// A call through a first class pledge value stays a named build error
+// copies the handle, not the contract. A call through a first class pledge
+// value lives in emitpledgevalue.cpp
 #include "emitc.hpp"
 #include "emittext.hpp"
 
@@ -34,6 +34,12 @@ CValue CEmitter::genCall(const Expr& expr, const CallExpr& call) {
         if (kindOf(base.type) == TyKind::Contract) {
             return genInstanceCall(expr, call, *member, base);
         }
+        unsupportedAt(expr, "a call in a pledge body");
+        return badValue();
+    }
+    const CValue value = genExpr(call.callee, TyId{});
+    if (kindOf(value.type) == TyKind::Pledge) {
+        return genPledgeValueCall(call, value);
     }
     unsupportedAt(expr, "a call in a pledge body");
     return badValue();

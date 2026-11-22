@@ -77,6 +77,22 @@ bool CourseBuilder::hasContractType(TyId type) const {
     return false;
 }
 
+bool CourseBuilder::hasPledgeType(TyId type) const {
+    if (!type.isSet()) {
+        return false;
+    }
+    const TyNode& node = checked_.types.node(type);
+    if (node.kind == TyKind::Pledge) {
+        return true;
+    }
+    for (const TyId argument : node.args) {
+        if (hasPledgeType(argument)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 CourseSlotId CourseBuilder::addSlot(TyId type, CourseSlotKind kind, std::string name,
                                     bool isMutable) {
     const CourseSlotId slot{static_cast<std::int32_t>(course_.slots.size())};
@@ -86,6 +102,11 @@ CourseSlotId CourseBuilder::addSlot(TyId type, CourseSlotKind kind, std::string 
     if (hasContractType(type) && error_.empty()) {
         error_ = "geas: a course temporary cannot hold a contract instance in its frame; signing another contract and holding its instance in a course "
                  "is not allowed";
+    }
+    if (hasPledgeType(type) && error_.empty()) {
+        error_ = "geas: a course temporary cannot hold a pledge value; the course frame rides the "
+                 "park row, which has no encoding for one, so use a pledge value inside one "
+                 "expression with no suspending operation or match after it, or inside a clause";
     }
     course_.slots.push_back(CourseSlot{slot, std::move(name), type, kind, isMutable});
     return slot;

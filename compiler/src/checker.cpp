@@ -97,6 +97,11 @@ void Checker::declare(const std::string& name, TyId type, bool isMutable) {
                    "a composite; signing another contract and holding its instance in a course "
                    "is not allowed");
     }
+    if (isInCourse_ && hasPledgeType(type)) {
+        emitInBody("course local " + quoted(name) + " cannot hold a pledge value, even inside a "
+                   "composite; every course local rides the park row, which has no encoding for "
+                   "one, so use the value inside one expression or inside a clause");
+    }
     scopes_.back().insert_or_assign(name, Binding{type, isMutable});
 }
 

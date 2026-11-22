@@ -1,0 +1,6 @@
+// A provisional clause signature is a boundary position, so a pledge type
+// is refused there the way a contract type is
+
+provisional clause Hooks {
+    clause hook(step: pledge(Int) -> Unit) -> Int
+}

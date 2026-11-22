@@ -1,5 +1,5 @@
 // A pledge type nested inside a pledge's return is refused as a bare one
-// is: pledge values are not part of this version of the language.
+// is: a pledge's return crosses the boundary at every depth.
 
 contract Gate {
     pledge handles() -> Option<List<pledge(Int) -> Unit>>

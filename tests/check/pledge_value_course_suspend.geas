@@ -1,0 +1,28 @@
+// A pledge value that one expression of a course would hold across a
+// suspending operation, refused when the course lowers: the value would
+// wait in a hidden frame slot while the pledge call parks the frame
+
+contract Helper {
+    pledge ping(x: Int) -> Result<Int, Int> {
+        return Ok(x + 1)
+    }
+}
+
+contract Flow {
+    pledge go(x: Int) -> Result<Int, Int> {
+        return Ok(x)
+    }
+
+    clause pick() -> pledge(Int) -> Result<Int, Int> {
+        let h = Helper.sign()
+        return h.ping
+    }
+
+    clause drive(step: pledge(Int) -> Result<Int, Int>, x: Int) -> Result<Int, Int> {
+        return step(x)
+    }
+
+    course {
+        let b = drive(pick(), go(1)?)?
+    }
+}

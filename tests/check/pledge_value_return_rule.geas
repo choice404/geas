@@ -1,0 +1,19 @@
+// A pledge type holds to the pledge return rule, and its params and return
+// are a pledge's own signature, so a contract type inside one is refused
+
+contract Vault {
+    pledge ping() -> Result<Int, Int> {
+        return Ok(7)
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Int, Int> {
+        let p: pledge(Int) -> Int = probe()
+        return Ok(1)
+    }
+
+    clause probe() -> pledge(Vault) -> Unit {
+        return probe()
+    }
+}

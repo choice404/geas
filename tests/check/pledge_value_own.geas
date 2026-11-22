@@ -1,0 +1,28 @@
+// A pledge value is taken off a signed instance, never off the instance a
+// body runs against: the bare name of one of the contract's own pledges,
+// loose or inside a subcontract, is refused as a value the way calling it
+// by bare name is, and the diagnostic names the instance form
+
+ShipError is either Late or Lost
+
+contract Depot {
+    pledge pack(n: Int) -> Result<Int, ShipError> {
+        return Ok(n)
+    }
+
+    subcontract Delivery {
+        pledge ship(n: Int) -> Result<Int, ShipError> {
+            return Ok(n + 1)
+        }
+    }
+
+    pledge all(n: Int) -> Result<Int, ShipError> {
+        let steps = List<pledge(Int) -> Result<Int, ShipError>>(pack, ship)
+        return Ok(len(steps))
+    }
+
+    clause first() -> Int {
+        let step = pack
+        return 1
+    }
+}

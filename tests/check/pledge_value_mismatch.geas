@@ -1,0 +1,37 @@
+// Pledge types agree structurally, param for param and on the return. A
+// value of another signature is refused at a let annotation and at a clause
+// argument, and an argument of the wrong type at the call
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Other {
+    pledge name(x: String) -> Result<Int, StepError> {
+        return Ok(1)
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let o = Other.sign()
+        let p: pledge(Int) -> Result<Int, StepError> = o.name
+        let r = run(o.name)
+        let q = s.add
+        let v = q("one")
+        return Ok(1)
+    }
+
+    clause run(step: pledge(Int) -> Result<Int, StepError>) -> Int {
+        return 1
+    }
+}

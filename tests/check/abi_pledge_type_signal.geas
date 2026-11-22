@@ -1,5 +1,5 @@
-// A pledge type in a signal parameter, refused: pledge values are not part
-// of this version of the language.
+// A pledge type in a signal parameter, refused: a signal payload crosses
+// the boundary and rides the park row.
 
 contract Gate {
     signal handed(step: pledge(Int) -> Unit)

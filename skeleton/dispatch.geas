@@ -1,0 +1,58 @@
+// The dispatch skeleton: first class pledge values. Dispatch holds three
+// step pledges the host binds, each under a retry term. Relay signs a
+// Dispatch inside its own body, takes the steps off that instance as pledge
+// values, and hands them to a clause as a list. The clause calls each step
+// through its value, and that call is the call on the instance: the gate,
+// the retries, the latch, and the checked boundary are the ones a host
+// fulfillment meets, so a step answering Busy is tried again on its own term
+// and a step that stays Busy ends the walk through '?'.
+//
+// forward answers what the walk answered, and settle answers whether the
+// walk landed and which steps latched broken on the Dispatch, so a host
+// reads the latches the values made. Both break the instance they signed
+// before they answer.
+
+StepError is either Busy or Failed(reason: String)
+
+contract Dispatch {
+    pledge fetch(job: Int) -> Result<Int, StepError>
+        retry 3 every 50ms on Busy
+    pledge shape(job: Int) -> Result<Int, StepError>
+        retry 3 every 50ms on Busy
+    pledge store(job: Int) -> Result<Int, StepError>
+        retry 1 every 50ms on Busy
+}
+
+contract Relay {
+    pledge forward(job: Int) -> Result<Int, StepError> {
+        let dispatch = Dispatch.sign()
+        let answer = drive(steps(dispatch), job)
+        dispatch.break()
+        return answer
+    }
+
+    pledge settle(job: Int) -> Result<Tuple<String, List<String>>, StepError> {
+        let dispatch = Dispatch.sign()
+        let answer = drive(steps(dispatch), job)
+        let walked = dispatch.partial()
+        dispatch.break()
+        let state = match answer {
+            Ok(_) -> "landed"
+            Err(_) -> "stopped"
+        }
+        return Ok(Tuple<String, List<String>>(state, walked.broken))
+    }
+
+    clause steps(dispatch: Dispatch) -> List<pledge(Int) -> Result<Int, StepError>> {
+        return List<pledge(Int) -> Result<Int, StepError>>(dispatch.fetch, dispatch.shape,
+            dispatch.store)
+    }
+
+    clause drive(steps: List<pledge(Int) -> Result<Int, StepError>>, job: Int) -> Result<Int, StepError> {
+        let mut value = job
+        for step in steps {
+            value = step(value)?
+        }
+        return Ok(value)
+    }
+}

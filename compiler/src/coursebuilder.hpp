@@ -31,6 +31,7 @@ private:
     CourseSlotId lookup(const std::string& name) const;
     ExprId capture(ExprId expression);
     bool hasContractType(TyId type) const;
+    bool hasPledgeType(TyId type) const;
     CourseLabelId newLabel();
     std::uint32_t newStep(CourseStepKind kind, bool hasQuestion = false);
     CourseStep& step(std::uint32_t number);

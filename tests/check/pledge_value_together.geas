@@ -1,0 +1,26 @@
+// A together block holds single calls of the contract's own pledges and
+// nothing else, so a call through a pledge value is refused there
+
+contract Helper {
+    pledge ping(x: Int) -> Result<Int, Int> {
+        return Ok(x + 1)
+    }
+}
+
+contract Flow {
+    pledge go(x: Int) -> Result<Int, Int> {
+        return Ok(x)
+    }
+
+    clause pick() -> pledge(Int) -> Result<Int, Int> {
+        let h = Helper.sign()
+        return h.ping
+    }
+
+    course {
+        together {
+            let a = go(1)?
+            let b = pick()(2)?
+        }
+    }
+}

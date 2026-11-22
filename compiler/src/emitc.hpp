@@ -320,6 +320,11 @@ private:
     std::string genVowBindings(const CallExpr& call, const ContractDecl& contract);
     CValue genResume(const Expr& expr, const CallExpr& call, const ContractDecl& contract);
     CValue genInstanceHandle(std::string_view instance, const ContractDecl& contract);
+
+    // The first class pledge value, emitpledgevalue.cpp
+    CValue genPledgeValue(std::string_view handle, const PledgeDecl& pledge);
+    CValue genInstancePledgeValue(const Expr& expr, const MemberExpr& member, const CValue& base);
+    CValue genPledgeValueCall(const CallExpr& call, const CValue& callee);
     CValue genPledgeCall(const Expr& expr, const CallExpr& call, const MemberExpr& callee,
                          const CValue& base);
     CValue genBreakCall(const CValue& base);

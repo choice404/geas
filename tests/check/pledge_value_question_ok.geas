@@ -1,0 +1,36 @@
+// A '?' on the answer of a pledge value call propagates the Err the way it
+// does on a call on the instance, and an Option returning pledge carries
+// None through an Option returning clause
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Lookup {
+    pledge find(key: String) -> Option<Int> {
+        return Option<Int>(len(List<String>(key)))
+    }
+}
+
+contract Gate {
+    pledge open(n: Int) -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let step = s.add
+        let v = step(n)?
+        return Ok(v)
+    }
+
+    clause probe(l: Lookup) -> Option<Int> {
+        let find = l.find
+        let v = find("k")?
+        return Option<Int>(v + 1)
+    }
+}

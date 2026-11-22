@@ -5,7 +5,7 @@
 # two session wrappers.
 #
 # The goldens in compiler/tests/codegen pin that text for a few
-# representative programs, six from skeleton and the ones in
+# representative programs, eight from skeleton and the ones in
 # compiler/tests/codegen/src, which cover what the skeleton leaves thin, the
 # build errors included. Beside the files each command wrote sits a .log,
 # its exit code over its stderr. The workflow goldens in
@@ -54,7 +54,7 @@ cd "$ROOT"
 
 GEAS="${GEAS:-$ROOT/target/bin/geas}"
 GOLDEN_DIR="$ROOT/compiler/tests/codegen"
-GOLDEN_SOURCES="$(printf 'skeleton/%s.geas ' hello payment ledger lang main_demo std_user boundary_host)
+GOLDEN_SOURCES="$(printf 'skeleton/%s.geas ' hello payment ledger lang main_demo std_user boundary_host dispatch)
 $(cd "$ROOT" && ls compiler/tests/codegen/src/*.geas)"
 OUT_DIR="target/geas-out"
 WORKFLOW_DIR="$ROOT/compiler/tests/codegen/workflow"
@@ -64,7 +64,7 @@ COURSE_DIR="$ROOT/compiler/tests/codegen/course"
 COURSE_SOURCES="$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions)
 $(cd "$ROOT" && ls compiler/tests/codegen/course/src/*.geas)
 $(printf 'tests/check/%s.geas ' course_ok time_ok course_nested_ok course_together_ok course_local_ok course_body_context_ok \
-    vow_composite_ok)"
+    vow_composite_ok pledge_value_course_ok)"
 
 # The courses of tests/course whose build stops before any module C, held
 # by the syntax check to that one fault instead; every course there builds
@@ -90,7 +90,9 @@ TREE_SYNTAX_STEMS="order_course order_course_v2 cart cart_v2"
 # The accepted programs of tests/check with no workflow construct in them,
 # which pin nothing the goldens above do not
 PLAIN_SOURCES="abi_clause_ok incorporate misc payment requirements std_user
-store_ledger sub_transactional_ok attribute_name sizes req_forty req_worst_case bytes bytes_shadow process"
+store_ledger sub_transactional_ok attribute_name sizes req_forty req_worst_case bytes bytes_shadow process
+pledge_value pledge_value_local_ok pledge_value_clause_ok pledge_value_list_ok
+pledge_value_cross_ok pledge_value_question_ok"
 
 if [ ! -x "$GEAS" ]; then
     echo "[codegen] no geas binary at $GEAS, run make compiler first" >&2

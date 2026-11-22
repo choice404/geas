@@ -1,0 +1,23 @@
+// A pledge value is a binding to call, not a value to compare, alone or
+// inside a composite
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Bool, StepError> {
+        let s = Steps.sign()
+        let same = s.add == s.add
+        let lists = List<pledge(Int) -> Result<Int, StepError>>(s.add) != List<pledge(Int) -> Result<Int, StepError>>()
+        return Ok(same)
+    }
+}

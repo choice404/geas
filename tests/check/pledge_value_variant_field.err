@@ -1,0 +1,1 @@
+pledge type 'pledge(Int) -> Unit' cannot cross the contract boundary; a pledge value holds a signed instance

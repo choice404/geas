@@ -1,0 +1,27 @@
+// A course local of pledge type, bare or inside a composite, refused: every
+// course local is a frame slot, and the frame rides the park row across
+// each suspending operation
+
+contract Helper {
+    pledge ping(x: Int) -> Result<Int, Int> {
+        return Ok(x + 1)
+    }
+}
+
+contract Flow {
+    pledge go(x: Int) -> Result<Int, Int> {
+        return Ok(x)
+    }
+
+    clause pick() -> pledge(Int) -> Result<Int, Int> {
+        let h = Helper.sign()
+        return h.ping
+    }
+
+    course {
+        let step = pick()
+        go(1)?
+        let held = List<pledge(Int) -> Result<Int, Int>>(pick())
+        sleep 1s
+    }
+}

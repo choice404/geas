@@ -1,0 +1,23 @@
+// A call through a pledge value takes exactly the pledge's arguments
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let p = s.add
+        let a = p()
+        let b = p(1, 2)
+        return Ok(1)
+    }
+}

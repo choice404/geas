@@ -136,6 +136,7 @@ std::string_view EmitLookup::tagOf(TyId type) const {
         case TyKind::Option: return "GEAS_TY_OPTION";
         case TyKind::Result: return "GEAS_TY_RESULT";
         case TyKind::Contract: return "GEAS_TY_INSTANCE";
+        case TyKind::Pledge: return "GEAS_TY_PLEDGE_REF";
         default: break;
     }
     const std::optional<GlobalKind> kind = namedKind(type);

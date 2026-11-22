@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/pledge_values.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // The first class pledge value as module C. A value is a GEAS_TY_PLEDGE_REF
+  ^

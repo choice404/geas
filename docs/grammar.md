@@ -143,9 +143,10 @@ The fixed representations, identical on every target:
 ## Types
 
 ```text
-Type       ::= NamedType | TupleType
+Type       ::= NamedType | TupleType | PledgeType
 NamedType  ::= IDENT [ "<" Type { "," Type } ">" ]
 TupleType  ::= "Tuple" "<" Type { "," Type } ">"
+PledgeType ::= "pledge" "(" [ Type { "," Type } ] ")" "->" Type
 ```
 
 The builtin named types are `Int`, `UInt`, `Float`, `Bool`, `Byte`, `Char`, `String`, `Bytes`, `Unit`, `Duration`, `Time`, `List<T>`, `Map<K, V>`, `Option<T>`, `Result<T, E>`, and `Tuple<...>`. Type arguments belong to the builtin composites only. A user declaration does not take type parameters. Every instantiation is monomorphized, and only instantiations reachable from a pledge signature get an ABI descriptor.
@@ -169,6 +170,8 @@ Two `Duration` values or two `Time` values compare with `==`, `!=`, `<`, `<=`, `
 Every other type name has to be declared: a record, a sum, a schema's row, or a contract. A name nothing declares is a compile error wherever an annotation spells it, `unknown type 'Strng'`, so a typo never turns into a type that takes any value. The one name the compiler brings in with no declaration behind it is `StoreError`, the `Err` side of every Store answer.
 
 A contract name used as a type denotes a signed instance, and an instance never crosses the boundary. A contract type is therefore rejected anywhere a value would cross it: a pledge, remedy, or signal parameter or return, a vow, a record or sum field, and a provisional clause signature, at any nesting depth. Clause parameters, clause returns, and local bindings may carry contract types freely, since they never leave the module.
+
+`pledge(T, ...) -> R` is the type of a pledge value, a signed instance bound to one of its pledges, so it follows the contract type: it is rejected at every one of those boundary positions at any depth, with `pledge type 'pledge(Int) -> Unit' cannot cross the contract boundary; a pledge value holds a signed instance`, and carried freely by clause signatures, local bindings, and the generic constructors of a body. Its params and return are a pledge's own signature, so they are boundary positions themselves, and its return holds to the pledge return rule, `Result`, `Option`, `Unit`, or `Bytes`. Two pledge types are the same type when their params and returns are.
 
 ## Program structure
 
@@ -285,7 +288,7 @@ Semantic notes.
 - A pledge with a `Block` is implemented in Geas. A pledge without one is abstract: it must be bound to a foreign symbol through `[abi: ..., symbol: ...]` or bound by the host through the runtime before the contract signs. Signing with an unbound pledge is an error.
 - A vow initializer is a constant of the vow type: a literal, a unary minus in front of a number or a duration included, `vow retries: Int = -1` or `vow grace: Duration = 30m`, or a composite built of constants alone, a record literal, a sum variant bare or applied, `Some`, `None`, `Ok`, `Err`, `Unit`, a list or tuple literal, `List<T>(..)`, `Tuple<..>(..)`, `Option<T>(..)`, `Result<T, E>(..)`, and the empty `Map<K, V>()`. Anything else, `1 + 2`, a call, or another vow's name, is `vow 'NAME' initializer must be a constant literal or a composite of them`. A vow without an initializer must be supplied at sign time. The productions are the ones `Expr` already has; composite vows add no syntax.
 - A vow takes any type a value crossing the boundary takes, a scalar, `String`, `Bytes`, `Duration`, `Time`, a record, a sum, a `List`, a `Map`, a `Tuple`, an `Option`, a `Result`, or `Unit`, nested to any depth. A contract type and a pledge type are refused, the way they are at every crossing. A vow is read only all the way down: assigning to it, to a field of it, or to an element of it is `vow 'NAME' is never assignable; copy it with 'mut(...)'`, and the copy `mut(NAME)` takes is an ordinary mutable value.
-- Clauses are not first class. A clause is callable by bare name only inside its own contract.
+- Clauses are not first class. A clause is callable by bare name only inside its own contract. A pledge is, as a pledge value taken off a signed instance, see Calls and contract operations.
 - Subcontracts do not nest. An anonymous subcontract cannot be named in a `requirements` block.
 - A subcontract holds at least one pledge or signal. It is fulfilled when every member inside it is, so an empty one would never be, and the checker refuses it.
 - A `schema` names a table and its columns for a store-backed contract. A column type is one of the seven scalars a flat row holds, `Int`, `UInt`, `Float`, `Bool`, `Byte`, `Char`, or `String`; a composite column type is a type error. The first column is the schema's primary key. A contract may declare more than one schema, one per table it touches, and the schema is vow shaped: it joins the shape hash and locks at sign. A contract that declares at least one schema is store-backed and must carry a `dsn` vow, or the sign fails unbound.
@@ -646,11 +649,13 @@ let result = payment.validate_card(my_card)
 - `instance.pledge_name(args)` fulfills that pledge and returns exactly the pledge's declared type. A pledge that is not yet eligible under its `after`, or has lapsed, faults the body with the state status.
 - `instance.signal_name(args)` delivers that signal and returns `Unit`; a refusal faults the body.
 - `instance.vow_name` reads a locked vow through the instance, typed as the vow's declared type, an independent copy the way every read is. A vow is read, never called.
+- `instance.pledge_name` with no call is a pledge value, typed `pledge(T, ...) -> R` from the pledge's signature, and it is the one form that makes one. The bare name of one of the contract's own pledges, loose or in a subcontract, is no value outside a course, `pledge 'NAME' is fulfilled through a signed instance, so a pledge value is taken off one as 'instance.NAME'`, so a body never reenters the instance it runs on through a value. `value(args)` calls through it, and the call is `instance.pledge_name(args)` exactly: the same gate, terms, latch, checked boundary, copy home, and `?`. A value is never compared with `==` or `!=`, alone or inside a composite. A contract with a `course` runs its own pledges, so none of them is taken as a value off an instance, and in an `amends` value no pledge is.
 - `instance.break()` tears the contract down and returns `Unit`. A contract still Signed or Partial runs its due remedies first. Every later fulfillment on it returns the broken contract error.
 - `instance.status()` returns the state's canonical spelling as a `String`: `"Unsigned"`, `"Signed"`, `"Fulfilled"`, `"Partial"`, `"Remedying"`, or `"Broken"`.
 - `instance.park(dsn, key)` writes the instance's durable state into the store behind `dsn` under `key` and returns `Unit`; parking is a write, not an ending, and the instance stays live. A park mid walk, an open transactional episode, an unwaited future, or a retry waiting out its delay, faults the body, the same refusals the C surface answers.
 - `instance.partial()` returns the `PartialResult`, a builtin record every program carries without declaring it: `state: String`, `fulfilled: List<String>`, `pending: List<String>`, `broken: List<String>`, the name lists in the runtime's insertion order. It is an ordinary record value, its fields read like any record's, and the copy is independent the way every read is. The `Err` payloads, the lapse flags, and the remedy outcomes stay on the C surface, because their types vary per item and a record field carries one. Declaring your own `PartialResult` collides with the builtin and is an error.
 - A clause is called by bare name, `format_message(msg)`, and only from inside its own contract. Inside a course, so is a pledge of the same contract.
+- Inside a course a pledge value lives within one expression, an argument or a callee called at once. A course local of pledge type is `course local 'NAME' cannot hold a pledge value`, and an expression that would hold a value across a suspending operation or a match is refused when the course lowers, since every frame slot rides the park row. A call through a value inside `together` is refused like any other non pledge statement there.
 
 The member spellings `sign`, `resume`, `break`, `status`, `park`, and `partial` belong to the lifecycle; a pledge under one of those names is unreachable through an instance and its own spelling should step aside.
 
@@ -742,4 +747,3 @@ Kept out so the surface stays small. Each one has a reserved spelling or a state
 - A `Time` literal. A point in time comes from the host or from `now()`.
 - An async fulfillment surface in the language. The runtime API is shaped for it, the language keeps the synchronous call form.
 - Provisional clauses requiring pledges. Today they require clauses only, which makes them internal code sharing, not a public interface.
-- First class pledge values. The type `pledge(T, ...) -> R` and a bare `instance.pledge_name` with no call both parse, so the spelling stays reserved, but the checker refuses either wherever it appears with `pledge values are not part of this version of the language`. Call the pledge on its instance instead.

@@ -155,6 +155,22 @@ bool Checker::hasContractType(TyId type) const {
     return false;
 }
 
+bool Checker::hasPledgeType(TyId type) const {
+    if (!type.isSet()) {
+        return false;
+    }
+    const TyNode& node = types_.node(type);
+    if (node.kind == TyKind::Pledge) {
+        return true;
+    }
+    for (const TyId argument : node.args) {
+        if (hasPledgeType(argument)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 namespace {
 
 std::string togetherExpressionName(const Ast& ast, ExprId expression) {

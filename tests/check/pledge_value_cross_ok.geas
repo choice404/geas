@@ -1,0 +1,30 @@
+// A pledge value bound to another contract's instance signed in the body,
+// handed across clauses, and called after the vow read on the same
+// instance. Two instances of one contract give values of one type
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open(n: Int) -> Result<Int, StepError> {
+        let first = Steps.sign()
+        let second = Steps.sign()
+        let steps = List<pledge(Int) -> Result<Int, StepError>>(first.add, second.add)
+        let mut total = 0
+        for step in steps {
+            total = total + step(n)?
+        }
+        first.break()
+        second.break()
+        return Ok(total)
+    }
+}

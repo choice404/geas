@@ -1,0 +1,2 @@
+pledge type 'pledge(Int) -> Int' must return Result, Option, or Unit, or a Bytes value
+contract type 'Vault' cannot cross the contract boundary

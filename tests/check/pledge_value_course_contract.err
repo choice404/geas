@@ -1,0 +1,3 @@
+contract 'Flow' is driven by its course; pledge 'go' cannot be taken as a value
+pledge 'go' is not a value; call it
+pledge 'go' is fulfilled through a signed instance, so a pledge value is taken off one as 'instance.go'

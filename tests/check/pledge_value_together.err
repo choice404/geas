@@ -1,0 +1,1 @@
+together holds only single calls of this contract's own pledges; found a let initializer (a member or value call)

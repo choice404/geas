@@ -1,0 +1,32 @@
+// A course uses a pledge value inside one expression, where no suspending
+// operation follows it: a clause hands back a value bound to an instance it
+// signed, and the course passes it on or calls it at once. Neither value
+// lands in a course local, so the frame never holds one
+
+contract Helper {
+    pledge ping(x: Int) -> Result<Int, Int> {
+        return Ok(x + 1)
+    }
+}
+
+contract Flow {
+    pledge go(x: Int) -> Result<Int, Int> {
+        return Ok(x)
+    }
+
+    clause pick() -> pledge(Int) -> Result<Int, Int> {
+        let h = Helper.sign()
+        return h.ping
+    }
+
+    clause drive(step: pledge(Int) -> Result<Int, Int>, x: Int) -> Result<Int, Int> {
+        return step(x)
+    }
+
+    course {
+        let a = go(1)?
+        let b = drive(pick(), a)?
+        let c = pick()(b)?
+        go(c)?
+    }
+}

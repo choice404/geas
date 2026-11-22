@@ -1,5 +1,5 @@
-// A pledge type in a pledge parameter: pledge values are not part of this
-// version of the language, so the type is refused here as everywhere.
+// A pledge type in a pledge parameter, refused: the argument crosses the
+// boundary, and a pledge value holds a signed instance, which never does.
 
 contract Vault {
     pledge ping() -> Result<Int, Int>

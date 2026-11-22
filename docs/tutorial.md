@@ -1157,6 +1157,65 @@ shows an `amends 1` block widening the window with `prior.basket.owner`.
 `make test-cart` runs the C host under the sanitizers, and
 `interop/python/demo_cart.py` walks the same cart from Python.
 
+## 17. Pledges as values
+
+Now sometimes the thing you want to pass around is not data at all, it is a
+step. Say a job runs through fetch, shape, and store, and you want one clause
+that walks any list of steps, retries and all, instead of three copies of the
+same loop. So you hand it the pledges themselves. A pledge named on an
+instance without a call is a value, the instance bound to that one pledge,
+and calling the value is calling the pledge. `skeleton/dispatch.geas`:
+
+```text
+contract Dispatch {
+    pledge fetch(job: Int) -> Result<Int, StepError>
+        retry 3 every 50ms on Busy
+    pledge shape(job: Int) -> Result<Int, StepError>
+        retry 3 every 50ms on Busy
+    pledge store(job: Int) -> Result<Int, StepError>
+        retry 1 every 50ms on Busy
+}
+
+contract Relay {
+    pledge forward(job: Int) -> Result<Int, StepError> {
+        let dispatch = Dispatch.sign()
+        let answer = drive(steps(dispatch), job)
+        dispatch.break()
+        return answer
+    }
+
+    clause steps(dispatch: Dispatch) -> List<pledge(Int) -> Result<Int, StepError>> {
+        return List<pledge(Int) -> Result<Int, StepError>>(dispatch.fetch, dispatch.shape,
+            dispatch.store)
+    }
+
+    clause drive(steps: List<pledge(Int) -> Result<Int, StepError>>, job: Int) -> Result<Int, StepError> {
+        let mut value = job
+        for step in steps {
+            value = step(value)?
+        }
+        return Ok(value)
+    }
+}
+```
+
+The value is `dispatch.fetch` with no parentheses, taken off an instance you
+hold; a contract's own pledges by bare name are no value, since a body never
+fulfills the instance it runs on. The type spells the
+params and the return, `pledge(Int) -> Result<Int, StepError>`, and any two
+pledges with the same signature fit it. Notice what `step(value)` does: it is
+exactly `dispatch.fetch(value)`, so fetch answering `Busy` is tried again on
+its own retry term, it latches on the instance like any fulfillment, and a
+store that stays `Busy` past its one retry latches Broken on the Dispatch and
+the `?` ends the walk with that Err. The value is a binding, not a copy of the contract.
+
+A pledge value lives where a signed instance lives, a local, a clause, a list
+you build, and it never crosses the boundary, so a vow, a record field, or a
+pledge signature of pledge type is refused. A course keeps its frame in the
+park row, so in a course a value lives inside one expression and never in a
+local. `make test-dispatch` runs the C host under the sanitizers, and
+`interop/python/demo_dispatch.py` walks it from Python.
+
 ## Where to go next
 
 - [docs/grammar.md](grammar.md) is the normative language grammar, every rule

@@ -1,5 +1,5 @@
-// A record field of pledge type: pledge values are not part of this
-// version of the language, so the type is refused here as everywhere.
+// A record field of pledge type, refused: a record may cross the boundary,
+// and a pledge value holds a signed instance, which never does.
 
 record Hook {
     step: pledge(Int, String) -> Result<Unit, String>

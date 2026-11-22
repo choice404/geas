@@ -138,10 +138,7 @@ TyId Checker::inferMemberIdent(const Expr& expr, const std::string& name,
             emitAt(expr, "clause " + quoted(name) + " is not a value; call it");
             return unknown();
         case MemberKind::Pledge:
-            emitAt(expr, isInCourse_ ? "pledge " + quoted(name) + " is not a value; call it"
-                                     : "pledge " + quoted(name) +
-                                           " is fulfilled through a signed instance");
-            return unknown();
+            return ownPledgeName(expr, name);
         case MemberKind::Subcontract:
             emitAt(expr, quoted(name) + " is a subcontract, not a value");
             return unknown();
@@ -171,11 +168,26 @@ TyId Checker::inferUndeclaredIdent(const Expr& expr, const std::string& name) {
                      "vows as prior.NAME");
         return unknown();
     }
-    if (isInCourse_ && resolved_.findPledge(contract_, name) != nullptr) {
+    if (contract_ != nullptr) {
+        if (resolved_.findPledge(contract_, name) != nullptr) {
+            return ownPledgeName(expr, name);
+        }
+    }
+    emitAt(expr, "unknown name " + quoted(name));
+    return unknown();
+}
+
+// A bare name of one of the contract's own pledges in value position. A
+// course calls it by name; anywhere else it is fulfilled through a signed
+// instance, and a pledge value is taken off one the same way, never off the
+// instance a body runs against
+TyId Checker::ownPledgeName(const Expr& expr, const std::string& name) {
+    if (isInCourse_) {
         emitAt(expr, "pledge " + quoted(name) + " is not a value; call it");
         return unknown();
     }
-    emitAt(expr, "unknown name " + quoted(name));
+    emitAt(expr, "pledge " + quoted(name) + " is fulfilled through a signed instance, so a "
+                 "pledge value is taken off one as 'instance." + name + "'");
     return unknown();
 }
 
@@ -274,6 +286,12 @@ TyId Checker::inferEquality(const Expr& expr, const BinaryExpr& binary) {
     if (!isCompatible(left, right)) {
         emitAt(expr, typesMessage(operatorHead(binary.op, " needs matching operands; got "), left,
                                   " and ", right));
+        return scalar(TyKind::Bool);
+    }
+    // A pledge value is a binding to call, not a value to compare
+    if (hasPledgeType(left) || hasPledgeType(right)) {
+        emitAt(expr, operatorHead(binary.op, " does not compare pledge values; compare what "
+                                             "they return"));
     }
     return scalar(TyKind::Bool);
 }

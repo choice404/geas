@@ -4,6 +4,43 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.4.0] the step in hand
+
+Geas now holds a pledge as a value. A pledge named on an instance without a
+call is the signed instance bound to that one pledge, typed `pledge(T, ...)
+-> R`, so a clause can take a list of steps and walk them, and a call through the value
+is the call on the instance, the same gate, terms, retries, latch, and checked
+boundary. A pledge value lives where a signed instance lives and never crosses
+the boundary. The frozen surface does not move: no runtime call, header, row,
+or hash changed, `GEAS_TY_PLEDGE_REF` keeps its number, and every contract
+1.3.0 built emits byte for byte what it emitted before.
+
+- accept the pledge type `pledge(T, ...) -> R` in clause signatures, let
+  annotations, and the generic constructors of a body, and type two pledge
+  values alike when their params and returns are the same types
+- take a pledge as a value off a signed instance, `inst.charge`, the spelling
+  the grammar reserved, while a contract's own pledge by bare name stays
+  refused with a pointer to that form, so a body never reenters the instance
+  it runs on through a value
+- call through a value with `p(args)`, lowered in the compiler onto the same
+  `geas_pledge_fulfill_sync` the call on the instance makes, so a value taken
+  before its instance broke answers the way that instance does
+- carry pledge values in lists, maps, tuples, options, and match arms, and
+  refuse `==` and `!=` on them alone or inside a composite
+- refuse a pledge type at every boundary position, a pledge, remedy, or
+  signal signature, a vow, a record or variant field at any depth, and a
+  provisional clause signature, with `pledge type '...' cannot cross the
+  contract boundary`, and refuse a contract or pledge type inside a pledge
+  type's own params and return
+- refuse a pledge value of a contract driven by its course, a course local
+  of pledge type, and an expression of a course that would hold a value
+  across a suspending operation, since the frame rides the park row
+- add `skeleton/dispatch.geas`, whose Relay signs a Dispatch and walks its
+  retrying steps through pledge values off that instance, with the
+  `test-dispatch`, `tsan-dispatch`, and `test-dispatch-python` gates, the
+  front end and codegen goldens for every accepted and refused position, and
+  a standalone program under `tests/bin/run`
+
 ## [v1.3.0] the hand over
 
 Geas now rides a rolling deploy. A bridge server asked to stop with SIGTERM

@@ -1,0 +1,62 @@
+// The first class pledge value as module C. A value is a GEAS_TY_PLEDGE_REF
+// built from an instance handle and the pledge's name, taken off a signed
+// instance, and two instances of one contract give values of one type. It
+// rides a List, an Option, a Tuple, and a Map like any other value, passes
+// into and out of clauses, and a call through it is the synchronous fulfill
+// a call on the instance makes, its answer deep copied home
+
+StepError is either Busy or Failed(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+
+    pledge note() -> Option<Int> {
+        return Option<Int>(1)
+    }
+}
+
+contract Values {
+    pledge run(n: Int) -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let other = Steps.sign()
+        let all = List<pledge(Int) -> Result<Int, StepError>>(s.add, s.twice, other.add)
+        let mut total = 0
+        for step in all {
+            total = total + step(n)?
+        }
+        let picked = choose(s, n)
+        let maybe = Option<pledge(Int) -> Result<Int, StepError>>(picked)
+        let extra = match maybe {
+            Some(step) -> step(1)?
+            None -> 0
+        }
+        let pair = Tuple<pledge(Int) -> Result<Int, StepError>, Int>(s.add, 4)
+        let mut table = Map<String, pledge(Int) -> Result<Int, StepError>>()
+        table["other"] = other.twice
+        let found = match table["other"] {
+            Some(step) -> step(2)?
+            None -> 0
+        }
+        let note = s.note
+        let seen = match note() {
+            Some(v) -> v
+            None -> 0
+        }
+        s.break()
+        other.break()
+        return Ok(total + extra + found + seen)
+    }
+
+    clause choose(s: Steps, n: Int) -> pledge(Int) -> Result<Int, StepError> {
+        if n > 3 {
+            return s.twice
+        }
+        return s.add
+    }
+}

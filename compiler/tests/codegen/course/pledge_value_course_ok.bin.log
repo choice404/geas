@@ -1,0 +1,4 @@
+exit 1
+tests/check/pledge_value_course_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A course uses a pledge value inside one expression, where no suspending
+  ^

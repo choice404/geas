@@ -1,0 +1,28 @@
+// A pledge value in a local: taken off a signed instance with no call,
+// bound with and without a type annotation, and called. The call is the
+// call on the instance, so its type is the pledge's return
+
+StepError is either Flaky or Fatal(reason: String)
+
+contract Steps {
+    pledge add(x: Int) -> Result<Int, StepError> {
+        return Ok(x + 1)
+    }
+
+    pledge twice(x: Int) -> Result<Int, StepError> {
+        return Ok(x * 2)
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Int, StepError> {
+        let s = Steps.sign()
+        let p: pledge(Int) -> Result<Int, StepError> = s.add
+        let q = s.twice
+        let mut r = q
+        r = p
+        let a = p(1)?
+        let b = r(a)?
+        return Ok(b)
+    }
+}

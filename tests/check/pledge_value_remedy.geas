@@ -1,0 +1,9 @@
+// A remedy's return of pledge type, refused like a pledge's own signature
+
+contract Gate {
+    pledge open() -> Result<Unit, Int> {
+        return Ok(Unit)
+    }
+
+    remedy undo for open() -> pledge() -> Unit
+}

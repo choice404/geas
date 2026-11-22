@@ -1,0 +1,4 @@
+// A variant payload of pledge type, refused: a sum is a declared type, and
+// every declared type may cross the boundary at any depth
+
+Handoff is either Empty or Held(step: List<pledge(Int) -> Unit>)

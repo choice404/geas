@@ -23,7 +23,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.3.0";
+constexpr std::string_view versionString = "geas 1.4.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 

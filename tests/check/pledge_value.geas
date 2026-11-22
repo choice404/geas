@@ -1,8 +1,6 @@
-// Pledge values are not part of this version of the language: the pledge
-// type is refused in a clause parameter and a let annotation, where no value
-// crosses the boundary, and a pledge named on an instance without a call is
-// refused as the value it would be. The syntax still parses, so the spelling
-// stays reserved
+// The pledge type is accepted in a clause parameter and a let annotation,
+// where no value crosses the boundary, and a pledge named on an instance
+// without a call is the value that binds the instance to that pledge
 
 contract Vault {
     pledge ping() -> Result<Int, Int> {
@@ -18,6 +16,9 @@ contract Gate {
     }
 
     clause probe(step: pledge() -> Result<Int, Int>) -> Int {
-        return 2
+        return match step() {
+            Ok(v) -> v
+            Err(e) -> e
+        }
     }
 }

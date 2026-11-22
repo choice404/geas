@@ -1,0 +1,27 @@
+// A contract driven by its course runs its own pledges, so none of them is
+// taken as a value off an instance. Its own bare pledge names are no value
+// either, in a body or in the course itself
+
+contract Flow {
+    pledge go(x: Int) -> Result<Int, Int> {
+        return Ok(x)
+    }
+
+    clause own() -> Int {
+        let step = go
+        return 1
+    }
+
+    course {
+        go(1)?
+        let step = go
+    }
+}
+
+contract Gate {
+    pledge open() -> Result<Int, Int> {
+        let f = Flow.sign()
+        let step = f.go
+        return Ok(1)
+    }
+}

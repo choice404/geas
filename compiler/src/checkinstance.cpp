@@ -181,11 +181,8 @@ TyId Checker::instanceMember(const Expr& expr, const MemberExpr& member, TyId ba
         markUse(expr, ExprUse::InstanceVow);
         return vowType(*entry->vow());
     }
-    if (resolved_.findPledge(target, name) != nullptr) {
-        // A pledge named without a call would be a pledge value, which this
-        // version of the language leaves out
-        emitAt(expr, std::string{pledgeValueFault} + "; call " + quoted(name) + " instead");
-        return unknown();
+    if (const PledgeDecl* pledge = resolved_.findPledge(target, name)) {
+        return pledgeValue(expr, *target, *pledge);
     }
     if (resolved_.findSignal(target, name) != nullptr) {
         emitAt(expr, "signal " + quoted(name) + " is delivered with a call, it is not a value");
@@ -193,6 +190,25 @@ TyId Checker::instanceMember(const Expr& expr, const MemberExpr& member, TyId ba
     }
     emitAt(expr, noPledgeFault(*target, entry, name));
     return unknown();
+}
+
+// A pledge named without a call, the first class pledge value: the signed
+// instance bound to that one pledge, typed by the pledge's signature. A
+// contract driven by its course runs its own pledges, so none of them is
+// ever taken as a value
+TyId Checker::pledgeValue(const Expr& expr, const ContractDecl& target, const PledgeDecl& pledge) {
+    if (hasCourse(target)) {
+        emitAt(expr, "contract " + quoted(target.name) + " is driven by its course; pledge " +
+                         quoted(pledge.name) + " cannot be taken as a value");
+        return unknown();
+    }
+    if (isInAmends_) {
+        emitAt(expr, "pledge " + quoted(pledge.name) + " is not a value inside an amends block");
+        return unknown();
+    }
+    markUse(expr, ExprUse::InstancePledgeValue);
+    const CallableSig& sig = pledgeSig(pledge);
+    return types_.pledge(sig.params, sig.ret);
 }
 
 // A member expression given its base already inferred, the value position

@@ -1054,11 +1054,10 @@ inside a pledge body, never a value that crosses the boundary, so nothing a
 foreign host receives can carry an instance it cannot own. See
 [Cross Contract Calls](#cross-contract-calls).
 
-A pledge is called on its instance and never held as a value. The bare
-member `instance.pledge_name` and the type `pledge(Int) -> Unit` still parse,
-so the spelling stays reserved, but pledge values are not part of this
-version of the language and the checker refuses either wherever it appears;
-docs/grammar.md lists it with the rest of what the grammar leaves out.
+A pledge type, `pledge(Int) -> Unit`, follows the contract type, since a
+pledge value holds a signed instance: it is refused at every one of those ABI
+positions at any depth, and a provisional clause signature with them. See
+[Pledge values](#pledge-values).
 
 ---
 
@@ -1223,6 +1222,64 @@ copy of the handle aliases the same instance, and equality is identity. It is
 also the one value that can never cross the C boundary; only its results can. A
 fulfillment issued from inside another fulfillment runs inline on the same
 worker, so nested calls cannot starve the pool.
+
+### Pledge values
+
+A pledge named without a call is a value: the signed instance bound to that
+one pledge. `inst.charge` takes it off an instance a body holds, the one way
+a value is made, so a body never takes one off the instance it runs against;
+the bare name of one of its own pledges stays refused, the way calling it by
+bare name is. Its type is `pledge(T, ...) -> R`, the pledge's params in
+order and its return, and two pledge types agree when their params and
+returns are the same types, whichever contract or pledge the values came
+from.
+
+```text
+contract Dispatch {
+    pledge fetch(job: Int) -> Result<Int, StepError>
+        retry 3 every 50ms on Busy
+    pledge store(job: Int) -> Result<Int, StepError>
+}
+
+contract Relay {
+    pledge forward(job: Int) -> Result<Int, StepError> {
+        let dispatch = Dispatch.sign()
+        let steps = List<pledge(Int) -> Result<Int, StepError>>(dispatch.fetch, dispatch.store)
+        let answer = drive(steps, job)
+        dispatch.break()
+        return answer
+    }
+
+    clause drive(steps: List<pledge(Int) -> Result<Int, StepError>>, job: Int) -> Result<Int, StepError> {
+        let mut value = job
+        for step in steps {
+            value = step(value)?
+        }
+        return Ok(value)
+    }
+}
+```
+
+A call through a value, `step(value)`, is the call on the instance it binds,
+`dispatch.fetch(value)`: it meets the same gate, the same terms and retries, the
+same latch, and the same checked boundary, its answer is copied home the same
+way, and a `?` on it propagates the same way. Copying a value copies the
+binding and shares the instance, the way a copy of the handle does. A value taken off an instance
+that has since broken answers the call the way the instance does. Like the
+instance it holds, a pledge value is never compared, `==` and `!=` refuse it
+alone or inside a composite.
+
+A pledge value lives where a signed instance lives: a local, a clause
+parameter or return, a `List`, `Map`, `Tuple`, or `Option` a body builds,
+and a match arm. It never takes a boundary position, so no host, vow, row, or
+wire message ever meets one. A contract driven by its course runs its own
+pledges, so none of them is taken as a value off an instance. Inside a course a pledge value lives only within one expression, an
+argument to a clause or a callee called at once: every course local is a
+frame slot that rides the park row, so a course local of pledge type is
+refused, and an expression that would hold a value across a suspending
+operation or a match is refused when the course lowers. A `together` block
+holds single calls of the contract's own pledges by name, so a call through
+a value is refused there.
 
 ---
 
@@ -1630,6 +1687,9 @@ lifting one is a tail addition the stability promise already leaves room for.
 
 - A `together` block holds only single calls of the contract's own pledges,
   one call a statement, bound with `let` or not and with or without `?`.
+- A pledge value inside a course lives within one expression and never in a
+  course local, since the frame rides the park row and a pledge value has no
+  encoding there; a clause takes the value further.
 - A host call that waits out another thread's event delivery waits on that
   delivery's hook, so a host thread holding a lock its hook takes does not
   make a fulfill, signal, park, break, release, free, or tick, nor wait on a

@@ -241,6 +241,7 @@ $(eval $(call rt_test,test_store_seam,$(T)/test_store_seam.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_store_seam_fault,$(T)/test_store_seam_fault.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_store_rows,$(T)/test_store_rows.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_cart,$(T)/test_cart.c,asan-ub,-rdynamic -I $(OUT),$(CART_HEADER)))
+$(eval $(call rt_test,test_dispatch,$(T)/test_dispatch.c,asan-ub,-rdynamic))
 
 # Under ThreadSanitizer
 $(eval $(call rt_test,test_thread_tsan,$(T)/test_thread.c,tsan))
@@ -268,6 +269,7 @@ $(eval $(call rt_test,test_amend_saga_tsan,$(T)/test_amend_saga.c,tsan-ckpt,-rdy
 $(eval $(call rt_test,test_store_seam_tsan,$(T)/test_store_seam.c,tsan,-rdynamic))
 $(eval $(call rt_test,test_store_seam_fault_tsan,$(T)/test_store_seam_fault.c,tsan,-rdynamic))
 $(eval $(call rt_test,test_cart_tsan,$(T)/test_cart.c,tsan,-rdynamic -I $(OUT),$(CART_HEADER)))
+$(eval $(call rt_test,test_dispatch_tsan,$(T)/test_dispatch.c,tsan,-rdynamic))
 
 # ---- the compiler ----
 
@@ -364,7 +366,8 @@ WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-c
     test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff \
     test-bind-user test-signal test-workflow-park test-park-inflight test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
-    test-amend-saga test-amend-python test-hardening test-cart test-cart-python
+    test-amend-saga test-amend-python test-hardening test-cart test-cart-python \
+    test-dispatch test-dispatch-python
 TSAN_GATES := tsan tsan-workflow tsan-hardening tsan-process
 CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
     $(WORKFLOW_GATES) $(TSAN_GATES)
@@ -787,6 +790,31 @@ test-cart-python: $(RT_SO) $(MODULE_CART)
 	    echo "[test-cart-python] python3 not found, skipping"; \
 	fi
 
+# First class pledge values end to end: the compiler builds
+# skeleton/dispatch.geas, whose Relay signs a Dispatch, takes its three step
+# pledges off that instance as pledge values, and walks them through a
+# clause. The C host binds the steps, holds a call through a value to the
+# retry term, the latch, and the Err a host call meets, parks and claims a
+# Relay in a fresh runtime, and runs one Relay and many from threads, each
+# walk on a Dispatch of its own, under ASan, LSan, and UBSan here
+# and under ThreadSanitizer in tsan-dispatch. Each run parks into its own
+# mkstemp store named for its pid, so runs side by side never meet.
+MODULE_DISPATCH := $(OUT)/libdispatch.geas.so
+
+dispatch-modules: $(MODULE_DISPATCH)
+
+test-dispatch: $(OUT)/test_dispatch $(MODULE_DISPATCH)
+	./$(OUT)/test_dispatch
+
+# Pledge values from Python: the geas package binds the steps as closures,
+# runs Relay's walks, and reads the latches the values made on the Dispatch.
+test-dispatch-python: $(RT_SO) $(MODULE_DISPATCH)
+	@if command -v python3 >/dev/null 2>&1; then \
+	    python3 interop/python/demo_dispatch.py; \
+	else \
+	    echo "[test-dispatch-python] python3 not found, skipping"; \
+	fi
+
 # Amendment end to end: the compiler builds skeleton/order_course.geas at
 # version 1 and skeleton/order_course_v2.geas at version 2, whose amends 1
 # block reads the recorded shape in skeleton/shapes, plus a version 2 with
@@ -1140,7 +1168,7 @@ tsan-hardening-park: $(OUT)/test_hardening_park_tsan
 # each; soak repeats the ones whose races want many rounds
 TSAN_WORKFLOW := terms remedy cancel handoff bind_user signal workflow_park park_inflight \
     events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
-    cart
+    cart dispatch
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
@@ -1157,6 +1185,7 @@ $(eval $(call tsan_gate,conform,,$(TSAN_CONFORM_ROUNDS)))
 $(eval $(call tsan_gate,store_seam,store-seam-modules))
 $(eval $(call tsan_gate,store_seam_fault,store-seam-modules))
 $(eval $(call tsan_gate,cart,$(CART_MODULES)))
+$(eval $(call tsan_gate,dispatch,$(MODULE_DISPATCH)))
 
 # ---- make soak, the long tail ----
 
@@ -1198,6 +1227,7 @@ $(eval $(call soak_test,tsan-conform,test_conform_tsan,10,$(TSAN_CONFORM_ROUNDS)
 $(eval $(call soak_test,tsan-store-seam,test_store_seam_tsan,20,,store-seam-modules))
 $(eval $(call soak_test,tsan-store-seam-fault,test_store_seam_fault_tsan,20,,store-seam-modules))
 $(eval $(call soak_test,tsan-cart,test_cart_tsan,20,,cart-modules))
+$(eval $(call soak_test,tsan-dispatch,test_dispatch_tsan,20,,dispatch-modules))
 
 # The full fuzz counts and the long reuse case, one run each
 soak-conform: $(OUT)/test_conform
@@ -1813,7 +1843,7 @@ clean:
 	rm -rf target
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan \
-    course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules grpc-venv \
+    course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
     install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
