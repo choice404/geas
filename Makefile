@@ -215,6 +215,7 @@ $(eval $(call rt_test,test_terms,$(T)/test_terms.c,asan-ub))
 $(eval $(call rt_test,test_remedy,$(T)/test_remedy.c,asan-ub))
 $(eval $(call rt_test,test_cancel,$(T)/test_cancel.c,asan-ub))
 $(eval $(call rt_test,test_handoff,$(T)/test_handoff.c,asan-ub))
+$(eval $(call rt_test,test_claim_stall,$(T)/test_claim_stall.c,asan-ub))
 $(eval $(call rt_test,test_bind_user,$(T)/test_bind_user.c,asan-ub))
 $(eval $(call rt_test,test_course,$(T)/test_course.c,asan-ub))
 $(eval $(call rt_test,test_course_park,$(T)/test_course_park.c,asan-ub))
@@ -256,6 +257,7 @@ $(eval $(call rt_test,test_terms_tsan,$(T)/test_terms.c,tsan))
 $(eval $(call rt_test,test_remedy_tsan,$(T)/test_remedy.c,tsan))
 $(eval $(call rt_test,test_cancel_tsan,$(T)/test_cancel.c,tsan))
 $(eval $(call rt_test,test_handoff_tsan,$(T)/test_handoff.c,tsan))
+$(eval $(call rt_test,test_claim_stall_tsan,$(T)/test_claim_stall.c,tsan))
 $(eval $(call rt_test,test_bind_user_tsan,$(T)/test_bind_user.c,tsan))
 $(eval $(call rt_test,test_signal_tsan,$(T)/test_signal.c,tsan))
 $(eval $(call rt_test,test_workflow_park_tsan,$(T)/test_workflow_park.c,tsan))
@@ -364,7 +366,7 @@ STORE_GATES := test-store-unit test-store test-store-txn test-store-fail test-st
     test-store-rows test-store-backend-python
 WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-course-slots \
     test-foreign test-desc-sizes test-amend test-events test-events-python test-bytes \
-    test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff \
+    test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff test-claim-stall \
     test-bind-user test-signal test-workflow-park test-park-inflight test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
     test-amend-saga test-amend-python test-hardening test-cart test-cart-python \
@@ -575,6 +577,12 @@ test-cancel: $(OUT)/test_cancel
 # claim that takes the row in one move, with exactly one winner of a race
 test-handoff: $(OUT)/test_handoff
 	./$(OUT)/test_handoff
+
+# A claimed row answers every host call in time: rows a release, a cut
+# retry, and a parked remedy pass left, each claimed while several threads
+# read, tick, and fulfill it, every call under a watchdog
+test-claim-stall: $(OUT)/test_claim_stall
+	./$(OUT)/test_claim_stall
 
 # Shared host bodies keep the user pointer fixed at sign and resume
 test-bind-user: $(OUT)/test_bind_user
@@ -1204,7 +1212,7 @@ tsan-hardening-park: $(OUT)/test_hardening_park_tsan
 # released, remedy passes and signals across threads, user bindings, and
 # the courses, handwritten and compiled, one gate per test and one round
 # each; soak repeats the ones whose races want many rounds
-TSAN_WORKFLOW := terms remedy cancel handoff bind_user signal workflow_park park_inflight \
+TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight \
     events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
     cart dispatch
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
@@ -1215,7 +1223,7 @@ define tsan_gate
 tsan-$(subst _,-,$(1)): $(OUT)/test_$(1)_tsan $(2)
 	./$(OUT)/test_$(1)_tsan $(3)
 endef
-$(foreach name,terms remedy cancel handoff bind_user signal workflow_park park_inflight \
+$(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight \
     events course course_park amend,$(eval $(call tsan_gate,$(name))))
 $(eval $(call tsan_gate,course_saga,course-saga-modules))
 $(eval $(call tsan_gate,amend_saga,amend-saga-modules))
@@ -1253,6 +1261,7 @@ endef
 $(eval $(call soak_test,tsan-hardening-threads,test_hardening_threads_tsan,5))
 $(eval $(call soak_test,tsan-cancel,test_cancel_tsan,20))
 $(eval $(call soak_test,tsan-handoff,test_handoff_tsan,30))
+$(eval $(call soak_test,tsan-claim-stall,test_claim_stall_tsan,10))
 $(eval $(call soak_test,tsan-workflow-park,test_workflow_park_tsan,20))
 $(eval $(call soak_test,tsan-park-inflight,test_park_inflight_tsan,20))
 $(eval $(call soak_test,tsan-events,test_events_tsan,20))
