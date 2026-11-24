@@ -1,0 +1,175 @@
+/** geas_store: a store backend written in dusk. runtime_register_store puts
+ *  three dusk functions behind a scheme name on a runtime, so a dsn spelled
+ *  "scheme:rest" reaches them with "rest" as the database, the dusk twin of
+ *  geas_store_register_backend. They carry the park row, which is what a
+ *  park, an autopark, a resume, and a claim need. The keyed rows of a
+ *  schema, the transactions, and the SQL entries are left out of the table,
+ *  so a contract with a schema keeps its own rows in SQLite and parks here.
+ *
+ *  A ParkRow is one row on the C heap, its blobs opaque. put is lent the
+ *  row and keeps a park_row_copy of it under a fresh nonzero odd generation
+ *  of its own choosing, replacing any row under the same database and key.
+ *  get answers a park_row_copy of the row it holds, which the binding frees,
+ *  or park_row_none(). take is lent the row a claimer read and removes the
+ *  row it holds only when park_row_same says they agree, the generation
+ *  among them, answering whether it did.
+ *
+ *  Threads. The three run on whatever thread the runtime makes the call
+ *  from, the host thread for a park, a resume, and a claim, a pool worker or
+ *  the ticker for an autopark write, several instances at once. The state
+ *  they share is guarded with a std.concurrent Mutex, and take holds it
+ *  across its compare and its removal, which is what leaves two claimers of
+ *  one row with exactly one winner. They must not call back into the
+ *  runtime, and like a handler they must not mint a collector<T>. A function
+ *  that returns an error gets it printed to stderr and the runtime sees
+ *  GEAS_ERR_STORE. The state must live until runtime_shutdown. */
+
+@paradigm procedural
+
+@import std.string
+@import geas
+@import geas_value
+
+foreign "C" {
+    func gd_copy(dst: *void, src: *void, n: int64) -> void
+    func gd_register_store(rt: int64, scheme: *raw char, slot: *void, size: int64, put: (*void, int64, int64) -> int64, get: (*void, int64, int64, int64) -> int64, take: (*void, int64, int64) -> int64) -> int64
+    func gd_park_row_copy(row: int64, gen: int64) -> int64
+    func gd_park_row_free(row: int64) -> void
+    func gd_park_row_gen(row: int64) -> int64
+    func gd_park_row_db(row: int64) -> int64
+    func gd_park_row_key(row: int64) -> int64
+    func gd_park_row_is(row: int64, db: *raw char, key: *raw char) -> int64
+    func gd_park_row_same(a: int64, b: int64) -> int64
+}
+
+/** One park row on the C heap, or no row when h is 0 */
+export struct ParkRow {
+    h: int64,
+}
+
+// The bytes a store registration hands the shim: the state and the three
+// park functions
+struct StoreSlot<S> {
+    state: *S,
+    put: (*S, ParkRow) -> error,
+    get: (*S, string, string) -> (ParkRow, error),
+    take: (*S, ParkRow) -> (bool, error),
+}
+
+/** The answer of a get that found no row */
+export func park_row_none() -> ParkRow {
+    return ParkRow { h: 0 }
+}
+
+export func park_row_exists(row: ParkRow) -> bool {
+    return row.h != 0
+}
+
+/** An owned copy of row under the generation gen, park_row_none() when out
+ *  of memory. Free it with park_row_free */
+export func park_row_copy(row: ParkRow, gen: int64) -> ParkRow {
+    return ParkRow { h: gd_park_row_copy(row.h, gen) }
+}
+
+export func park_row_free(row: ParkRow) -> void {
+    gd_park_row_free(row.h)
+}
+
+/** The generation the row was written under */
+export func park_row_gen(row: ParkRow) -> int64 {
+    return gd_park_row_gen(row.h)
+}
+
+/** The database the row belongs to, the text its dsn carried, copied */
+export func park_row_db(row: ParkRow) -> string {
+    return c_string(gd_park_row_db(row.h))
+}
+
+/** The key the row sits under, copied */
+export func park_row_key(row: ParkRow) -> string {
+    return c_string(gd_park_row_key(row.h))
+}
+
+/** Whether row sits under key in the database db */
+export func park_row_at(row: ParkRow, db: string, key: string) -> bool {
+    d: *raw char = cbuf(db)
+    k: *raw char = cbuf(key)
+    is_there: bool = gd_park_row_is(row.h, d, k) != 0
+    free(d)
+    free(k)
+    return is_there
+}
+
+/** Whether two rows agree in their database and in every column, the
+ *  generation among them, the test a take makes before it removes */
+export func park_row_same(a: ParkRow, b: ParkRow) -> bool {
+    return gd_park_row_same(a.h, b.h) != 0
+}
+
+/** Registers a store backend under scheme: a dsn "scheme:rest" on this
+ *  runtime reaches put, get, and take over state. Register before
+ *  runtime_freeze, after it the answer is GEAS_ERR_STATE; a malformed
+ *  scheme, "sqlite" or "file", or a scheme already registered is
+ *  GEAS_ERR_NAME */
+export func runtime_register_store<S>(rt: Runtime, scheme: string, state: *S, put: (*S, ParkRow) -> error, get: (*S, string, string) -> (ParkRow, error), take: (*S, ParkRow) -> (bool, error)) -> error {
+    slot: StoreSlot<S> = StoreSlot { state: state, put: put, get: get, take: take }
+    bytes: *raw StoreSlot<S> = alloc_bytes(sizeof(slot))
+    bytes[0] = slot
+    p: *raw char = cbuf(scheme)
+    st: int64 = gd_register_store(rt.h, p, bytes, sizeof(slot), lambda (user: *void, size: int64, row: int64) -> int64 {
+        copy: *raw StoreSlot<S> = alloc_bytes(size)
+        gd_copy(copy, user, size)
+        held: StoreSlot<S> = copy[0]
+        free(copy)
+        return run_put(held, row)
+    }, lambda (user: *void, size: int64, db: int64, key: int64) -> int64 {
+        copy: *raw StoreSlot<S> = alloc_bytes(size)
+        gd_copy(copy, user, size)
+        held: StoreSlot<S> = copy[0]
+        free(copy)
+        return run_get(held, db, key)
+    }, lambda (user: *void, size: int64, expected: int64) -> int64 {
+        copy: *raw StoreSlot<S> = alloc_bytes(size)
+        gd_copy(copy, user, size)
+        held: StoreSlot<S> = copy[0]
+        free(copy)
+        return run_take(held, expected)
+    })
+    free(p)
+    free(bytes)
+    return status_error(st, "geas_store_register_backend " + scheme)
+}
+
+// Runs put and answers the status the runtime reads
+func run_put<S>(slot: StoreSlot<S>, row: int64) -> int64 {
+    e := slot.put(slot.state, ParkRow { h: row })
+    if e.exists() {
+        printerr("[geas] store put failed: " + e.toString())
+        return status_err_store()
+    }
+    return status_ok()
+}
+
+// Runs get and answers the row's handle, 0 for no row, -1 when it failed
+func run_get<S>(slot: StoreSlot<S>, db: int64, key: int64) -> int64 {
+    name: string = c_string(db)
+    under: string = c_string(key)
+    row, e := slot.get(slot.state, name, under)
+    free(name)
+    free(under)
+    if e.exists() {
+        printerr("[geas] store get failed: " + e.toString())
+        return -1
+    }
+    return row.h
+}
+
+// Runs take and answers 1 when the row was taken, 0 when not, -1 when it failed
+func run_take<S>(slot: StoreSlot<S>, expected: int64) -> int64 {
+    is_taken, e := slot.take(slot.state, ParkRow { h: expected })
+    if e.exists() {
+        printerr("[geas] store take failed: " + e.toString())
+        return -1
+    }
+    return is_taken ? 1 : 0
+}

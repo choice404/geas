@@ -1,0 +1,250 @@
+/** demo_store: a store backend written in dusk. DuskStore keeps park rows
+ *  in a vector behind a mutex and is no database, and geas_store puts its
+ *  three functions behind the scheme "duskmem" on two runtimes, so a row one
+ *  parks the other claims.
+ *
+ *  One walk. The first runtime refuses the scheme "sqlite", registers the
+ *  store, signs a cart, parks it under "duskmem:carts", and releases it, and
+ *  a registration after the freeze is refused. The store then holds one row
+ *  under an odd generation. The second runtime, registered over the same
+ *  store, claims the row, reads the cart's window back, and a second claim
+ *  of the key answers GEAS_ERR_NAME, the row being gone.
+ *
+ *  GEAS_OUT names the directory holding libcart.geas.so, target/geas-out by
+ *  default. Exit status 0 means every check held. */
+
+@paradigm procedural
+
+@import std.string
+@import std.vector
+@import std.os
+@import std.concurrent.sync
+@import geas
+@import geas_value
+@import geas_store
+
+/** The rows, the lock every call takes, the last generation handed out, and
+ *  how many puts and takes arrived */
+struct DuskStore {
+    guard: Mutex,
+    rows: *Vector<ParkRow>,
+    generation: int64,
+    puts: int64,
+    takes: int64,
+}
+
+/** How many checks failed */
+struct Checks {
+    failures: int64,
+}
+
+func check(checks: *Checks, is_holding: bool, what: string) -> void {
+    if is_holding {
+        return
+    }
+    printerr("[demo_store_dusk] FAIL: " + what)
+    (*checks).failures = (*checks).failures + 1
+}
+
+func say(line: string) -> void {
+    println("[demo_store_dusk] " + line)
+}
+
+func out_dir() -> string {
+    out: string = env("GEAS_OUT")
+    return str_len(out) > 0 ? out : "target/geas-out"
+}
+
+func store_dsn() -> string { return "duskmem:carts" }
+func store_key() -> string { return "dusk-cart" }
+
+/* ---- the backend ---- */
+
+// The index of the row under key in db, -1 for none; the caller holds the lock
+func row_index(store: *DuskStore, db: string, key: string) -> int64 {
+    mut i: int64 = 0
+    while i < vec_len((*store).rows) {
+        if park_row_at(vec_get((*store).rows, i), db, key) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// Removes the row at index and frees it; the caller holds the lock
+func row_drop(store: *DuskStore, at: int64) -> void {
+    last: int64 = vec_len((*store).rows) - 1
+    park_row_free(vec_get((*store).rows, at))
+    vec_set((*store).rows, at, vec_get((*store).rows, last))
+    vec_pop((*store).rows)
+}
+
+// Keeps a copy of row under the next odd generation, in place of any row
+// already under its database and key
+func store_put(store: *DuskStore, row: ParkRow) -> error {
+    db: string = park_row_db(row)
+    key: string = park_row_key(row)
+    lock((*store).guard)
+    (*store).generation = (*store).generation + 2
+    kept: ParkRow = park_row_copy(row, (*store).generation)
+    at: int64 = row_index(store, db, key)
+    if park_row_exists(kept) && at >= 0 {
+        row_drop(store, at)
+    }
+    if park_row_exists(kept) {
+        vec_push((*store).rows, kept)
+        (*store).puts = (*store).puts + 1
+    }
+    unlock((*store).guard)
+    free(db)
+    free(key)
+    if !park_row_exists(kept) {
+        return error { message: "out of memory keeping a park row" }
+    }
+    return error {}
+}
+
+// Answers a copy of the row under key in db, the binding frees it
+func store_get(store: *DuskStore, db: string, key: string) -> (ParkRow, error) {
+    lock((*store).guard)
+    at: int64 = row_index(store, db, key)
+    mut found: ParkRow = park_row_none()
+    if at >= 0 {
+        held: ParkRow = vec_get((*store).rows, at)
+        found = park_row_copy(held, park_row_gen(held))
+    }
+    unlock((*store).guard)
+    if at >= 0 && !park_row_exists(found) {
+        return (found, error { message: "out of memory reading a park row" })
+    }
+    return (found, error {})
+}
+
+// The compare and remove, one step under the lock
+func store_take(store: *DuskStore, expected: ParkRow) -> (bool, error) {
+    db: string = park_row_db(expected)
+    key: string = park_row_key(expected)
+    lock((*store).guard)
+    (*store).takes = (*store).takes + 1
+    at: int64 = row_index(store, db, key)
+    is_taken: bool = at >= 0 && park_row_same(vec_get((*store).rows, at), expected)
+    if is_taken {
+        row_drop(store, at)
+    }
+    unlock((*store).guard)
+    free(db)
+    free(key)
+    return (is_taken, error {})
+}
+
+/* ---- the walk ---- */
+
+// A runtime with the store behind "duskmem" and the cart module loaded
+func store_runtime(store: *DuskStore) -> (Runtime, error) {
+    rt, e := runtime_start(0)
+    if e.exists() {
+        return (rt, e)
+    }
+    se := runtime_register_store(rt, "duskmem", store, store_put, store_get, store_take)
+    if se.exists() {
+        return (rt, se)
+    }
+    le := runtime_load(rt, out_dir() + "/libcart.geas.so")
+    if le.exists() {
+        return (rt, le)
+    }
+    return (rt, runtime_freeze(rt))
+}
+
+func sign_cart(rt: Runtime) -> (Contract, error) {
+    vows: *Vector<Vow> = alloc(vec_new())
+    skus: *Value = value_list(ty_string(), values2(value_text("tea"), value_text("jam")))
+    vec_push(vows, Vow { name: "skus", value: skus })
+    vec_push(vows, Vow { name: "window", value: value_tuple(values2(value_int(2), value_int(50))) })
+    return contract_sign(rt, "Cart", vows)
+}
+
+// Parks a cart into the dusk store on one runtime and lets it go
+func walk_give(checks: *Checks, store: *DuskStore) -> error {
+    plain, pe := runtime_start(0)
+    if pe.exists() {
+        return pe
+    }
+    reserved := runtime_register_store(plain, "sqlite", store, store_put, store_get, store_take)
+    check(checks, is_status(reserved, status_err_name()), "the scheme sqlite is refused, got " + reserved.toString())
+    runtime_shutdown(plain)
+
+    rt, e := store_runtime(store)
+    if e.exists() {
+        return e
+    }
+    late := runtime_register_store(rt, "late", store, store_put, store_get, store_take)
+    check(checks, is_status(late, status_err_state()), "a frozen runtime refuses a registration, got " + late.toString())
+    cart, ce := sign_cart(rt)
+    if ce.exists() {
+        return ce
+    }
+    ke := contract_park(cart, store_dsn(), store_key())
+    if ke.exists() {
+        return ke
+    }
+    re := contract_release(cart)
+    runtime_shutdown(rt)
+    return re
+}
+
+// Claims the cart on a second runtime over the same store
+func walk_take(checks: *Checks, store: *DuskStore) -> error {
+    rt, e := store_runtime(store)
+    if e.exists() {
+        return e
+    }
+    back, ce := contract_claim(rt, store_dsn(), store_key(), uint64(0))
+    if ce.exists() {
+        return ce
+    }
+    check(checks, vec_len((*store).rows) == 0 && (*store).takes == 1, "the claim took the row in one take")
+    w, we := contract_vow(back, "window")
+    if we.exists() {
+        return we
+    }
+    say("claimed in a second runtime with window " + value_render(w))
+    check(checks, value_render(w) == "(2, 50)", "the window came back, got " + value_render(w))
+    value_free(w)
+    lost, again := contract_claim(rt, store_dsn(), store_key(), uint64(0))
+    check(checks, is_status(again, status_err_name()) && lost.h == 0, "a second claim finds no row, got " + again.toString())
+    be := contract_break(back)
+    runtime_shutdown(rt)
+    return be
+}
+
+func walk(checks: *Checks) -> error {
+    rows: *Vector<ParkRow> = alloc(vec_new())
+    store: *DuskStore = alloc(DuskStore { guard: mutex_new(), rows: rows, generation: -1, puts: 0, takes: 0 })
+    ge := walk_give(checks, store)
+    if ge.exists() {
+        return ge
+    }
+    check(checks, vec_len((*store).rows) == 1 && (*store).puts == 1, "the dusk store holds the parked row")
+    if vec_len((*store).rows) == 1 {
+        gen: int64 = park_row_gen(vec_get((*store).rows, 0))
+        say("parked into the dusk store under generation " + int_to_string(gen))
+        check(checks, gen % 2 == 1, "the row sits under an odd generation")
+    }
+    return walk_take(checks, store)
+}
+
+func main() -> int32 {
+    checks: *Checks = alloc(Checks { failures: 0 })
+    e := walk(checks)
+    if e.exists() {
+        printerr("[demo_store_dusk] " + e.toString())
+        return 1
+    }
+    if (*checks).failures > 0 {
+        return 1
+    }
+    say("ok")
+    return 0
+}

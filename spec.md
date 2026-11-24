@@ -906,14 +906,17 @@ no cast and no call named after a type, so an `Int` never becomes a `Float` or
 a `UInt` inside a contract. A host that needs a value at another width hands
 it in at that width.
 
-Integer arithmetic never wraps. A `+`, `-`, `*`, or unary `-` on `Int`,
-`UInt`, `Byte`, `Duration`, or `Time` whose result leaves its type's range,
-a `UInt` or `Byte` going below zero included, a `/` or `%` by zero, and the
-least `Int` divided by or taken modulo `-1` fault the fulfillment with the
-same status an out of range list index reports, and a course stops on it the
-same way. A literal gets no special treatment, so `9223372036854775807 + 1`
-faults when it runs. `Float` follows IEEE 754, never faults, and has no `%`,
-which is a compile error on it.
+Integer arithmetic never wraps. A `+`, `-`, or `*` on `Int`, `UInt`,
+`Byte`, `Duration`, or `Time` whose result leaves its type's range, a `UInt`
+or `Byte` going below zero included, a unary `-` on the least `Int` or the
+least `Duration`, a `/` or `%` by zero, and the least `Int` divided by or
+taken modulo `-1` fault the fulfillment with the same status an out of range
+list index reports, and a course stops on it the same way. A literal gets no
+special treatment, so `9223372036854775807 + 1` faults when it runs. Unary
+`-` takes an `Int`, a `Float`, or a `Duration` and nothing else, so on a
+`UInt`, a `Byte`, or a `Time` it is the compile error `unary '-' needs 'Int',
+'Float', or 'Duration'`. `Float` follows IEEE 754, never faults, and has no
+`%`, which is a compile error on it.
 
 A literal stands for its value, not its spelling. An integer literal may be
 written in decimal, hex, or binary with underscores between digits, and one

@@ -10,6 +10,10 @@ import protoLoader from "@grpc/proto-loader";
 
 export const tally = { failures: 0 };
 
+// How long a unary call may go unanswered before the walk counts it as a
+// failed check, far past what any call of a walk takes
+export const CALL_DEADLINE_MS = 20000;
+
 export function check(cond, what) {
   if (!cond) {
     console.error(`[bridge_client_node] FAIL: ${what}`);
@@ -26,7 +30,33 @@ export function makeClient(stem, pkg, service, addr) {
     { keepCase: true, longs: String, enums: String, oneofs: true, defaults: false },
   );
   const loaded = grpc.loadPackageDefinition(def);
-  return new loaded.geas[pkg][service](addr, grpc.credentials.createInsecure());
+  return new loaded.geas[pkg][service](addr, grpc.credentials.createInsecure(),
+    { interceptors: [boundedCall] });
+}
+
+// Gives every unary call that carries no deadline of its own the walk's,
+// and records a call that ran past it as a failed check naming the method,
+// so a call a server never answers ends the walk instead of holding it
+function boundedCall(options, nextCall) {
+  const def = options.method_definition;
+  const hasDeadline = options.deadline !== undefined && options.deadline !== Infinity;
+  if (def.requestStream || def.responseStream || hasDeadline) {
+    return new grpc.InterceptingCall(nextCall(options));
+  }
+  const bounded = { ...options, deadline: Date.now() + CALL_DEADLINE_MS };
+  const requester = new grpc.RequesterBuilder()
+    .withStart((metadata, listener, next) => {
+      const watched = new grpc.ListenerBuilder()
+        .withOnReceiveStatus((status, nextStatus) => {
+          check(status.code !== grpc.status.DEADLINE_EXCEEDED,
+            `${def.path} did not answer within ${CALL_DEADLINE_MS}ms`);
+          nextStatus(status);
+        })
+        .build();
+      next(metadata, watched);
+    })
+    .build();
+  return new grpc.InterceptingCall(nextCall(bounded), requester);
 }
 
 // The unary surface as promises. A pledge's Err never rejects: only a call

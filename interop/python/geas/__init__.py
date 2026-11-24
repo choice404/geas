@@ -153,6 +153,13 @@ from .future import (
 from .events import (
     Event,
 )
+from .store import (
+    ParkRow,
+    StoreSchema,
+)
+from .memstore import (
+    MemoryStore,
+)
 
 __all__ = [
     "C",
@@ -264,6 +271,9 @@ __all__ = [
     "PartialResult",
     "Future",
     "Contract",
+    "ParkRow",
+    "StoreSchema",
+    "MemoryStore",
 ]
 
 # Keep existing class and function paths for repr and pickle
@@ -299,6 +309,9 @@ for _export in (
     PartialResult,
     Future,
     Contract,
+    ParkRow,
+    StoreSchema,
+    MemoryStore,
 ):
     _export.__module__ = __name__
 del _export

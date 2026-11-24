@@ -55,6 +55,7 @@ class Config:
     max_workers: int
     reserve_workers: int
     drain_ms: int
+    remedy_drain_ms: int
     event_log: str
 
 
@@ -146,7 +147,7 @@ def serve(config):
     surfaces = build_surfaces(loaded, runtime)
     table = InstanceTable()
     park = ParkStore(config.park_dsn) if config.park_dsn else None
-    drain = DrainState(config.drain_ms)
+    drain = DrainState(config.drain_ms, config.remedy_drain_ms)
     lifecycle = Lifecycle(runtime, table, park, slots, Reaper(), drain, watch)
     # A session holds a worker thread for the instance's whole life, and the
     # slots keep the reserve free for the calls that drive them

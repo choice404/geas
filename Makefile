@@ -242,6 +242,7 @@ $(eval $(call rt_test,test_store_seam_fault,$(T)/test_store_seam_fault.c,asan-ub
 $(eval $(call rt_test,test_store_rows,$(T)/test_store_rows.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_cart,$(T)/test_cart.c,asan-ub,-rdynamic -I $(OUT),$(CART_HEADER)))
 $(eval $(call rt_test,test_dispatch,$(T)/test_dispatch.c,asan-ub,-rdynamic))
+$(eval $(call rt_test,test_arith,$(T)/test_arith.c,asan-ub,-rdynamic -lm))
 
 # Under ThreadSanitizer
 $(eval $(call rt_test,test_thread_tsan,$(T)/test_thread.c,tsan))
@@ -356,11 +357,11 @@ $(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
 
 FRONT_GATES := test-golden test-codegen test-ir
 LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-bin \
-    test-header test-proto test-determinism test-requirements test-python
+    test-header test-proto test-determinism test-requirements test-python test-arith
 RUNTIME_GATES := test-runtime test-wire test-thread test-future test-process test-dusk
 STORE_GATES := test-store-unit test-store test-store-txn test-store-fail test-store-crash \
     test-store-python test-park test-lifecycle test-store-seam test-store-seam-fault \
-    test-store-rows
+    test-store-rows test-store-backend-python
 WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-course-slots \
     test-foreign test-desc-sizes test-amend test-events test-events-python test-bytes \
     test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff \
@@ -748,6 +749,26 @@ test-store-seam: $(OUT)/test_store_seam store-seam-modules
 test-store-seam-fault: $(OUT)/test_store_seam_fault store-seam-modules
 	./$(OUT)/test_store_seam_fault
 
+# The store backend seam from Python: the geas package registers
+# geas.memstore, a backend that keeps every row in dicts, under a scheme of
+# its own, and every entry the runtime calls lands in Python on the thread
+# that made the call. The gate holds the registration refusals, parks the
+# engine driven saga mid course into the dict and finishes it on a second
+# Runtime sharing the store, has autopark write the rows from the runtime's
+# threads, rewrites a row between a claimer's read and its take, has two
+# runtimes claim one row with exactly one winner, raises inside park_put and
+# reads GEAS_ERR_STORE with the traceback logged, meets two ledgers inside
+# the backend on two pool workers, and runs the keyed rows, a transfer, and
+# the SQL entries. Every store is named by its pid and the scratch directory
+# comes from mktemp under target/, so copies run side by side. Skips cleanly
+# where python3 is not installed.
+test-store-backend-python: $(RT_SO) $(MODULE_COURSE_SAGA) $(MODULE_LEDGER)
+	@if command -v python3 >/dev/null 2>&1; then \
+	    python3 -B interop/python/test_store_backend.py; \
+	else \
+	    echo "[test-store-backend-python] python3 not found, skipping"; \
+	fi
+
 test-store-rows: $(OUT)/test_store_rows store-seam-modules
 	./$(OUT)/test_store_rows tests/store
 
@@ -969,6 +990,18 @@ test-partial: $(OUT)/test_partial $(MODULE_PAY)
 # the out of bounds index rule.
 test-lang: $(OUT)/test_lang $(MODULE_LANG)
 	./$(OUT)/test_lang
+
+# The arithmetic fault gate under ASan, LSan, and UBSan: tests/runtime/arith.geas
+# runs every checked operation at both sides of its bound, Int, UInt, and
+# Byte + - * / % and unary minus, Duration and Time arithmetic, size and
+# least literals as operands, list and Bytes indexes, so each case outside
+# the range answers GEAS_ERR_TYPE and the case just inside answers its
+# value. A map read answers None, a Float division by zero IEEE's infinity
+# or NaN, neither a fault. A fault inside a course halts it with
+# GEAS_ERR_TYPE, the course's own body and a pledge it calls alike, and a
+# fault inside a remedy records that remedy failed while the pass moves on.
+test-arith: $(OUT)/test_arith $(OUT)/libarith.geas.so
+	./$(OUT)/test_arith
 
 # The standard library gate under ASan: the std_user module merges four
 # std modules through the loader, and the host signs MathOps, ListOps,
@@ -1314,11 +1347,15 @@ NARROW_PORT ?= 28270
 DRAIN_PORTS ?= 28271,28272,28273
 DRAIN_LIMIT_PORTS ?= 28274,28275,28276
 DRAIN_UNPARKED_PORTS ?= 28277,28278,28279
+HANDOVER_GO_PORTS ?= 28280,28281
+HANDOVER_NODE_PORTS ?= 28282,28283
+DRAIN_BREAK_PORTS ?= 28284,28285,28286
 
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
     test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch test-grpc-narrow \
-    test-grpc-drain test-grpc-drain-limit test-grpc-drain-unparked
+    test-grpc-drain test-grpc-drain-limit test-grpc-drain-unparked test-grpc-drain-break \
+    test-grpc-handover-go test-grpc-handover-node
 
 check-net: $(NET_GATES)
 	@echo "[check-net] ok"
@@ -1349,6 +1386,10 @@ $(OUT)/%.proto $(OUT)/%_session.go $(OUT)/%_session.ts: skeleton/%.geas $(GEAS)
 
 $(OUT)/%.proto $(OUT)/%_session.go $(OUT)/%_session.ts: interop/grpc/contracts/%.geas $(GEAS)
 	$(GEAS) emit-proto $<
+
+# An emitted surface a gate reaches only through its stubs stays on disk
+# after the run, since the bridge server loads the .proto itself
+.PRECIOUS: $(OUT)/%.proto $(OUT)/%_session.go $(OUT)/%_session.ts
 
 # The narrow contract's surface is the one emitted with --narrow, its Byte
 # and Char fields spelled uint32 and string; the three files are one
@@ -1402,7 +1443,7 @@ GRPC_HAS_GO = command -v go >/dev/null 2>&1 && command -v protoc >/dev/null 2>&1
 # tracked, and nothing is built where the toolchain is absent, in which case
 # both Go gates skip.
 GO_DIR := interop/grpc/go
-GO_SURFACES := payment saga order_course narrow
+GO_SURFACES := payment saga order_course narrow drain drain_course
 GO_CLIENT := $(OUT)/bridge_client_go
 
 $(GO_CLIENT): $(foreach s,$(GO_SURFACES),$(OUT)/$(s).proto) $(wildcard $(GO_DIR)/client/*.go $(GO_DIR)/go.mod)
@@ -1514,7 +1555,7 @@ test-grpc-failover: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 # where node is absent.
 GRPC_HAS_NODE = command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1
 NODE_DIR := interop/grpc/node
-NODE_SURFACES := payment saga order_course narrow
+NODE_SURFACES := payment saga order_course narrow drain drain_course
 NODE_GEN := $(OUT)/node-gen.stamp
 
 $(NODE_GEN): $(foreach s,$(NODE_SURFACES),$(OUT)/$(s).proto) $(NODE_DIR)/package.json
@@ -1794,7 +1835,7 @@ define drain_gate
 	trap 'rm -rf "$$scratch"' EXIT INT TERM; \
 	$$py interop/grpc/drain_client.py --ports $(3) --scratch "$$scratch" $(2); \
 	code=$$?; \
-	if [ $$code -ne 0 ]; then tail -n 20 "$$scratch"/server_*.log; fi; \
+	if [ $$code -ne 0 ]; then tail -n 20 "$$scratch"/server_*.log "$$scratch"/*/server_*.log 2>/dev/null; fi; \
 	if [ $$code -eq 0 ]; then echo "[$(1)] ok"; fi; \
 	exit $$code
 endef
@@ -1807,6 +1848,59 @@ test-grpc-drain-limit: $(DRAIN_DEPS)
 
 test-grpc-drain-unparked: $(DRAIN_DEPS)
 	$(call drain_gate,test-grpc-drain-unparked,--unparked,$(DRAIN_UNPARKED_PORTS))
+
+# A Break a client sent whose remedy pass outlasts the drain. The remedy
+# behind DrainBreak keeps its pass open until the walk lets it go, so the
+# pass is still under way once the limit and its grace are over: A logs the
+# session as not handed over and exits 3, breaks nothing a second time, the
+# remedy began exactly once, and the idle session and the one with a body
+# running beside it are handed over and finish on B. The surface is named
+# outright so make keeps the .proto the servers load.
+DRAIN_BREAK_DEPS := $(DRAIN_DEPS) $(OUT)/libdrain_break.geas.so $(OUT)/drain_break.proto \
+    $(call grpc_stubs,drain_break)
+
+test-grpc-drain-break: $(DRAIN_BREAK_DEPS)
+	$(call drain_gate,test-grpc-drain-break,--break-past-limit,$(DRAIN_BREAK_PORTS))
+
+# The rolling deploy from Go and from Node. handover_client.py stands
+# servers A and B up on one park store and runs the client's handover walk
+# against them: the client holds a host driven Drain session with open and
+# flaky latched and an engine driven DrainCourse session resting at its
+# wait, the driver sends A SIGTERM once the client says it holds both, each
+# stream ends UNAVAILABLE as a hand over, and the client resumes each park
+# token on B through the emitted session wrapper's Resume helper, reads the
+# latches A set, and carries both sessions to Fulfilled. The driver demands
+# A exiting 0, the client exiting 0, RELEASED on A before RESUMED on B in
+# the shared event log, no remedy run on the way, and B draining empty.
+# Each gate takes two ports of its own and a scratch directory, so copies
+# run side by side, and each skips where its toolchain is absent.
+
+# One hand over walk: $(1) the gate, $(2) the test for its toolchain,
+# $(3) what a skip names, $(4) the driver's client flag, $(5) its ports
+define handover_gate
+	@$(GRPC_FIND_PY); \
+	if [ -z "$$py" ]; then \
+	    echo "[$(1)] grpcio not found, skipping (make grpc-venv)"; \
+	    exit 0; \
+	fi; \
+	if ! { $(2); }; then \
+	    echo "[$(1)] $(3) not found, skipping"; \
+	    exit 0; \
+	fi; \
+	scratch=$$(mktemp -d target/ashhandover_XXXXXX); \
+	trap 'rm -rf "$$scratch"' EXIT INT TERM; \
+	$$py interop/grpc/handover_client.py --ports $(5) --scratch "$$scratch" $(4); \
+	code=$$?; \
+	if [ $$code -ne 0 ]; then tail -n 20 "$$scratch"/server_*.log; fi; \
+	if [ $$code -eq 0 ]; then echo "[$(1)] ok"; fi; \
+	exit $$code
+endef
+
+test-grpc-handover-go: $(DRAIN_DEPS) $(GO_CLIENT)
+	$(call handover_gate,test-grpc-handover-go,$(GRPC_HAS_GO),go or the protoc toolchain,--go $(GO_CLIENT),$(HANDOVER_GO_PORTS))
+
+test-grpc-handover-node: $(DRAIN_DEPS) $(NODE_GEN)
+	$(call handover_gate,test-grpc-handover-node,$(GRPC_HAS_NODE),node or npm,--node $(NODE_DIR)/client.mjs,$(HANDOVER_NODE_PORTS))
 
 # The flagship example gate: the supervisor whose service state machine is a
 # contract instance. The driver walks the whole story: two services come up

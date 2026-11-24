@@ -15,6 +15,7 @@ from ._abi import (
     GeasValue,
     GeasVowBinding,
 )
+from ._storeabi import GeasStoreBackend
 
 
 def _declare(lib):
@@ -159,3 +160,6 @@ def _declare(lib):
     lib.geas_course_wait.restype = i
     lib.geas_contract_set_autopark.argtypes = [v, s, s]
     lib.geas_contract_set_autopark.restype = i
+    # The store backend seam, a host's own backend under a scheme name
+    lib.geas_store_register_backend.argtypes = [v, s, C.POINTER(GeasStoreBackend), v]
+    lib.geas_store_register_backend.restype = i

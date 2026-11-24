@@ -3,6 +3,8 @@ interop/grpc/go/paymentpb/
 interop/grpc/go/sagapb/
 interop/grpc/go/order_coursepb/
 interop/grpc/go/narrowpb/
+interop/grpc/go/drainpb/
+interop/grpc/go/drain_coursepb/
 interop/grpc/node/node_modules/
 interop/grpc/node/gen/
 __pycache__/

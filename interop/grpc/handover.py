@@ -25,6 +25,8 @@ import threading
 
 import grpc
 
+from clientkit import first_event
+
 
 class SessionLost(RuntimeError):
     """A session stream that ended without handing the session over."""
@@ -37,7 +39,7 @@ class FollowedSession:
 
     def __init__(self, open_stream, request):
         self._stream = open_stream(request)
-        event = next(self._stream)
+        event = first_event(self._stream, "the session stream")
         if event.WhichOneof("event") != "signed":
             raise RuntimeError("the session stream opened without the signature")
         self.signed = event.signed

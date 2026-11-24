@@ -23,6 +23,7 @@ from ._prototypes import _declare
 from .contract import Contract
 from .errors import _check
 from .events import Event
+from .store import register_store_backend
 from .values import decode
 
 
@@ -45,6 +46,9 @@ class Runtime(_ValueEncoder):
         # The anchor list keeps them alive for the life of the runtime, the
         # binding lifetime rule the ABI states for FFI hosts.
         self._thunks = []
+        # Every registered store backend with its table and callbacks, held
+        # for the same reason
+        self._stores = []
         rt = C.c_void_p()
         cfg = GeasRuntimeConfig(max_threads, handshake_ms)
         _check(self._lib.geas_runtime_init(C.byref(cfg), C.byref(rt)),
@@ -61,6 +65,27 @@ class Runtime(_ValueEncoder):
 
     def freeze(self):
         _check(self._lib.geas_runtime_freeze(self._rt), "geas_runtime_freeze")
+
+    def register_store_backend(self, scheme, backend):
+        """Registers a Python object as the store backend behind scheme, so
+        a dsn spelled "scheme:rest" on this runtime, a dsn vow, a park, an
+        autopark, a resume, and a claim, reaches backend with "rest". geas.store
+        lists the methods a backend has and geas.memstore holds one in a dict.
+
+        The refusals are geas_store_register_backend's own: a malformed
+        scheme, "sqlite" or "file", or a scheme already registered raises
+        GEAS_ERR_NAME, a backend without park_put, park_get, or park_take
+        GEAS_ERR_TYPE, and a frozen runtime GEAS_ERR_STATE.
+
+        The backend's methods run on the runtime's threads, pool workers
+        and the ticker beside the host thread, several instances at once,
+        each call under the interpreter lock ctypes takes for it, which
+        orders nothing between calls. The backend guards what its
+        connections share with its own lock. An exception inside a method
+        is logged on "geas.store" with its traceback and reaches the runtime
+        as GEAS_ERR_STORE, or as the status of a GeasError. The backend, its
+        table, and its callbacks are held on this Runtime for its life."""
+        self._stores.append(register_store_backend(self, scheme, backend))
 
     def on_event(self, callback):
         """Observes transitions on their delivery thread, None clears the hook.

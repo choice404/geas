@@ -36,6 +36,7 @@ another server. Nothing is broken on the way, whatever happens.
 
 import logging
 import threading
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -257,7 +258,10 @@ class Lifecycle:
         """A draining session's ending. The calls in flight and a running
         course step get until the limit; then, with a park store, the
         session is handed over, and without one it is broken the way
-        stopping a server without a store always ended it."""
+        stopping a server without a store always ended it. A session whose
+        Break is still running its remedy pass is let finish instead."""
+        if self._park and inst.gate.is_breaking():
+            return self._finish_breaking(inst)
         is_idle = inst.gate.wait_idle(self._drain.remaining())
         if inst.has_course:
             self._settle_course(inst.contract, int(self._drain.remaining() * 1000))
@@ -266,15 +270,63 @@ class Lifecycle:
             inst.gate.wait_idle()
             break_quietly(inst.contract)
             return "broken, the server runs without a park store"
-        if not is_idle:
-            # Past the limit a body that polls the cancel flag is asked to
-            # return, the same request the release itself publishes
-            log.info("session %d still has calls in flight at the drain limit",
-                     inst.instance_id)
-            cancel_quietly(inst.contract)
-        return self._hand_over(inst)
+        if is_idle:
+            return self._hand_over(inst, time.monotonic() + HANDOVER_GRACE_S)
+        # Past the limit a body that polls the cancel flag is asked to
+        # return, and a retry wait wakes on the same request. The calls are
+        # given the grace to come back first, so a retry the request cut has
+        # ended and cleared its schedule before the release writes the row,
+        # and the next server takes the pledge as pending, not as waiting
+        log.info("session %d still has calls in flight at the drain limit",
+                 inst.instance_id)
+        cancel_quietly(inst.contract)
+        grace_end = time.monotonic() + HANDOVER_GRACE_S
+        inst.gate.wait_idle(HANDOVER_GRACE_S)
+        return self._hand_over(inst, grace_end)
 
-    def _hand_over(self, inst):
+    def _finish_breaking(self, inst):
+        """A session a client broke whose remedy pass runs on. The pass is a
+        compensation under way, so it gets until the remedy pass limit, and
+        one that finishes leaves a broken session with nothing to hand over.
+        A pass still running then was not handed over: it is parked where
+        it stands when it rests in a retry delay, so the next server that
+        resumes the token runs the remedies still owed, and left as it
+        stands when a remedy body holds the instance."""
+        if inst.gate.wait_idle(self._drain.remaining()):
+            return "already broken, its remedy pass finished inside the limit"
+        log.info("session %d is inside the remedy pass of a Break at the drain "
+                 "limit, waiting up to %dms more for it", inst.instance_id,
+                 int(self._drain.remedy_remaining() * 1000))
+        if inst.gate.wait_idle(self._drain.remedy_remaining()):
+            return "already broken, its remedy pass finished inside the remedy limit"
+        return self._snapshot_pass(inst)
+
+    def _snapshot_pass(self, inst):
+        """Parks a remedy pass past its limit under the session's token. The
+        park waits for the instance's lock, which a pass gives up only while
+        it waits out a retry delay, so the park runs on a thread of its own
+        and is given HANDOVER_GRACE_S to take it."""
+        answer = []
+        worker = threading.Thread(target=self._park_pass, args=(inst, answer),
+                                  daemon=True, name=f"bridge-snapshot-{inst.instance_id}")
+        worker.start()
+        worker.join(HANDOVER_GRACE_S)
+        if worker.is_alive():
+            return ("failed: a remedy body of its Break still holds the instance "
+                    "past the remedy limit, nothing parked")
+        if answer:
+            return f"failed: the remedy pass of its Break did not park, {answer[0]}"
+        return ("failed: the remedy pass of its Break outlasted the remedy limit, "
+                "parked inside a retry delay for the next server to finish")
+
+    def _park_pass(self, inst, answer):
+        """Parks the instance under its token; a refusal leaves its status."""
+        try:
+            inst.contract.park(self._park.dsn, inst.park_token)
+        except GeasError as e:
+            answer.append(f"park answered {e.status_name}")
+
+    def _hand_over(self, inst, grace_end):
         """Arms autopark under the session's token and releases the instance,
         so the release writes the last row and then emits RELEASED. A body
         runs under its instance's lock, so both calls wait out a body still
@@ -288,7 +340,7 @@ class Lifecycle:
                                   args=(inst, answer), daemon=True,
                                   name=f"bridge-release-{inst.instance_id}")
         worker.start()
-        worker.join(self._drain.remaining() + HANDOVER_GRACE_S)
+        worker.join(self._drain.remaining() + max(0.0, grace_end - time.monotonic()))
         if worker.is_alive():
             return "failed: a body still running holds the instance past the limit"
         if answer:

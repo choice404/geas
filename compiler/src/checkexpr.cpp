@@ -261,7 +261,7 @@ TyId Checker::inferUnary(const Expr& expr, const UnaryExpr& unary) {
     if (isNegatable) {
         return operand;
     }
-    emitAt(expr, "unary '-' needs 'Int' or 'Float'");
+    emitAt(expr, "unary '-' needs 'Int', 'Float', or 'Duration'");
     return unknown();
 }
 

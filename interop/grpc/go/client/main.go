@@ -1,8 +1,8 @@
 // bridge_client_go: the demo_payment.py walk, driven from Go against the
 // generic bridge server, built from nothing but geas's emitted artifacts.
-// The paymentpb, sagapb, order_coursepb, and narrowpb packages this imports are
-// protoc's output over the emitted .proto files plus the emitted session
-// wrappers, so every symbol the walks touch, the typed pledge calls, the
+// The paymentpb, sagapb, order_coursepb, narrowpb, drainpb, and
+// drain_coursepb packages this imports are protoc's output over the
+// emitted .proto files plus the emitted session wrappers, so every symbol the walks touch, the typed pledge calls, the
 // signal helpers, the course read, the signature, the pinned shape hash,
 // and the session handle, came out of the compiler. No Geas binding, no
 // libgeasrt, no hand written stub.
@@ -12,9 +12,10 @@
 // present until its stream ends and NOT_FOUND after; saga walks the host
 // driven order saga through its signal; course walks the engine driven one
 // through GetCourse; narrow walks a surface emitted with --narrow, its
-// Byte and Char fields. The sign calls pin the wrapper's shape hash, so a run
-// that reaches the first pledge has already proven the emitted hash is the
-// one the compiled module registered.
+// Byte and Char fields; handover follows two sessions from a server that
+// is asked to stop onto the one -peer names. The sign calls pin the
+// wrapper's shape hash, so a run that reaches the first pledge has already
+// proven the emitted hash is the one the compiled module registered.
 package main
 
 import (
@@ -37,11 +38,33 @@ import (
 
 var failures int
 
+// How long a unary call may go unanswered before the walk counts it as a
+// failed check, far past what any call of a walk takes
+const callDeadline = 20 * time.Second
+
 func check(cond bool, what string) {
 	if !cond {
 		fmt.Fprintf(os.Stderr, "[bridge_client_go] FAIL: %s\n", what)
 		failures = 1
 	}
+}
+
+// boundedCall gives every unary call that carries no deadline of its own
+// the walk's, and records a call that ran past it as a failed check naming
+// the method, so a call a server never answers ends the walk instead of
+// holding it
+func boundedCall(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn,
+	invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
+	if _, hasDeadline := ctx.Deadline(); hasDeadline {
+		return invoker(ctx, method, req, reply, cc, opts...)
+	}
+	bounded, cancel := context.WithTimeout(ctx, callDeadline)
+	defer cancel()
+	err := invoker(bounded, method, req, reply, cc, opts...)
+	if status.Code(err) == codes.DeadlineExceeded {
+		check(false, fmt.Sprintf("%s did not answer within %v", method, callDeadline))
+	}
+	return err
 }
 
 // expectCode demands a gRPC error with a given code. A pledge's Err never
@@ -373,7 +396,9 @@ func runPayment(ctx context.Context, conn *grpc.ClientConn, legacy time.Duration
 func main() {
 	hold := flag.Bool("hold-session", false, "internal: open a session and hold it until killed")
 	legacy := flag.Duration("legacy-ttl", 2*time.Second, "the idle timer the first prototype ran, kept as the yardstick")
-	which := flag.String("walk", "payment", "the walk to run: payment, saga, course, or narrow")
+	which := flag.String("walk", "payment", "the walk to run: payment, saga, course, narrow, or handover")
+	peer := flag.String("peer", "", "the handover walk's next server, host:port")
+	scratch := flag.String("scratch", "", "the handover walk's directory for its ledgers")
 	flag.StringVar(&flagAddr, "addr", "", "the bridge server's address, required, the gate's own")
 	flag.Parse()
 	if flagAddr == "" {
@@ -382,7 +407,8 @@ func main() {
 	}
 
 	conn, err := grpc.NewClient(flagAddr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(boundedCall))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[bridge_client_go] FAIL: no channel: %v\n", err)
 		os.Exit(1)
@@ -399,6 +425,8 @@ func main() {
 		runCourse(ctx, conn)
 	case *which == "narrow":
 		runNarrow(ctx, conn)
+	case *which == "handover":
+		runHandover(ctx, conn, *peer, *scratch)
 	default:
 		runPayment(ctx, conn, *legacy)
 	}

@@ -66,6 +66,12 @@ class CallGate:
                 self._cond.wait()
             return True
 
+    def is_breaking(self):
+        """Whether a Break holds the gate, its break and the remedy pass the
+        break runs still under way."""
+        with self._cond:
+            return self._is_draining
+
     def reopen(self):
         """Ends a drain; the calls it held back are admitted."""
         with self._cond:

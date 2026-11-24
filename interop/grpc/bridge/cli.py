@@ -12,7 +12,7 @@ from pathlib import Path
 
 from geas import GeasError
 
-from .drain import DEFAULT_DRAIN_MS
+from .drain import DEFAULT_DRAIN_MS, DEFAULT_REMEDY_DRAIN_MS
 from .handlers import HandlerError
 from .protoload import ProtoLoadError
 from .server import Config, serve
@@ -67,12 +67,19 @@ def parse_args(argv):
     ap.add_argument("--drain-ms", type=int, default=DEFAULT_DRAIN_MS, metavar="N",
                     help="on SIGTERM or SIGINT, how long calls in flight get to "
                          "finish before every live session is handed over")
+    ap.add_argument("--remedy-drain-ms", type=int, default=DEFAULT_REMEDY_DRAIN_MS,
+                    metavar="N",
+                    help="on SIGTERM or SIGINT, how long the remedy pass of a "
+                         "Break still running gets to finish, counted apart "
+                         "from --drain-ms")
     ap.add_argument("--event-log", metavar="PATH",
                     help="append every runtime event as a JSON line, the "
                          "session's park token beside it; servers may share one")
     args = ap.parse_args(argv)
     if args.drain_ms < 0:
         ap.error("--drain-ms must not be negative")
+    if args.remedy_drain_ms < 0:
+        ap.error("--remedy-drain-ms must not be negative")
     return args
 
 
@@ -83,7 +90,7 @@ def build_config(args):
                   host=args.host, port=args.port, park_dsn=args.park_dsn,
                   tick_ms=args.tick_ms, max_workers=args.max_workers,
                   reserve_workers=args.reserve_workers, drain_ms=args.drain_ms,
-                  event_log=args.event_log)
+                  remedy_drain_ms=args.remedy_drain_ms, event_log=args.event_log)
 
 
 def main(argv=None):

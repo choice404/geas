@@ -4,6 +4,72 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.7.0] the held line
+
+Geas now holds every arithmetic bound with a runtime gate, takes a store
+backend written in Python or dusk, and follows a session from a draining
+server to the next one from Go and Node. Each checked integer operation runs
+at both sides of its bound in a compiled module, faulting with
+`GEAS_ERR_TYPE` past it in a body, a course, and a remedy alike. A Python
+object registered under a scheme answers every store entry the runtime
+calls, park rows, claims, keyed rows, transactions, and the SQL subset, on
+whichever thread makes the call. The frozen surface does not move: no
+runtime call, header, row, hash, or mangled name changed, and every file
+1.6.0 emitted is byte for byte what it emits now.
+
+- add the `test-arith` gate over `tests/runtime/arith.geas` under ASan,
+  LSan, and UBSan: Int, UInt, and Byte `+ - * / %`, unary minus, Duration
+  and Time arithmetic, a size and the least Int and Duration as literal
+  operands, list reads and writes, and Bytes reads, each faulting with
+  `GEAS_ERR_TYPE` one step past its bound and answering its value one step
+  inside, a map read answering None, and a Float division by zero answering
+  IEEE's infinity or NaN
+- halt a course with `GEAS_ERR_TYPE` on a fault in its own body and in a
+  pledge it calls, and record a remedy whose body faults as failed with
+  `GEAS_ERR_TYPE` while the pass runs the next one, both held by the same
+  gate
+- add `Runtime.register_store_backend` to the Python package, a Python
+  object behind a dsn scheme, its methods filling `GeasStoreBackend` through
+  ctypes callbacks the runtime object keeps alive until shutdown, every
+  exception logged on `geas.store` and answered `GEAS_ERR_STORE`, never
+  crossing into C
+- add `geas.memstore.MemoryStore`, a dict backend with park rows, keyed
+  rows, and transactions, and the `test-store-backend-python` gate, the
+  course saga parked into it mid course and claimed on a second runtime,
+  two runtimes claiming one row with exactly one winner, and two ledgers
+  meeting inside the backend on two pool workers
+- add `runtime_register_store` to the dusk binding in
+  `interop/dusk/geas_store.dusk`, the park entries as three dusk functions
+  through the shim, and `demo_store.dusk`, a cart parked into a store
+  written in dusk and claimed on a second runtime
+- add the hand over walk to the Go and Node clients, a host driven and an
+  engine driven session followed from a draining server onto the next one
+  through the emitted session wrapper's `Resume`, driven by
+  `interop/grpc/handover_client.py`, and the `test-grpc-handover-go` and
+  `test-grpc-handover-node` gates on ports 28280 through 28283
+- add `--remedy-drain-ms` to the bridge server, 60000 by default and
+  counted apart from `--drain-ms`, which a `Break` still running its remedy
+  pass gets to finish, so a draining server lets a compensation under way
+  run to its end and lets the broken session go
+- park a remedy pass still running at that limit under its session's token
+  when it rests in a retry delay, so the next server that resumes the token
+  runs the remedies still owed, and log one held inside a remedy body, which
+  the runtime cannot write down, the server exiting 3 either way
+- add the `test-grpc-drain-break` gate over `DrainBreak`, its three cases a
+  pass that finishes inside the remedy limit, one parked in its retry delay
+  and finished on the next server, and one held in a remedy body, with the
+  sessions beside each handed over and finished on the next server
+- give the calls a drain cuts at its limit the two second grace to come
+  back before the hand over writes the row, so a retry the cut woke resumes
+  pending on the next server and its call lands there at once
+- put a twenty second deadline on every unary call of the Python, Go, and
+  Node walks, and on the first event of a Python session stream, so a call
+  a server never answers fails its gate with the method named
+- say that unary minus takes an Int, a Float, or a Duration in spec.md and
+  docs/grammar.md, and name all three in its diagnostic
+- keep every emitted surface a gate reaches through its stubs on disk after
+  the run, so a bridge server always finds the `.proto` it loads
+
 ## [v1.6.0] the spelled body
 
 Geas now lowers every body all the way into the contract IR, the implicit

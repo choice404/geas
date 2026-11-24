@@ -12,7 +12,9 @@
 // a lying hash refused as ABORTED, a killed client's instance collected in
 // milliseconds, and a session quiet for three times the old timer resuming
 // on latches set before the silence. The saga, course, and narrow walks
-// live in saga.mjs, course.mjs, and narrow.mjs.
+// live in saga.mjs, course.mjs, and narrow.mjs, and the handover walk,
+// which follows two sessions from a server that is asked to stop onto the
+// one --peer names, in handover.mjs.
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -300,13 +302,19 @@ async function holdSession(client) {
   await new Promise(() => {});
 }
 
+const WALK_FILES = ["saga", "course", "narrow", "handover"];
+
 // -walk picks the contract: payment, the default, or the host driven saga,
-// the engine driven course, and the narrow spelling, each in its own file
+// the engine driven course, the narrow spelling, and the hand over, each
+// in its own file
 async function main() {
   const which = argValue("--walk", "payment");
-  if (which === "saga" || which === "course" || which === "narrow") {
+  if (WALK_FILES.includes(which)) {
     const mod = await import(`./${which}.mjs`);
-    await mod.walk(addr);
+    await mod.walk(addr, {
+      peer: argValue("--peer", ""),
+      scratch: argValue("--scratch", ""),
+    });
   } else {
     const client = makeClient("payment", "payment", "PaymentService", addr);
     if (process.argv.includes("--hold-session")) {

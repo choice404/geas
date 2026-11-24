@@ -15,6 +15,12 @@
  * binding and clock stays alive until gd_runtime_release, after the runtime
  * itself is shut down, so a rebind never frees one an instance still holds.
  *
+ * A store backend rides the same hook. geas_store_register_backend is handed
+ * a table whose open, close, and three park entries live here: open and
+ * close keep the database name a dsn carries, and each park entry copies the
+ * row onto the C heap as a GdParkRow and hands its handle to dusk, where the
+ * rows are kept, locked, and given their generations.
+ *
  * Values a host builds here live on the C heap, built by the gd_set_* calls
  * and freed by gd_values_free. The runtime deep copies them at sign, fulfill,
  * and signal, and a body's answer is deep copied onto its instance before the
@@ -28,6 +34,7 @@
 #include <string.h>
 
 #include "../../runtime/include/geas/geas.h"
+#include "../../runtime/include/geas/geas_store.h"
 
 _Static_assert(sizeof(GeasValue) == 40, "GeasValue is 40 bytes");
 _Static_assert(sizeof(GeasVowBinding) == 48, "GeasVowBinding is 48 bytes");
@@ -308,14 +315,21 @@ typedef int64_t (*GdDispatchFn)(void* slot, int64_t size, int64_t ctx, int64_t a
                                 int64_t nargs, int64_t out);
 typedef int64_t (*GdNowFn)(void* slot, int64_t size);
 typedef void (*GdSleepFn)(void* slot, int64_t size, int64_t ms);
+typedef int64_t (*GdParkPutFn)(void* slot, int64_t size, int64_t row);
+typedef int64_t (*GdParkGetFn)(void* slot, int64_t size, int64_t db, int64_t key);
+typedef int64_t (*GdParkTakeFn)(void* slot, int64_t size, int64_t expected);
 
-/* One thing the runtime calls back into dusk through, a binding or a clock */
+/* One thing the runtime calls back into dusk through, a binding, a clock,
+ * or a store backend */
 typedef struct GdHook {
     struct GdHook* next;
     GeasRuntime* rt;
     GdDispatchFn dispatch;
     GdNowFn now;
     GdSleepFn sleep;
+    GdParkPutFn park_put;
+    GdParkGetFn park_get;
+    GdParkTakeFn park_take;
     int64_t size;
     unsigned char slot[];
 } GdHook;
@@ -431,4 +445,240 @@ int64_t gd_fulfill(int64_t c, const char* pledge, int64_t args, int64_t nargs) {
 /* Stops an instance parking itself, the NULL dsn the runtime reads as clear */
 int64_t gd_clear_autopark(int64_t c) {
     return geas_contract_set_autopark((GeasContract*)(intptr_t)c, NULL, NULL);
+}
+
+/* ---- the store backend ---- */
+
+/* One park row on the C heap: the database it belongs to, its key as a C
+ * string, and the row itself with every blob owned */
+typedef struct GdParkRow {
+    char* db;
+    char* key;
+    GeasStoreParkRow row;
+} GdParkRow;
+
+/* One connection to a dusk backend, the hook and the name the dsn carried */
+typedef struct GdStoreConn {
+    GdHook* hook;
+    char db[];
+} GdStoreConn;
+
+static GdParkRow* park_row_of(int64_t h) {
+    return (GdParkRow*)(intptr_t)h;
+}
+
+/* The row's blobs in declaration order, the key first */
+static void park_blobs(GeasStoreParkRow* row, GeasString* blobs[7]) {
+    GeasString* all[7] = { &row->key, &row->contract, &row->vows, &row->latches,
+                           &row->errs, &row->subtxn, &row->flow };
+    memcpy(blobs, all, sizeof(all));
+}
+
+static int blob_eq(GeasString a, GeasString b) {
+    return a.len == b.len && (a.len == 0 || memcmp(a.ptr, b.ptr, (size_t)a.len) == 0);
+}
+
+void gd_park_row_free(int64_t row) {
+    GdParkRow* r = park_row_of(row);
+    if (r == NULL) {
+        return;
+    }
+    GeasString* blobs[7];
+    park_blobs(&r->row, blobs);
+    for (int i = 0; i < 7; i++) {
+        free(blobs[i]->ptr);
+    }
+    free(r->db);
+    free(r->key);
+    free(r);
+}
+
+/* An owned copy of row under db with gen for its generation, NULL when out
+ * of memory */
+static GdParkRow* park_row_new(const char* db, const GeasStoreParkRow* row, int64_t gen) {
+    GdParkRow* r = calloc(1, sizeof(GdParkRow));
+    if (r == NULL) {
+        return NULL;
+    }
+    r->row = *row;
+    r->row.gen = gen;
+    r->db = strdup(db);
+    r->key = calloc(1, (size_t)row->key.len + 1);
+    GeasString* blobs[7];
+    park_blobs(&r->row, blobs);
+    int is_whole = r->db != NULL && r->key != NULL;
+    for (int i = 0; i < 7; i++) {
+        const uint8_t* src = blobs[i]->ptr;
+        blobs[i]->ptr = blobs[i]->len ? malloc((size_t)blobs[i]->len) : NULL;
+        if (blobs[i]->len == 0) {
+            continue;
+        }
+        if (blobs[i]->ptr == NULL) {
+            blobs[i]->len = 0;
+            is_whole = 0;
+            continue;
+        }
+        memcpy(blobs[i]->ptr, src, (size_t)blobs[i]->len);
+    }
+    if (!is_whole) {
+        gd_park_row_free(handle_of(r));
+        return NULL;
+    }
+    if (row->key.len) {
+        memcpy(r->key, row->key.ptr, (size_t)row->key.len);
+    }
+    return r;
+}
+
+/* An owned copy of a row under a generation, 0 when out of memory */
+int64_t gd_park_row_copy(int64_t row, int64_t gen) {
+    GdParkRow* r = park_row_of(row);
+    return handle_of(park_row_new(r->db, &r->row, gen));
+}
+
+int64_t gd_park_row_gen(int64_t row) { return park_row_of(row)->row.gen; }
+int64_t gd_park_row_db(int64_t row) { return handle_of(park_row_of(row)->db); }
+int64_t gd_park_row_key(int64_t row) { return handle_of(park_row_of(row)->key); }
+
+/* Whether the row sits under key in db */
+int64_t gd_park_row_is(int64_t row, const char* db, const char* key) {
+    GdParkRow* r = park_row_of(row);
+    return strcmp(r->db, db) == 0 && strcmp(r->key, key) == 0;
+}
+
+/* Whether two rows agree in their database and in every column, the
+ * generation among them, the test a take makes */
+int64_t gd_park_row_same(int64_t a, int64_t b) {
+    GdParkRow* x = park_row_of(a);
+    GdParkRow* y = park_row_of(b);
+    GeasString* xs[7];
+    GeasString* ys[7];
+    park_blobs(&x->row, xs);
+    park_blobs(&y->row, ys);
+    for (int i = 0; i < 7; i++) {
+        if (!blob_eq(*xs[i], *ys[i])) {
+            return 0;
+        }
+    }
+    return strcmp(x->db, y->db) == 0 && x->row.version == y->row.version &&
+           x->row.shape_hash == y->row.shape_hash && x->row.state == y->row.state &&
+           x->row.signed_at == y->row.signed_at && x->row.gen == y->row.gen;
+}
+
+static GeasStatus gd_store_open(void* user, const char* target, void** conn_out) {
+    if (target == NULL || target[0] == '\0') {
+        return GEAS_ERR_STORE;
+    }
+    size_t n = strlen(target) + 1;
+    GdStoreConn* conn = calloc(1, sizeof(GdStoreConn) + n);
+    if (conn == NULL) {
+        return GEAS_ERR_OOM;
+    }
+    conn->hook = user;
+    memcpy(conn->db, target, n);
+    *conn_out = conn;
+    return GEAS_OK;
+}
+
+static void gd_store_close(void* conn) {
+    free(conn);
+}
+
+/* Hands dusk a copy of the row to keep a copy of, the copy freed here */
+static GeasStatus gd_store_park_put(void* conn, const GeasStoreParkRow* row) {
+    GdStoreConn* c = conn;
+    GdParkRow* copy = park_row_new(c->db, row, row->gen);
+    if (copy == NULL) {
+        return GEAS_ERR_OOM;
+    }
+    int64_t status = c->hook->park_put(c->hook->slot, c->hook->size, handle_of(copy));
+    gd_park_row_free(handle_of(copy));
+    return (GeasStatus)status;
+}
+
+/* Copies the blobs of a row dusk answered out through the caller's alloc */
+static GeasStatus park_row_out(const GdParkRow* held, const GeasString* key,
+                               const GeasStoreAlloc* alloc, GeasStoreParkRow* out) {
+    GeasStoreParkRow copy = held->row;
+    GeasString* blobs[7];
+    park_blobs(&copy, blobs);
+    for (int i = 1; i < 7; i++) {
+        const uint8_t* src = blobs[i]->ptr;
+        blobs[i]->ptr = NULL;
+        if (blobs[i]->len == 0) {
+            continue;
+        }
+        blobs[i]->ptr = alloc->bytes(alloc->ctx, blobs[i]->len);
+        if (blobs[i]->ptr == NULL) {
+            return GEAS_ERR_OOM;
+        }
+        memcpy(blobs[i]->ptr, src, (size_t)blobs[i]->len);
+    }
+    copy.key = *key;
+    *out = copy;
+    return GEAS_OK;
+}
+
+/* Asks dusk for an owned copy of the row under key: 0 is no row, a
+ * negative answer the backend failing */
+static GeasStatus gd_store_park_get(void* conn, const GeasString* key, const GeasStoreAlloc* alloc,
+                                    GeasStoreParkRow* out, int* is_found) {
+    GdStoreConn* c = conn;
+    char* text = calloc(1, (size_t)key->len + 1);
+    if (text == NULL) {
+        return GEAS_ERR_OOM;
+    }
+    if (key->len) {
+        memcpy(text, key->ptr, (size_t)key->len);
+    }
+    int64_t row = c->hook->park_get(c->hook->slot, c->hook->size, handle_of(c->db),
+                                    handle_of(text));
+    free(text);
+    if (row <= 0) {
+        return row < 0 ? GEAS_ERR_STORE : GEAS_OK;
+    }
+    GeasStatus status = park_row_out(park_row_of(row), key, alloc, out);
+    gd_park_row_free(row);
+    *is_found = status == GEAS_OK;
+    return status;
+}
+
+/* Asks dusk to compare and delete: 1 took the row, 0 found another row or
+ * none, a negative answer the backend failing */
+static GeasStatus gd_store_park_take(void* conn, const GeasStoreParkRow* expected,
+                                     int* is_taken) {
+    GdStoreConn* c = conn;
+    GdParkRow* copy = park_row_new(c->db, expected, expected->gen);
+    if (copy == NULL) {
+        return GEAS_ERR_OOM;
+    }
+    int64_t answer = c->hook->park_take(c->hook->slot, c->hook->size, handle_of(copy));
+    gd_park_row_free(handle_of(copy));
+    if (answer < 0) {
+        return GEAS_ERR_STORE;
+    }
+    *is_taken = answer == 1;
+    return GEAS_OK;
+}
+
+/* Registers a dusk store backend under scheme over a copy of slot */
+int64_t gd_register_store(int64_t rt, const char* scheme, const void* slot, int64_t size,
+                          GdParkPutFn put, GdParkGetFn get, GdParkTakeFn take) {
+    GeasRuntime* runtime = (GeasRuntime*)(intptr_t)rt;
+    GdHook* hook = hook_new(runtime, slot, size);
+    if (hook == NULL) {
+        return GEAS_ERR_OOM;
+    }
+    hook->park_put = put;
+    hook->park_get = get;
+    hook->park_take = take;
+    GeasStoreBackend backend;
+    memset(&backend, 0, sizeof(backend));
+    backend.size = (uint32_t)sizeof(backend);
+    backend.open = gd_store_open;
+    backend.close = gd_store_close;
+    backend.park_put = gd_store_park_put;
+    backend.park_get = gd_store_park_get;
+    backend.park_take = gd_store_park_take;
+    return geas_store_register_backend(runtime, scheme, &backend, hook);
 }

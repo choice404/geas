@@ -1,0 +1,11 @@
+// Unary minus takes an Int, a Float, or a Duration. A UInt, a Byte, and a
+// Time have no negation, so each is refused before anything runs.
+
+contract Negations {
+    clause flip(count: UInt, octet: Byte, moment: Time) -> Int {
+        let a = -count
+        let b = -octet
+        let c = -moment
+        return 0
+    }
+}

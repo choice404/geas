@@ -1,0 +1,36 @@
+// The host driven contract the bridge's drain walk breaks while its server
+// is asked to stop. open answers at once, slow sleeps for as long as its
+// argument says, and seal answers at once. The remedies are supplied by the
+// walk's handlers file. undo, the remedy for open, keeps running until the
+// walk lets it go, so a Break a client sent is still inside its remedy pass
+// when the drain reaches its limit, unless the mode vow is "retry", where
+// it answers at once. unseal, the remedy for seal, runs first, since seal
+// latched last, and answers TimedOut, so the pass rests in its retry delay,
+// the one place a running pass can be parked. Each remedy marks the file
+// beside the ledger its vow names as it begins, and undo writes one line to
+// the ledger as it ends, so a walk counts the passes that began and the
+// passes that finished.
+
+HoldError is either Refused or TimedOut
+
+contract DrainBreak [version: 1] {
+    vow ledger: String = ""
+    vow mode: String = "hold"
+
+    pledge open(note: String) -> Result<String, HoldError>
+
+    pledge slow(ms: Int) -> Result<Int, HoldError>
+
+    pledge seal(note: String) -> Result<String, HoldError>
+
+    remedy undo for open(note: String) -> Result<Unit, HoldError>
+
+    remedy unseal for seal(note: String) -> Result<Unit, HoldError>
+        retry 1 every 30s on TimedOut
+
+    requirements {
+        fulfill: open && slow
+        partial: open
+        break: !open
+    }
+}

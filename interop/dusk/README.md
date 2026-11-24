@@ -2,7 +2,7 @@
 
 So this is the dusk host binding for libgeasrt, the same surface the [Python package](../python/geas/) gives you, written as a dusk module over the C ABI. You load a compiled contract module, bind dusk functions over the abstract pledges and remedies, sign, fulfill, signal, tick, and read the partial surface, and the runtime does the rest, the terms, the retries, the remedy pass, all of it. Now a contract that carries a course goes one step further, the runtime runs the steps by itself, so the host only binds the bodies, signs, waits for the course to rest, and hands the signals in.
 
-Four files make up the binding, `geas.dusk` is the runtime surface, `geas_value.dusk` is the `Value` tree and its conversion to and from `GeasValue`, `geas_attrs.dusk` reads the declared settings, and `geas_shim.c` is the thin C side, which holds only what a dusk foreign block cannot say by itself: the union inside `GeasValue`, the trampolines the runtime calls back through, and the few calls that take a NULL. Every other runtime call is declared straight in `geas.dusk` and linked against libgeasrt.
+Five files make up the binding, `geas.dusk` is the runtime surface, `geas_value.dusk` is the `Value` tree and its conversion to and from `GeasValue`, `geas_attrs.dusk` reads the declared settings, `geas_store.dusk` registers a store backend written in dusk, and `geas_shim.c` is the thin C side, which holds only what a dusk foreign block cannot say by itself: the union inside `GeasValue`, the trampolines the runtime calls back through, and the few calls that take a NULL. Every other runtime call is declared straight in `geas.dusk` and linked against libgeasrt.
 
 ## Running the demos
 
@@ -10,7 +10,7 @@ Four files make up the binding, `geas.dusk` is the runtime surface, `geas_value.
 interop/dusk/run_demo.sh
 ```
 
-It runs `make compiler runtime`, builds `skeleton/saga.geas`, `skeleton/order_course.geas`, and `skeleton/cart.geas` with `target/bin/geas`, builds `demo_saga.dusk`, `demo_course.dusk`, and `demo_cart.dusk` with dusk, and runs all three. When `dusk` is not on PATH the script prints a skip line for each and exits 0.
+It runs `make compiler runtime`, builds `skeleton/saga.geas`, `skeleton/order_course.geas`, and `skeleton/cart.geas` with `target/bin/geas`, builds `demo_saga.dusk`, `demo_course.dusk`, `demo_cart.dusk`, and `demo_store.dusk` with dusk, and runs all four. When `dusk` is not on PATH the script prints a skip line for each and exits 0.
 
 `demo_saga.dusk` is the host driven saga, the host calls every step. It walks the order saga three times, a happy path where authorize eats one Timeout through its retry term and the saga lands Fulfilled, a break path where the carrier refuses and the remedies undo what landed newest first, release then refund, and a hand off. Now the hand off is the one to look at, the first runtime lands everything up to ship, requests a cancel and shows the instance still takes ship while the request stands, parks it, and releases it with no remedy run and the state still Partial, then a second runtime claims the row, delivers the signal, and lands Fulfilled, and a second claim of the same key answers `GEAS_ERR_NAME` since the row is gone. It ends with `[demo_saga_dusk] ok`.
 
@@ -18,9 +18,11 @@ It runs `make compiler runtime`, builds `skeleton/saga.geas`, `skeleton/order_co
 
 `demo_cart.dusk` signs on composite vows. The cart's basket is a record holding a list of line records, an optional coupon, and a map of tags, so the host builds it as a `Value` tree, `value_record`, `value_list`, `value_some`, and `value_map` with its keys and values interleaved, beside a sum for the tier, a tuple for the window, and a list of strings, and `contract_sign` encodes the whole thing. The walk reads the default basket back, signs one of its own and reads every vow back as a decoded tree, fulfills count, which reads the lines and the tier in place, shows a basket a field short refusing the sign with `GEAS_ERR_TYPE`, then parks the cart and claims it in a second runtime with its basket intact, ending with `[demo_cart_dusk] ok`. Nothing in the binding is specific to it, a composite vow is just a `Value` like any argument.
 
+`demo_store.dusk` is a store backend written in dusk. `DuskStore` keeps park rows in a vector behind a mutex, no database anywhere, and `runtime_register_store` puts it behind the scheme `duskmem` on two runtimes. The first one signs a cart, parks it under `duskmem:carts`, and releases it, the second one claims the row out of the same store and reads the cart's window back, and a second claim answers `GEAS_ERR_NAME`. It also shows the scheme `sqlite` and a registration after the freeze being refused, and ends with `[demo_store_dusk] ok`.
+
 ## Building your own host
 
-Put the four files beside your program (dusk resolves an import from the importing file's directory), import `geas` and `geas_value`, plus `geas_attrs` when you read settings, and build with the runtime's directory on both library paths:
+Put the five files beside your program (dusk resolves an import from the importing file's directory), import `geas` and `geas_value`, plus `geas_attrs` when you read settings and `geas_store` when you register a store, and build with the runtime's directory on both library paths:
 
 ```sh
 export LIBRARY_PATH=$PWD/target/geas-out
@@ -57,7 +59,8 @@ The state rides a pointer rather than a capture because a dusk closure that capt
 | `runtime_freeze(rt)`, `runtime_tick(rt)` | `geas_runtime_freeze`, `geas_runtime_tick` | |
 | `runtime_start_ticker(rt, interval_ms)`, `runtime_stop_ticker(rt)` | `geas_runtime_start_ticker`, `geas_runtime_stop_ticker` | a runtime thread that ticks in real time, a second start or a stop with none running is `GEAS_ERR_STATE`, shutdown stops it too |
 | `runtime_attrs(rt, contract)`, `runtime_attr(rt, contract, item, key)` | `geas_attr_count`, `geas_attr_at`, `geas_contract_attr`, `geas_item_attr` | in `geas_attrs`, item `""` is the contract, the bool says whether the key exists, free a list with `attrs_free` |
-| `runtime_shutdown(rt)` | `geas_runtime_shutdown` | then frees every binding and clock the shim held |
+| `runtime_register_store(rt, scheme, state, put, get, take)` | `geas_store_register_backend` | in `geas_store`, a dusk store behind `scheme:rest` dsns, register before the freeze, see Store backends |
+| `runtime_shutdown(rt)` | `geas_runtime_shutdown` | then frees every binding, clock, and store the shim held |
 | `contract_sign(rt, name, vows)`, `contract_sign_pinned(..., hash)` | `geas_contract_sign` | vows are a `*Vector<Vow>`, copied at the call |
 | `contract_resume(rt, dsn, key, hash)`, `contract_park(c, dsn, key)` | `geas_instance_resume`, `geas_instance_park` | bind on the new runtime before resuming |
 | `contract_claim(rt, dsn, key, hash)` | `geas_instance_claim` | resumes the row and takes it out of the store in one move, a second claim of the key answers `GEAS_ERR_NAME`, a row that will not build stays put |
@@ -97,6 +100,25 @@ if info.state == course_waiting() && info.step == 5 {
 `contract_course_wait` answers as soon as the course is not running, which is any rest and not only the one you are after, a course waiting on a `together` reads `course_waiting()` too, so loop until the state and step are the ones you want, the way `settle_at` in `demo_course.dusk` does. The states are `course_none()`, `course_running()`, `course_waiting()`, `course_finished()`, `course_halted()` and `course_cancelled()`, a halted course carries the status it stopped on in `info.status`, and a course that ends on a step's `?` reads finished, with the contract Broken and the remedies already run. A timeout is no error, it comes back with the info read as it stands, `course_running()` and the step the course is on, since every step boundary publishes the step, so the state tells a slow course from one at rest and an error only ever means the call itself failed.
 
 Now the thing is a course waits on the clock, a `timeout` arm or a `sleep` falls due only when something ticks, so either call `runtime_tick` from a timer of your own or let `runtime_start_ticker(rt, 10)` do it on a runtime thread. A host fulfillment of a pledge on such a contract answers `GEAS_ERR_STATE` and the body never runs, signals are still yours to deliver. `contract_set_autopark(c, dsn, key)` makes the instance write its own park row after every step, so a process that dies resumes with `contract_resume` at the step it stored.
+
+## Store backends
+
+So every store the runtime opens is named by a dsn, and a dsn spelled `scheme:rest` goes to whatever backend the host registered under that scheme, with SQLite taking everything else. A dusk callback is just a top level function handed to C, which is how the pledge handlers already work, so a backend in dusk is three of those over a state pointer:
+
+```dusk
+func store_put(store: *DuskStore, row: ParkRow) -> error
+func store_get(store: *DuskStore, db: string, key: string) -> (ParkRow, error)
+func store_take(store: *DuskStore, expected: ParkRow) -> (bool, error)
+
+e := runtime_register_store(rt, "duskmem", store, store_put, store_get, store_take)
+pe := contract_park(cart, "duskmem:carts", "dusk-cart")
+```
+
+A `ParkRow` is one park row on the C heap, the shim copies it there and dusk holds the handle, since the blobs inside it are bytes the backend never looks at. `put` is lent the row and keeps a `park_row_copy(row, gen)` of it under a fresh nonzero odd generation it picks itself, replacing whatever sat under the same database and key. `get` answers a copy of the row it holds, the binding frees that copy once the runtime has it, or `park_row_none()`. `take` is lent the row a claimer read and removes its own only when `park_row_same` says the two agree, generation included, and answers whether it did. `park_row_db`, `park_row_key`, `park_row_gen`, and `park_row_at(row, db, key)` read a row, and `park_row_free` frees one you kept.
+
+Now the thing is these three run on whatever thread the runtime calls from, the host thread for a park or a claim, a pool worker or the ticker for an autopark write, and several instances can be in there at once. So the state wants a `std.concurrent.sync` Mutex, and `take` has to hold it across the compare and the removal, that one step is what leaves two claimers of a row with exactly one winner. They must not call back into the runtime, and the collector rule from Threads below holds here too. A function that returns an error gets it printed and the runtime sees `GEAS_ERR_STORE`.
+
+The dusk table carries the park row and nothing else, so park, autopark, resume, and claim work through it, while a contract with a `schema` keeps its own rows in SQLite through its `dsn` vow and can still park into a dusk store, the two dsns are read apart. The keyed row entries, the transactions, and the SQL entries stay with C and Python backends.
 
 ## Values
 

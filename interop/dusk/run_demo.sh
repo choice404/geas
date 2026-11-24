@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the runtime, the compiler, the two saga modules, the host driven
 # one and the engine driven one, and the cart module with its composite
-# vows, builds the three dusk demos against libgeasrt by its SONAME, and
+# vows, builds the four dusk demos against libgeasrt by its SONAME, the
+# fourth a store backend written in dusk that the cart parks into, and
 # runs them. Exits 0 with a skip line when dusk is not on
 # PATH, so a machine without dusk still passes the gate.
 set -euo pipefail
@@ -13,6 +14,7 @@ if ! command -v dusk >/dev/null 2>&1; then
     echo "[demo_saga_dusk] dusk not found on PATH, skipping"
     echo "[demo_course_dusk] dusk not found on PATH, skipping"
     echo "[demo_cart_dusk] dusk not found on PATH, skipping"
+    echo "[demo_store_dusk] dusk not found on PATH, skipping"
     exit 0
 fi
 
@@ -42,3 +44,6 @@ dusk build interop/dusk/demo_course.dusk
 
 dusk build interop/dusk/demo_cart.dusk
 ./target/dusk-out/demo_cart
+
+dusk build interop/dusk/demo_store.dusk
+./target/dusk-out/demo_store

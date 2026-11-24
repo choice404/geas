@@ -20,6 +20,14 @@ the drain ends with.
                handed over nor broken
   --unparked   a server with no park store breaks its sessions on SIGTERM
                and runs their remedies, the way stopping one always did
+  --break-past-limit
+               a Break a client sent whose remedy pass is still running
+               when the drain begins, three times over: a pass that ends
+               inside --remedy-drain-ms lets A exit 0, a pass resting in a
+               retry delay at that limit is parked and finished on B with
+               A exiting 3, and a pass inside a remedy body at that limit
+               leaves A exiting 3 with nothing parked; the sessions beside
+               each are handed over and finish on B
 
 Every server listens on a port the gate passes in and parks into a park
 store in the scratch directory the gate made, so copies of the gate run
@@ -41,27 +49,35 @@ from clientkit import Tally, channel_ready  # noqa: E402
 TALLY = Tally("drain_client")
 OUT = ROOT / "target" / "geas-out"
 SERVER = ROOT / "interop" / "grpc" / "bridge_server.py"
-HANDLERS = ROOT / "interop" / "grpc" / "handlers" / "drain.py"
+HANDLER_DIR = ROOT / "interop" / "grpc" / "handlers"
+
+# The modules a server loads unless its walk names its own
+DRAIN_MODULES = ("drain", "drain_course")
 
 # How long a server may take to exit once it was signalled
 EXIT_WAIT_S = 30.0
 
 
 class Server:
-    """One bridge server process over the two drain contracts."""
+    """One bridge server process over the two drain contracts, or over
+    the modules and the handlers file its walk names."""
 
-    def __init__(self, name, port, scratch, park=True, drain_ms=6000):
+    def __init__(self, name, port, scratch, park=True, drain_ms=6000,
+                 modules=DRAIN_MODULES, handlers="drain.py", remedy_drain_ms=None):
         self.name = name
         self.port = port
-        log_path = Path(scratch) / f"server_{name}.log"
+        self.log_path = Path(scratch) / f"server_{name}.log"
         command = [sys.executable, str(SERVER), "--port", str(port),
-                   "--module", str(OUT / "libdrain.geas.so"),
-                   "--module", str(OUT / "libdrain_course.geas.so"),
-                   "--handlers", str(HANDLERS), "--drain-ms", str(drain_ms),
+                   "--handlers", str(HANDLER_DIR / handlers),
+                   "--drain-ms", str(drain_ms),
                    "--event-log", str(Path(scratch) / "events.jsonl")]
+        for module in modules:
+            command += ["--module", str(OUT / f"lib{module}.geas.so")]
         if park:
             command += ["--park-dsn", str(Path(scratch) / "park.db")]
-        self._log = open(log_path, "w", encoding="utf-8")
+        if remedy_drain_ms is not None:
+            command += ["--remedy-drain-ms", str(remedy_drain_ms)]
+        self._log = open(self.log_path, "w", encoding="utf-8")
         self.process = subprocess.Popen(command, stdout=self._log,
                                         stderr=subprocess.STDOUT)
         self.channel = channel_ready(port, TALLY)
@@ -98,6 +114,7 @@ def parse_args():
     mode.add_argument("--handover", action="store_true")
     mode.add_argument("--incomplete", action="store_true")
     mode.add_argument("--unparked", action="store_true")
+    mode.add_argument("--break-past-limit", action="store_true")
     args = ap.parse_args()
     ports = [int(p) for p in args.ports.split(",")]
     if len(ports) != 3:
@@ -108,8 +125,11 @@ def parse_args():
 def main():
     args, ports = parse_args()
     import walk_drain
+    import walk_drain_break
     started = time.monotonic()
-    if args.handover:
+    if args.break_past_limit:
+        walk_drain_break.break_past_limit(Server, ports, args.scratch, TALLY)
+    elif args.handover:
         walk_drain.handover(Server, ports, args.scratch, TALLY)
     elif args.incomplete:
         walk_drain.incomplete(Server, ports, args.scratch, TALLY)

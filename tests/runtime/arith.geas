@@ -1,0 +1,96 @@
+// The contracts of test_arith.c, every arithmetic fault the language names
+// and the value just inside each bound. Each pledge answers its result in a
+// Some, so a host reads the value when the operation stays in range and the
+// thunk's GEAS_ERR_TYPE when it leaves it. ArithCourse faults inside its own
+// course and inside a pledge the course calls, and ArithRemedy faults inside
+// a remedy body while the pass moves on to the next remedy
+
+contract ArithFaults {
+    pledge int_add(a: Int, b: Int) -> Option<Int> { return Some(a + b) }
+    pledge int_sub(a: Int, b: Int) -> Option<Int> { return Some(a - b) }
+    pledge int_mul(a: Int, b: Int) -> Option<Int> { return Some(a * b) }
+    pledge int_div(a: Int, b: Int) -> Option<Int> { return Some(a / b) }
+    pledge int_rem(a: Int, b: Int) -> Option<Int> { return Some(a % b) }
+    pledge int_neg(a: Int) -> Option<Int> { return Some(-a) }
+
+    pledge uint_add(a: UInt, b: UInt) -> Option<UInt> { return Some(a + b) }
+    pledge uint_sub(a: UInt, b: UInt) -> Option<UInt> { return Some(a - b) }
+    pledge uint_mul(a: UInt, b: UInt) -> Option<UInt> { return Some(a * b) }
+    pledge uint_div(a: UInt, b: UInt) -> Option<UInt> { return Some(a / b) }
+    pledge uint_rem(a: UInt, b: UInt) -> Option<UInt> { return Some(a % b) }
+
+    pledge byte_add(a: Byte, b: Byte) -> Option<Byte> { return Some(a + b) }
+    pledge byte_sub(a: Byte, b: Byte) -> Option<Byte> { return Some(a - b) }
+    pledge byte_mul(a: Byte, b: Byte) -> Option<Byte> { return Some(a * b) }
+    pledge byte_div(a: Byte, b: Byte) -> Option<Byte> { return Some(a / b) }
+    pledge byte_rem(a: Byte, b: Byte) -> Option<Byte> { return Some(a % b) }
+
+    pledge span_add(a: Duration, b: Duration) -> Option<Duration> { return Some(a + b) }
+    pledge span_sub(a: Duration, b: Duration) -> Option<Duration> { return Some(a - b) }
+    pledge span_scale(a: Duration, k: Int) -> Option<Duration> { return Some(a * k) }
+    pledge span_neg(a: Duration) -> Option<Duration> { return Some(-a) }
+    pledge time_shift(t: Time, d: Duration) -> Option<Time> { return Some(t + d) }
+    pledge time_back(t: Time, d: Duration) -> Option<Time> { return Some(t - d) }
+    pledge time_span(a: Time, b: Time) -> Option<Duration> { return Some(a - b) }
+
+    // The literal operands get no special treatment
+    pledge size_add(a: Int) -> Option<Int> { return Some(a + 8T) }
+    pledge least_size_div(a: Int) -> Option<Int> { return Some(-8388608T / a) }
+    pledge least_int_add(a: Int) -> Option<Int> { return Some(-9223372036854775808 + a) }
+    pledge greatest_int_add(a: Int) -> Option<Int> { return Some(9223372036854775807 + a) }
+    pledge least_span_add(a: Duration) -> Option<Duration> {
+        return Some(-9223372036854775808ms + a)
+    }
+
+    pledge list_read(xs: List<Int>, i: Int) -> Option<Int> { return Some(xs[i]) }
+    pledge list_write(xs: List<Int>, i: Int) -> Option<Int> {
+        let mut ys = xs
+        ys[i] = 7
+        return Some(ys[i])
+    }
+    pledge bytes_read(b: Bytes, i: Int) -> Option<Byte> { return Some(b[i]) }
+    pledge map_read(m: Map<String, Int>, k: String) -> Option<Option<Int>> { return Some(m[k]) }
+
+    pledge float_div(a: Float, b: Float) -> Option<Float> { return Some(a / b) }
+    pledge float_mul(a: Float, b: Float) -> Option<Float> { return Some(a * b) }
+
+    // Never called, so the contract stays Signed whatever the cases latch
+    pledge idle() -> Option<Int> { return None }
+}
+
+contract ArithCourse {
+    vow base: Int
+    pledge first(value: Int) -> Option<Int> { return Some(value) }
+    // A wrapped sum would arrive negative and end the course through '?'
+    pledge second(value: Int) -> Option<Int> {
+        if value < 0 {
+            return None
+        }
+        return Some(value * 2)
+    }
+    course {
+        let seen = first(base)?
+        let next = seen + 1
+        second(next)?
+    }
+}
+
+contract ArithRemedy {
+    pledge take(amount: Int) -> Result<Int, String> { return Ok(amount) }
+    pledge keep(amount: Int) -> Result<Int, String> { return Ok(amount) }
+    pledge settle() -> Result<Int, String> { return Ok(0) }
+    remedy undo_take for take(amount: Int) -> Result<Unit, String> {
+        let back = amount + 1
+        if back == 0 {
+            return Err("nothing taken")
+        }
+        return Ok(Unit)
+    }
+    remedy undo_keep for keep(amount: Int) -> Result<Unit, String> {
+        let back = amount - 1
+        if back == amount {
+            return Err("nothing kept")
+        }
+        return Ok(Unit)
+    }
+}
