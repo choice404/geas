@@ -38,6 +38,18 @@ namespace geas {
  */
 std::string camelCase(std::string_view name);
 
+/**
+ * The Go session ending every emitted Go wrapper carries once.
+ * @returns {std::string_view} - fixed text, the kinds, the end, and the watch
+ */
+std::string_view goSessionEndText();
+
+/**
+ * The TypeScript session ending every emitted TypeScript wrapper carries once.
+ * @returns {std::string_view} - fixed text, the kinds, the end, and the watch
+ */
+std::string_view tsSessionEndText();
+
 class ProtoEmitter {
 public:
     ProtoEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics,

@@ -12,8 +12,8 @@
 // present until its stream ends and NOT_FOUND after; saga walks the host
 // driven order saga through its signal; course walks the engine driven one
 // through GetCourse; narrow walks a surface emitted with --narrow, its
-// Byte and Char fields; handover follows two sessions from a server that
-// is asked to stop onto the one -peer names. The sign calls pin the
+// Byte and Char fields; handover reads how each session ended and follows
+// the ones a server asked to stop handed over onto the one -peer names. The sign calls pin the
 // wrapper's shape hash, so a run that reaches the first pledge has already
 // proven the emitted hash is the one the compiled module registered.
 package main
@@ -399,6 +399,7 @@ func main() {
 	which := flag.String("walk", "payment", "the walk to run: payment, saga, course, narrow, or handover")
 	peer := flag.String("peer", "", "the handover walk's next server, host:port")
 	scratch := flag.String("scratch", "", "the handover walk's directory for its ledgers")
+	doomed := flag.String("doomed", "", "the handover walk's server the driver kills, host:port")
 	flag.StringVar(&flagAddr, "addr", "", "the bridge server's address, required, the gate's own")
 	flag.Parse()
 	if flagAddr == "" {
@@ -426,7 +427,7 @@ func main() {
 	case *which == "narrow":
 		runNarrow(ctx, conn)
 	case *which == "handover":
-		runHandover(ctx, conn, *peer, *scratch)
+		runHandover(ctx, conn, handoverServers{peer: *peer, doomed: *doomed, scratch: *scratch})
 	default:
 		runPayment(ctx, conn, *legacy)
 	}

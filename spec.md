@@ -1688,7 +1688,10 @@ an OK rpc, a Geas status crosses as a gRPC code, the shape hash pins both
 ends to one contract, and a park store lets a session survive its stream, its
 client, and its server. Every signal is its own typed `Signal` rpc on the
 emitted surface, with a helper in each session wrapper, and the reference
-bridge server serves every one of them. The bridge adds no language surface; it is the same
+bridge server serves every one of them. Each session wrapper also says how
+its stream ended, handed over, broken, closed, or failed, and follows a
+session a draining server handed over onto the next server in one call.
+The bridge adds no language surface; it is the same
 contracts, one emitted file wider. The canonical little endian value encoding
 remains the park row's format, so a parked value round trips exactly.
 [docs/bridge.md](docs/bridge.md) is the normative surface.

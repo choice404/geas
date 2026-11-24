@@ -20,6 +20,96 @@ export interface SessionStream {
   cancel(): void;
 }
 
+// How a session's stream ended. handed_over: a draining server parked the
+// session and handed it over, so its park_token resumes on another server
+// holding the same store. broken: the session ended Broken, handed_over
+// saying whether the row its break wrote was handed over with the
+// park_token. closed: the client called close. failed: the stream ended
+// any other way, a server that died or a drain that could not hand the
+// session over among them.
+export type SessionEndKind = "handed_over" | "broken" | "closed" | "failed";
+
+export interface SessionEnd {
+  kind: SessionEndKind;
+  handed_over: boolean;
+  park_token: string;  // what a Resume on another server takes; empty when nothing was handed over
+  code: number;  // the gRPC status code the stream ended with
+  details: string;  // the status message the stream ended with
+}
+
+// The status a session stream ends with, the part of grpc-js's the
+// wrapper reads, and the event that carries it.
+interface SessionStatus {
+  code: number;
+  details: string;
+  metadata?: { get(key: string): unknown[] };
+}
+
+interface SessionStatusStream {
+  on(event: "status", listener: (status: SessionStatus) => void): unknown;
+}
+
+// The trailing metadata key a draining server names a session's ending
+// under, and what its status says when it handed a session over, read
+// when the trailing metadata names no ending
+const SESSION_END_KEY = "geas-session-end";
+const SESSION_HANDOVER_DETAIL = "handed this session over";
+
+// The gRPC codes an ending reads
+const CODE_CANCELLED = 1;
+const CODE_UNAVAILABLE = 14;
+
+// Reads a stream's ending off its status, whether the client closed it,
+// and the park token its signature carried.
+function sessionEndOf(status: SessionStatus, isClosed: boolean, token: string): SessionEnd {
+  const word = String(status.metadata?.get(SESSION_END_KEY)[0] ?? "");
+  const details = String(status.details ?? "");
+  const end: SessionEnd = { kind: "failed", handed_over: false, park_token: "", code: status.code, details };
+  const isHandoverDetail = word === "" && status.code === CODE_UNAVAILABLE &&
+    details.includes(SESSION_HANDOVER_DETAIL);
+  if (word === "handed-over" || isHandoverDetail) {
+    return { ...end, kind: "handed_over", handed_over: true, park_token: token };
+  }
+  if (word === "handed-over-broken") {
+    return { ...end, kind: "broken", handed_over: true, park_token: token };
+  }
+  if (word === "broken") {
+    return { ...end, kind: "broken" };
+  }
+  if (word === "" && isClosed && status.code === CODE_CANCELLED) {
+    return { ...end, kind: "closed" };
+  }
+  return end;
+}
+
+// One stream's ending, watched from the moment it opens: the park token
+// is set once the signature arrives, and close marks the end as the
+// client's own.
+interface SessionWatch {
+  ended: Promise<SessionEnd>;
+  token: string;
+  close(): void;
+}
+
+function watchSession(stream: SessionStream): SessionWatch {
+  let isClosed = false;
+  let settle: (end: SessionEnd) => void = () => {};
+  const watch: SessionWatch = {
+    ended: new Promise((resolve) => {
+      settle = resolve;
+    }),
+    token: "",
+    close: () => {
+      isClosed = true;
+      stream.cancel();
+    },
+  };
+  (stream as SessionStream & SessionStatusStream).on("status", (status) => {
+    settle(sessionEndOf(status, isClosed, watch.token));
+  });
+  return watch;
+}
+
 // AmendCourseSameShapeHash is the contract's shape hash, the same value the
 // compiled module registers. Sending its decimal spelling as expected_hash
 // pins the wire to this build; leaving the field unset skips the check.
@@ -47,6 +137,7 @@ export interface AmendCourseSameSigned {
 export interface AmendCourseSameSession {
   signed: AmendCourseSameSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseSameSession signs the contract and holds the session stream.
@@ -58,6 +149,7 @@ export function openAmendCourseSameSession(
 ): Promise<AmendCourseSameSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -68,7 +160,8 @@ export function openAmendCourseSameSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -87,6 +180,7 @@ export function resumeAmendCourseSameSession(
 ): Promise<AmendCourseSameSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -97,11 +191,32 @@ export function resumeAmendCourseSameSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseSameSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseSameShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseSameSession(
+  client: { Resume(req: AmendCourseSameResumeRequest): SessionStream },
+  session: AmendCourseSameSession,
+): Promise<AmendCourseSameSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseSameSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseSameShapeHash.toString(),
   });
 }
 
@@ -147,6 +262,7 @@ export interface AmendCourseChangedSigned {
 export interface AmendCourseChangedSession {
   signed: AmendCourseChangedSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseChangedSession signs the contract and holds the session stream.
@@ -158,6 +274,7 @@ export function openAmendCourseChangedSession(
 ): Promise<AmendCourseChangedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -168,7 +285,8 @@ export function openAmendCourseChangedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -187,6 +305,7 @@ export function resumeAmendCourseChangedSession(
 ): Promise<AmendCourseChangedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -197,11 +316,32 @@ export function resumeAmendCourseChangedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseChangedSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseChangedShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseChangedSession(
+  client: { Resume(req: AmendCourseChangedResumeRequest): SessionStream },
+  session: AmendCourseChangedSession,
+): Promise<AmendCourseChangedSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseChangedSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseChangedShapeHash.toString(),
   });
 }
 
@@ -247,6 +387,7 @@ export interface AmendCourseAddedSigned {
 export interface AmendCourseAddedSession {
   signed: AmendCourseAddedSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseAddedSession signs the contract and holds the session stream.
@@ -258,6 +399,7 @@ export function openAmendCourseAddedSession(
 ): Promise<AmendCourseAddedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -268,7 +410,8 @@ export function openAmendCourseAddedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -287,6 +430,7 @@ export function resumeAmendCourseAddedSession(
 ): Promise<AmendCourseAddedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -297,11 +441,32 @@ export function resumeAmendCourseAddedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseAddedSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseAddedShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseAddedSession(
+  client: { Resume(req: AmendCourseAddedResumeRequest): SessionStream },
+  session: AmendCourseAddedSession,
+): Promise<AmendCourseAddedSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseAddedSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseAddedShapeHash.toString(),
   });
 }
 
@@ -347,6 +512,7 @@ export interface AmendCourseDroppedSigned {
 export interface AmendCourseDroppedSession {
   signed: AmendCourseDroppedSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseDroppedSession signs the contract and holds the session stream.
@@ -358,6 +524,7 @@ export function openAmendCourseDroppedSession(
 ): Promise<AmendCourseDroppedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -368,7 +535,8 @@ export function openAmendCourseDroppedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -387,6 +555,7 @@ export function resumeAmendCourseDroppedSession(
 ): Promise<AmendCourseDroppedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -397,11 +566,32 @@ export function resumeAmendCourseDroppedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseDroppedSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseDroppedShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseDroppedSession(
+  client: { Resume(req: AmendCourseDroppedResumeRequest): SessionStream },
+  session: AmendCourseDroppedSession,
+): Promise<AmendCourseDroppedSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseDroppedSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseDroppedShapeHash.toString(),
   });
 }
 
@@ -432,6 +622,7 @@ export interface AmendCourseNoneSigned {
 export interface AmendCourseNoneSession {
   signed: AmendCourseNoneSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseNoneSession signs the contract and holds the session stream.
@@ -443,6 +634,7 @@ export function openAmendCourseNoneSession(
 ): Promise<AmendCourseNoneSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -453,7 +645,8 @@ export function openAmendCourseNoneSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -472,6 +665,7 @@ export function resumeAmendCourseNoneSession(
 ): Promise<AmendCourseNoneSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -482,11 +676,32 @@ export function resumeAmendCourseNoneSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseNoneSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseNoneShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseNoneSession(
+  client: { Resume(req: AmendCourseNoneResumeRequest): SessionStream },
+  session: AmendCourseNoneSession,
+): Promise<AmendCourseNoneSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseNoneSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseNoneShapeHash.toString(),
   });
 }
 
@@ -517,6 +732,7 @@ export interface AmendCourseRetypedSigned {
 export interface AmendCourseRetypedSession {
   signed: AmendCourseRetypedSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseRetypedSession signs the contract and holds the session stream.
@@ -528,6 +744,7 @@ export function openAmendCourseRetypedSession(
 ): Promise<AmendCourseRetypedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -538,7 +755,8 @@ export function openAmendCourseRetypedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -557,6 +775,7 @@ export function resumeAmendCourseRetypedSession(
 ): Promise<AmendCourseRetypedSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -567,11 +786,32 @@ export function resumeAmendCourseRetypedSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseRetypedSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseRetypedShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseRetypedSession(
+  client: { Resume(req: AmendCourseRetypedResumeRequest): SessionStream },
+  session: AmendCourseRetypedSession,
+): Promise<AmendCourseRetypedSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseRetypedSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseRetypedShapeHash.toString(),
   });
 }
 
@@ -617,6 +857,7 @@ export interface AmendCourseLiteralSigned {
 export interface AmendCourseLiteralSession {
   signed: AmendCourseLiteralSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseLiteralSession signs the contract and holds the session stream.
@@ -628,6 +869,7 @@ export function openAmendCourseLiteralSession(
 ): Promise<AmendCourseLiteralSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -638,7 +880,8 @@ export function openAmendCourseLiteralSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -657,6 +900,7 @@ export function resumeAmendCourseLiteralSession(
 ): Promise<AmendCourseLiteralSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -667,11 +911,32 @@ export function resumeAmendCourseLiteralSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseLiteralSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseLiteralShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseLiteralSession(
+  client: { Resume(req: AmendCourseLiteralResumeRequest): SessionStream },
+  session: AmendCourseLiteralSession,
+): Promise<AmendCourseLiteralSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseLiteralSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseLiteralShapeHash.toString(),
   });
 }
 
@@ -717,6 +982,7 @@ export interface AmendCourseCommentSigned {
 export interface AmendCourseCommentSession {
   signed: AmendCourseCommentSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openAmendCourseCommentSession signs the contract and holds the session stream.
@@ -728,6 +994,7 @@ export function openAmendCourseCommentSession(
 ): Promise<AmendCourseCommentSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -738,7 +1005,8 @@ export function openAmendCourseCommentSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -757,6 +1025,7 @@ export function resumeAmendCourseCommentSession(
 ): Promise<AmendCourseCommentSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -767,11 +1036,32 @@ export function resumeAmendCourseCommentSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followAmendCourseCommentSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// AmendCourseCommentShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followAmendCourseCommentSession(
+  client: { Resume(req: AmendCourseCommentResumeRequest): SessionStream },
+  session: AmendCourseCommentSession,
+): Promise<AmendCourseCommentSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeAmendCourseCommentSession(client, {
+    park_token: end.park_token,
+    expected_hash: AmendCourseCommentShapeHash.toString(),
   });
 }
 

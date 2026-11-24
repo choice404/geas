@@ -1,6 +1,7 @@
 """clientkit.py: what every Python bridge walk shares, the check tally, the
-status assertion, the session handle, the wait for a row to leave, and the
-deadline every unary call and every stream's first event runs under.
+status assertion, the session handle and how its stream ended, the wait
+for a row to leave, and the deadline every unary call and every stream's
+first event runs under.
 
 The client knows an instance only by the id its stream issued, so it reads
 an instance's fate through the contract surface alone: GetPartial answers
@@ -8,9 +9,11 @@ while the stream holds the row and NOT_FOUND once the row is gone.
 """
 
 import collections
+import enum
 import sys
 import threading
 import time
+from dataclasses import dataclass
 
 import grpc
 
@@ -93,10 +96,61 @@ def first_event(stream, what):
         timer.cancel()
 
 
+# The trailing metadata key a draining server names a session's ending under
+SESSION_END_KEY = "geas-session-end"
+
+# What a draining server's status says when it handed a session over, read
+# when the trailing metadata names no ending
+HANDOVER_DETAIL = "handed this session over"
+
+
+class EndKind(enum.Enum):
+    """How a session's stream ended, the four kinds the emitted Go and
+    TypeScript wrappers tell apart."""
+    HANDED_OVER = "handed over"
+    BROKEN = "broken"
+    CLOSED = "closed"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True)
+class SessionEnd:
+    """How a session's stream ended: its kind, whether the session was
+    handed over and the park token a Resume on another server takes when it
+    was, and the status the stream ended with. A broken session that was
+    handed over carries the row its break wrote under that token."""
+    kind: EndKind
+    handed_over: bool
+    park_token: str
+    code: grpc.StatusCode
+    details: str
+
+
+def session_end(code, details, trailing, is_closed, token):
+    """Reads a stream's ending off its code, its message, its trailing
+    metadata, whether the client closed it, and its park token."""
+    words = [value for key, value in (trailing or ()) if key == SESSION_END_KEY]
+    word = words[0] if words else ""
+    details = details or ""
+    is_handover_detail = (word == "" and code == grpc.StatusCode.UNAVAILABLE
+                          and HANDOVER_DETAIL in details)
+    if word == "handed-over" or is_handover_detail:
+        return SessionEnd(EndKind.HANDED_OVER, True, token, code, details)
+    if word == "handed-over-broken":
+        return SessionEnd(EndKind.BROKEN, True, token, code, details)
+    if word == "broken":
+        return SessionEnd(EndKind.BROKEN, False, "", code, details)
+    if word == "" and is_closed and code == grpc.StatusCode.CANCELLED:
+        return SessionEnd(EndKind.CLOSED, False, "", code, details)
+    return SessionEnd(EndKind.FAILED, False, "", code, details)
+
+
 class Session:
     """The client half of the session. Opening it signs, or resumes when
     handed the Resume call; the first event off the stream is the signature;
-    holding the object holds the instance, and closing it ends the stream."""
+    holding the object holds the instance, and closing it ends the stream.
+    The stream's ending is read the moment it comes, so end and wait_end say
+    how it ended."""
 
     def __init__(self, stub, request, stream_call=None):
         self._stream = (stub.Session if stream_call is None else stream_call)(request)
@@ -105,8 +159,32 @@ class Session:
             raise RuntimeError("the session stream opened without the signature")
         self.signed = event.signed
         self.instance_id = event.signed.instance_id
+        self.park_token = event.signed.park_token
+        self._is_closed = False
+        self._end = None
+        self._ended = threading.Event()
+        self._stream.add_done_callback(self._on_done)
+
+    def _on_done(self, call):
+        """Runs once the stream ended, on gRPC's own thread"""
+        self._end = session_end(call.code(), call.details(), call.trailing_metadata(),
+                                self._is_closed, self.park_token)
+        self._ended.set()
+
+    @property
+    def end(self):
+        """How the stream ended, None while it is still open."""
+        return self._end if self._ended.is_set() else None
+
+    def wait_end(self, timeout=None):
+        """Waits for the stream to end and answers how it ended, None when
+        it is still open after timeout seconds."""
+        if not self._ended.wait(timeout):
+            return None
+        return self._end
 
     def close(self):
+        self._is_closed = True
         self._stream.cancel()
 
     def __enter__(self):

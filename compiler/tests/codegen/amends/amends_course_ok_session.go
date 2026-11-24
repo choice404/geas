@@ -4,16 +4,135 @@
 // this file gives the one thing it cannot, the stream whose lifetime is
 // the instance's. Opening a session signs and reads the signature; the
 // handle's Close ends the stream, and the server breaks and drops the
-// instance. It lives in the same package as the protoc output, so the
-// two halves of the surface import as one.
+// instance. Done and End say how the stream ended, and Follow carries a
+// session a draining server handed over onto the next server. It lives in
+// the same package as the protoc output, so the two halves of the surface
+// import as one.
 package amends_course_okpb
 
 import (
 	"context"
 	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// SessionEndKind says how a session's stream ended.
+type SessionEndKind int
+
+const (
+	// SessionHandedOver is a session a draining server parked and handed
+	// over: Resume its ParkToken on another server holding the same store.
+	SessionHandedOver SessionEndKind = iota + 1
+	// SessionBroken is a session that ended Broken. HandedOver says whether
+	// the row its break wrote was handed over, and a Resume of its
+	// ParkToken then reads the broken session on another server.
+	SessionBroken
+	// SessionClosed is a session the client ended with Close.
+	SessionClosed
+	// SessionFailed is a stream that ended any other way, a server that
+	// died or a drain that could not hand the session over among them.
+	SessionFailed
+)
+
+// String names the kind in plain words.
+func (k SessionEndKind) String() string {
+	switch k {
+	case SessionHandedOver:
+		return "handed over"
+	case SessionBroken:
+		return "broken"
+	case SessionClosed:
+		return "closed"
+	case SessionFailed:
+		return "failed"
+	}
+	return fmt.Sprintf("SessionEndKind(%d)", int(k))
+}
+
+// SessionEnd is how a session's stream ended: its kind, whether the
+// session was handed over and the park token a Resume on another server
+// takes when it was, and the status the stream ended with. A SessionEnd is
+// also the error a Follow answers for an end that carries no token.
+type SessionEnd struct {
+	Kind       SessionEndKind
+	HandedOver bool
+	ParkToken  string
+	Code       codes.Code
+	Message    string
+}
+
+// Error says how the session ended.
+func (e SessionEnd) Error() string {
+	return fmt.Sprintf("the session ended %v: %v %s", e.Kind, e.Code, e.Message)
+}
+
+// The trailing metadata key a draining server names a session's ending under
+const sessionEndKey = "geas-session-end"
+
+// What a draining server's status says when it handed a session over, read
+// when the trailing metadata names no ending
+const sessionHandoverDetail = "handed this session over"
+
+// sessionEndOf reads a stream's ending off the error its last Recv
+// answered, the word its trailing metadata carries, whether the client
+// closed it, and the park token its signature carried.
+func sessionEndOf(err error, words []string, isClosed bool, token string) SessionEnd {
+	st := status.Convert(err)
+	if err == io.EOF {
+		st = status.New(codes.OK, "")
+	}
+	end := SessionEnd{Kind: SessionFailed, Code: st.Code(), Message: st.Message()}
+	word := ""
+	if len(words) > 0 {
+		word = words[0]
+	}
+	isHandoverDetail := word == "" && end.Code == codes.Unavailable &&
+		strings.Contains(end.Message, sessionHandoverDetail)
+	switch {
+	case word == "handed-over" || isHandoverDetail:
+		end.Kind, end.HandedOver, end.ParkToken = SessionHandedOver, true, token
+	case word == "handed-over-broken":
+		end.Kind, end.HandedOver, end.ParkToken = SessionBroken, true, token
+	case word == "broken":
+		end.Kind = SessionBroken
+	case word == "" && isClosed && end.Code == codes.Canceled:
+		end.Kind = SessionClosed
+	}
+	return end
+}
+
+// sessionWatch reads a session stream to its end once something asks how
+// it ended, and holds the answer.
+type sessionWatch struct {
+	once     sync.Once
+	done     chan struct{}
+	isClosed atomic.Bool
+	end      SessionEnd
+}
+
+// watchSession starts the read, once, and answers the channel closed at
+// the stream's end. Every event after the signature is read past.
+func watchSession[E any](w *sessionWatch, stream grpc.ServerStreamingClient[E], token string) <-chan struct{} {
+	w.once.Do(func() {
+		w.done = make(chan struct{})
+		go func() {
+			var err error
+			for err == nil {
+				_, err = stream.Recv()
+			}
+			w.end = sessionEndOf(err, stream.Trailer().Get(sessionEndKey), w.isClosed.Load(), token)
+			close(w.done)
+		}()
+	})
+	return w.done
+}
 
 // AmendCourseSameShapeHash is the contract's shape hash, the same value the
 // compiled module registers. A SignRequest carrying it pins the wire to
@@ -27,6 +146,7 @@ type AmendCourseSameSession struct {
 	Signed *AmendCourseSameSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseSameSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseSameSession signs the contract and holds the session stream.
@@ -80,7 +200,52 @@ func ResumeAmendCourseSameSession(ctx context.Context, c AmendCourseSameClient, 
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseSameSession) Close() { s.cancel() }
+func (s *AmendCourseSameSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseSameSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseSameSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseSameSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseSameShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseSameSession(ctx context.Context, c AmendCourseSameClient, s *AmendCourseSameSession) (
+	*AmendCourseSameSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseSameSession(ctx, c, &AmendCourseSameResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseSameShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
@@ -101,6 +266,7 @@ type AmendCourseChangedSession struct {
 	Signed *AmendCourseChangedSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseChangedSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseChangedSession signs the contract and holds the session stream.
@@ -154,7 +320,52 @@ func ResumeAmendCourseChangedSession(ctx context.Context, c AmendCourseChangedCl
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseChangedSession) Close() { s.cancel() }
+func (s *AmendCourseChangedSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseChangedSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseChangedSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseChangedSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseChangedShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseChangedSession(ctx context.Context, c AmendCourseChangedClient, s *AmendCourseChangedSession) (
+	*AmendCourseChangedSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseChangedSession(ctx, c, &AmendCourseChangedResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseChangedShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
@@ -175,6 +386,7 @@ type AmendCourseAddedSession struct {
 	Signed *AmendCourseAddedSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseAddedSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseAddedSession signs the contract and holds the session stream.
@@ -228,7 +440,52 @@ func ResumeAmendCourseAddedSession(ctx context.Context, c AmendCourseAddedClient
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseAddedSession) Close() { s.cancel() }
+func (s *AmendCourseAddedSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseAddedSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseAddedSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseAddedSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseAddedShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseAddedSession(ctx context.Context, c AmendCourseAddedClient, s *AmendCourseAddedSession) (
+	*AmendCourseAddedSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseAddedSession(ctx, c, &AmendCourseAddedResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseAddedShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
@@ -249,6 +506,7 @@ type AmendCourseDroppedSession struct {
 	Signed *AmendCourseDroppedSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseDroppedSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseDroppedSession signs the contract and holds the session stream.
@@ -302,7 +560,52 @@ func ResumeAmendCourseDroppedSession(ctx context.Context, c AmendCourseDroppedCl
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseDroppedSession) Close() { s.cancel() }
+func (s *AmendCourseDroppedSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseDroppedSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseDroppedSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseDroppedSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseDroppedShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseDroppedSession(ctx context.Context, c AmendCourseDroppedClient, s *AmendCourseDroppedSession) (
+	*AmendCourseDroppedSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseDroppedSession(ctx, c, &AmendCourseDroppedResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseDroppedShapeHash,
+	})
+}
 
 // AmendCourseNoneShapeHash is the contract's shape hash, the same value the
 // compiled module registers. A SignRequest carrying it pins the wire to
@@ -316,6 +619,7 @@ type AmendCourseNoneSession struct {
 	Signed *AmendCourseNoneSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseNoneSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseNoneSession signs the contract and holds the session stream.
@@ -369,7 +673,52 @@ func ResumeAmendCourseNoneSession(ctx context.Context, c AmendCourseNoneClient, 
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseNoneSession) Close() { s.cancel() }
+func (s *AmendCourseNoneSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseNoneSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseNoneSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseNoneSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseNoneShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseNoneSession(ctx context.Context, c AmendCourseNoneClient, s *AmendCourseNoneSession) (
+	*AmendCourseNoneSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseNoneSession(ctx, c, &AmendCourseNoneResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseNoneShapeHash,
+	})
+}
 
 // AmendCourseRetypedShapeHash is the contract's shape hash, the same value the
 // compiled module registers. A SignRequest carrying it pins the wire to
@@ -383,6 +732,7 @@ type AmendCourseRetypedSession struct {
 	Signed *AmendCourseRetypedSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseRetypedSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseRetypedSession signs the contract and holds the session stream.
@@ -436,7 +786,52 @@ func ResumeAmendCourseRetypedSession(ctx context.Context, c AmendCourseRetypedCl
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseRetypedSession) Close() { s.cancel() }
+func (s *AmendCourseRetypedSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseRetypedSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseRetypedSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseRetypedSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseRetypedShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseRetypedSession(ctx context.Context, c AmendCourseRetypedClient, s *AmendCourseRetypedSession) (
+	*AmendCourseRetypedSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseRetypedSession(ctx, c, &AmendCourseRetypedResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseRetypedShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
@@ -457,6 +852,7 @@ type AmendCourseLiteralSession struct {
 	Signed *AmendCourseLiteralSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseLiteralSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseLiteralSession signs the contract and holds the session stream.
@@ -510,7 +906,52 @@ func ResumeAmendCourseLiteralSession(ctx context.Context, c AmendCourseLiteralCl
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseLiteralSession) Close() { s.cancel() }
+func (s *AmendCourseLiteralSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseLiteralSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseLiteralSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseLiteralSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseLiteralShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseLiteralSession(ctx context.Context, c AmendCourseLiteralClient, s *AmendCourseLiteralSession) (
+	*AmendCourseLiteralSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseLiteralSession(ctx, c, &AmendCourseLiteralResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseLiteralShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
@@ -531,6 +972,7 @@ type AmendCourseCommentSession struct {
 	Signed *AmendCourseCommentSigned
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[AmendCourseCommentSessionEvent]
+	watch  sessionWatch
 }
 
 // OpenAmendCourseCommentSession signs the contract and holds the session stream.
@@ -584,7 +1026,52 @@ func ResumeAmendCourseCommentSession(ctx context.Context, c AmendCourseCommentCl
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *AmendCourseCommentSession) Close() { s.cancel() }
+func (s *AmendCourseCommentSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *AmendCourseCommentSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *AmendCourseCommentSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowAmendCourseCommentSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to AmendCourseCommentShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowAmendCourseCommentSession(ctx context.Context, c AmendCourseCommentClient, s *AmendCourseCommentSession) (
+	*AmendCourseCommentSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeAmendCourseCommentSession(ctx, c, &AmendCourseCommentResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: AmendCourseCommentShapeHash,
+	})
+}
 
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the

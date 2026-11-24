@@ -1369,12 +1369,18 @@ DRAIN_UNPARKED_PORTS ?= 28277,28278,28279
 HANDOVER_GO_PORTS ?= 28280,28281
 HANDOVER_NODE_PORTS ?= 28282,28283
 DRAIN_BREAK_PORTS ?= 28284,28285,28286
+# A comma make passes through a call's argument as text
+comma := ,
+
+HANDOVER_GO_DOOMED_PORT ?= 28287
+HANDOVER_NODE_DOOMED_PORT ?= 28288
+HANDOVER_PYTHON_PORTS ?= 28289,28290,28291
 
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
     test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch test-grpc-narrow \
     test-grpc-drain test-grpc-drain-limit test-grpc-drain-unparked test-grpc-drain-break \
-    test-grpc-handover-go test-grpc-handover-node
+    test-grpc-handover-go test-grpc-handover-node test-grpc-handover-python
 
 check-net: $(NET_GATES)
 	@echo "[check-net] ok"
@@ -1883,18 +1889,25 @@ DRAIN_BREAK_DEPS := $(DRAIN_DEPS) $(OUT)/libdrain_break.geas.so $(OUT)/drain_bre
 test-grpc-drain-break: $(DRAIN_BREAK_DEPS)
 	$(call drain_gate,test-grpc-drain-break,--break-past-limit,$(DRAIN_BREAK_PORTS))
 
-# The rolling deploy from Go and from Node. handover_client.py stands
-# servers A and B up on one park store and runs the client's handover walk
-# against them: the client holds a host driven Drain session with open and
-# flaky latched and an engine driven DrainCourse session resting at its
-# wait, the driver sends A SIGTERM once the client says it holds both, each
-# stream ends UNAVAILABLE as a hand over, and the client resumes each park
-# token on B through the emitted session wrapper's Resume helper, reads the
-# latches A set, and carries both sessions to Fulfilled. The driver demands
-# A exiting 0, the client exiting 0, RELEASED on A before RESUMED on B in
-# the shared event log, no remedy run on the way, and B draining empty.
-# Each gate takes two ports of its own and a scratch directory, so copies
-# run side by side, and each skips where its toolchain is absent.
+# The rolling deploy and every way a session ends, from Go, Node, and
+# Python. handover_client.py stands servers A, B, and C up on one park
+# store and runs the client's handover walk against them: the client reads
+# a session it closed end closed and a token no server issued answer
+# NOT_FOUND, holds a session on C, which the driver kills with SIGKILL, and
+# reads that end failed, then holds on A a host driven Drain session with
+# open and flaky latched, an engine driven DrainCourse session resting at
+# its wait, and a Drain session it broke with Break. The driver sends A
+# SIGTERM once the client says it holds all three; the first two end handed
+# over and the broken one ends broken with the row its break wrote handed
+# over, and the client follows each token onto B through the session's
+# follow call, the emitted wrapper's in Go and Node and clientkit's in
+# Python, carries the first two to Fulfilled, and reads the broken one
+# Broken with its pledges refused. The driver demands A exiting 0, the
+# client exiting 0, RELEASED on A before RESUMED on B in the shared event
+# log for the released two and only RESUMED for the broken one, the broken
+# session's remedy run once on A and no other remedy run, and B draining
+# empty. Each gate takes three ports of its own and a scratch directory, so
+# copies run side by side, and each skips where its toolchain is absent.
 
 # One hand over walk: $(1) the gate, $(2) the test for its toolchain,
 # $(3) what a skip names, $(4) the driver's client flag, $(5) its ports
@@ -1918,10 +1931,13 @@ define handover_gate
 endef
 
 test-grpc-handover-go: $(DRAIN_DEPS) $(GO_CLIENT)
-	$(call handover_gate,test-grpc-handover-go,$(GRPC_HAS_GO),go or the protoc toolchain,--go $(GO_CLIENT),$(HANDOVER_GO_PORTS))
+	$(call handover_gate,test-grpc-handover-go,$(GRPC_HAS_GO),go or the protoc toolchain,--go $(GO_CLIENT),$(HANDOVER_GO_PORTS)$(comma)$(HANDOVER_GO_DOOMED_PORT))
 
 test-grpc-handover-node: $(DRAIN_DEPS) $(NODE_GEN)
-	$(call handover_gate,test-grpc-handover-node,$(GRPC_HAS_NODE),node or npm,--node $(NODE_DIR)/client.mjs,$(HANDOVER_NODE_PORTS))
+	$(call handover_gate,test-grpc-handover-node,$(GRPC_HAS_NODE),node or npm,--node $(NODE_DIR)/client.mjs,$(HANDOVER_NODE_PORTS)$(comma)$(HANDOVER_NODE_DOOMED_PORT))
+
+test-grpc-handover-python: $(DRAIN_DEPS)
+	$(call handover_gate,test-grpc-handover-python,true,python,--python interop/grpc/walk_handover.py,$(HANDOVER_PYTHON_PORTS))
 
 # The flagship example gate: the supervisor whose service state machine is a
 # contract instance. The driver walks the whole story: two services come up

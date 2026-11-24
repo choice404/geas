@@ -16,7 +16,7 @@ from pathlib import Path
 
 import grpc
 
-from clientkit import wait_until
+from clientkit import EndKind, wait_until
 from handover import FollowedSession, follow
 
 WAIT_S = 15.0
@@ -195,6 +195,8 @@ def _race(w, name, session, b, c):
     code = session.wait_ended(WAIT_S)
     w.check(session.is_handed_over,
             f"{name} stream ended as a hand over, got {code} {session.details!r}")
+    w.check(session.end is not None and session.end.kind == EndKind.HANDED_OVER,
+            f"{name} ended handed over, got {session.end}")
     if not session.is_handed_over:
         return None
     stubs = {s: _stub_for(w, name, s) for s in (b, c)}
@@ -375,8 +377,10 @@ def _check_retry_cut(w, b, waiting, retry):
 
 def _check_stuck(w, b, stuck, call):
     """The stuck session was not handed over and not broken."""
-    stuck.wait_ended(WAIT_S)
+    end = stuck.wait_end(WAIT_S)
     w.check(not stuck.is_handed_over, "the stuck session was not reported handed over")
+    w.check(end is not None and end.kind == EndKind.FAILED and not end.park_token,
+            f"the stuck session ended failed with no token, got {end}")
     w.expect_code(lambda: call.result(WAIT_S), grpc.StatusCode.UNAVAILABLE,
                   "the stuck call when its server left")
     stub = w.drain_stub(b)
@@ -406,6 +410,8 @@ def _unparked_walk(w, a):
     w.check(code == grpc.StatusCode.UNAVAILABLE, f"the stream ended UNAVAILABLE, got {code}")
     w.check(not session.is_handed_over, "a server with no store hands nothing over")
     w.check("broken" in session.details, f"the stream says it broke: {session.details!r}")
+    w.check(session.end.kind == EndKind.BROKEN and not session.end.handed_over,
+            f"the session ended broken with nothing handed over, got {session.end}")
     w.check(a.wait_exit() == 0, "server a exits 0 once every session is broken")
     lines = ledger_lines(w.ledger("unparked"))
     w.check(len(lines) == 1, f"the break ran the remedy once, ran {len(lines)} times")

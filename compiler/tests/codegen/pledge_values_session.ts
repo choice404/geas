@@ -20,6 +20,96 @@ export interface SessionStream {
   cancel(): void;
 }
 
+// How a session's stream ended. handed_over: a draining server parked the
+// session and handed it over, so its park_token resumes on another server
+// holding the same store. broken: the session ended Broken, handed_over
+// saying whether the row its break wrote was handed over with the
+// park_token. closed: the client called close. failed: the stream ended
+// any other way, a server that died or a drain that could not hand the
+// session over among them.
+export type SessionEndKind = "handed_over" | "broken" | "closed" | "failed";
+
+export interface SessionEnd {
+  kind: SessionEndKind;
+  handed_over: boolean;
+  park_token: string;  // what a Resume on another server takes; empty when nothing was handed over
+  code: number;  // the gRPC status code the stream ended with
+  details: string;  // the status message the stream ended with
+}
+
+// The status a session stream ends with, the part of grpc-js's the
+// wrapper reads, and the event that carries it.
+interface SessionStatus {
+  code: number;
+  details: string;
+  metadata?: { get(key: string): unknown[] };
+}
+
+interface SessionStatusStream {
+  on(event: "status", listener: (status: SessionStatus) => void): unknown;
+}
+
+// The trailing metadata key a draining server names a session's ending
+// under, and what its status says when it handed a session over, read
+// when the trailing metadata names no ending
+const SESSION_END_KEY = "geas-session-end";
+const SESSION_HANDOVER_DETAIL = "handed this session over";
+
+// The gRPC codes an ending reads
+const CODE_CANCELLED = 1;
+const CODE_UNAVAILABLE = 14;
+
+// Reads a stream's ending off its status, whether the client closed it,
+// and the park token its signature carried.
+function sessionEndOf(status: SessionStatus, isClosed: boolean, token: string): SessionEnd {
+  const word = String(status.metadata?.get(SESSION_END_KEY)[0] ?? "");
+  const details = String(status.details ?? "");
+  const end: SessionEnd = { kind: "failed", handed_over: false, park_token: "", code: status.code, details };
+  const isHandoverDetail = word === "" && status.code === CODE_UNAVAILABLE &&
+    details.includes(SESSION_HANDOVER_DETAIL);
+  if (word === "handed-over" || isHandoverDetail) {
+    return { ...end, kind: "handed_over", handed_over: true, park_token: token };
+  }
+  if (word === "handed-over-broken") {
+    return { ...end, kind: "broken", handed_over: true, park_token: token };
+  }
+  if (word === "broken") {
+    return { ...end, kind: "broken" };
+  }
+  if (word === "" && isClosed && status.code === CODE_CANCELLED) {
+    return { ...end, kind: "closed" };
+  }
+  return end;
+}
+
+// One stream's ending, watched from the moment it opens: the park token
+// is set once the signature arrives, and close marks the end as the
+// client's own.
+interface SessionWatch {
+  ended: Promise<SessionEnd>;
+  token: string;
+  close(): void;
+}
+
+function watchSession(stream: SessionStream): SessionWatch {
+  let isClosed = false;
+  let settle: (end: SessionEnd) => void = () => {};
+  const watch: SessionWatch = {
+    ended: new Promise((resolve) => {
+      settle = resolve;
+    }),
+    token: "",
+    close: () => {
+      isClosed = true;
+      stream.cancel();
+    },
+  };
+  (stream as SessionStream & SessionStatusStream).on("status", (status) => {
+    settle(sessionEndOf(status, isClosed, watch.token));
+  });
+  return watch;
+}
+
 // StepsShapeHash is the contract's shape hash, the same value the
 // compiled module registers. Sending its decimal spelling as expected_hash
 // pins the wire to this build; leaving the field unset skips the check.
@@ -47,6 +137,7 @@ export interface StepsSigned {
 export interface StepsSession {
   signed: StepsSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openStepsSession signs the contract and holds the session stream.
@@ -58,6 +149,7 @@ export function openStepsSession(
 ): Promise<StepsSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -68,7 +160,8 @@ export function openStepsSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -87,6 +180,7 @@ export function resumeStepsSession(
 ): Promise<StepsSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -97,11 +191,32 @@ export function resumeStepsSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followStepsSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// StepsShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followStepsSession(
+  client: { Resume(req: StepsResumeRequest): SessionStream },
+  session: StepsSession,
+): Promise<StepsSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeStepsSession(client, {
+    park_token: end.park_token,
+    expected_hash: StepsShapeHash.toString(),
   });
 }
 
@@ -132,6 +247,7 @@ export interface ValuesSigned {
 export interface ValuesSession {
   signed: ValuesSigned;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // openValuesSession signs the contract and holds the session stream.
@@ -143,6 +259,7 @@ export function openValuesSession(
 ): Promise<ValuesSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -153,7 +270,8 @@ export function openValuesSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -172,6 +290,7 @@ export function resumeValuesSession(
 ): Promise<ValuesSession> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -182,10 +301,31 @@ export function resumeValuesSession(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// followValuesSession waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// ValuesShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function followValuesSession(
+  client: { Resume(req: ValuesResumeRequest): SessionStream },
+  session: ValuesSession,
+): Promise<ValuesSession> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resumeValuesSession(client, {
+    park_token: end.park_token,
+    expected_hash: ValuesShapeHash.toString(),
   });
 }

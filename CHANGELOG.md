@@ -4,6 +4,60 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.9.0] the known end
+
+Geas now tells a client how its session ended. Every emitted Go and
+TypeScript session wrapper reads its own stream to the end and names the
+ending one of four kinds, handed over with the park token a draining
+server parked it under, broken with whether the row its break wrote was
+handed over, closed by the client, or failed with the gRPC code and
+message the stream ended with, and a follow call carries a session a
+draining server handed over onto the next server in one call. The bridge
+server names the ending in the stream's trailing metadata, beside the code
+and message every client already reads, and the Python client reads the
+same four kinds. The frozen surface does not move: no runtime call,
+header, row byte, hash, or mangled name changed, and every module C,
+header, proto, and IR dump 1.8.0 emitted is byte for byte what it emits
+now, the session wrappers alone growing their ending.
+
+- add `Done`, `End`, and `Follow<Contract>Session` to every emitted Go
+  session handle, `Done` a channel closed once the stream ends and `End` the
+  `SessionEnd` it ended with, read by a goroutine the first call starts, and
+  `Follow` waiting for the end and resuming its park token on the next
+  server pinned to the shape hash
+- add `ended` and `follow<Contract>Session` to every emitted TypeScript
+  session, `ended` a promise that settles with the `SessionEnd` and never
+  rejects, and `follow` resuming the token or rejecting with the end of a
+  session that carries none
+- emit the ending once per wrapper file as fixed text that names no
+  contract, the `SessionEndKind` kinds `handed over`, `broken`, `closed`,
+  and `failed` and the `SessionEnd` carrying the kind, whether the session
+  was handed over, its park token, and the stream's code and message, read
+  from no IR at all
+- name every drained stream's ending in its trailing metadata under
+  `geas-session-end`, `handed-over`, `handed-over-broken`, `broken`, or
+  `not-handed-over`, the code and message each stream ends with staying the
+  ones 1.8.0 sent, and read a server that names none by its code and message
+- give the hand written Python client the same reading, `SessionEnd` and
+  `EndKind` in `interop/grpc/clientkit.py`, `end` and `wait_end` on every
+  `Session`, and `handover.follow` resuming any end that carries a token
+- walk the hand over from Go and Node through the emitted `Follow` and
+  `follow` alone, the walks holding no stream of their own, and add a
+  session the client closed read closed, a token no server issued answered
+  NOT_FOUND, a session on a server killed with SIGKILL read failed, and a
+  session the client broke read broken with its row handed over and followed
+  onto the next server Broken
+- add the `test-grpc-handover-python` gate, the same walk from a Python
+  client on `HANDOVER_PYTHON_PORTS`, 28289 through 28291, and give the Go
+  and Node gates the server the driver kills on `HANDOVER_GO_DOOMED_PORT`
+  and `HANDOVER_NODE_DOOMED_PORT`, 28287 and 28288
+- read the end of every session the drain walks meet, handed over, broken
+  with nothing handed over on a server with no park store, broken and handed
+  over after a finished remedy pass, and failed for a session the drain
+  could not hand over
+- say in docs/bridge.md, spec.md, and the README how a session ends and what
+  each wrapper answers, with a short Go and TypeScript example
+
 ## [v1.8.0] the owed remedy
 
 Geas now carries a compensation across a park the way it carries a step,

@@ -8,12 +8,16 @@ name across servers, the instance id is only this server's handle for it,
 so a client that keeps the token can stand the same obligation back up on
 any server holding the same park store, with every latch the old one set.
 
-FollowedSession reads its stream on a thread of its own, the way any
-client that holds a session has to notice the stream ending, and follow
-waits for that ending and resumes the token on the next server when the
-ending was a hand off. A client resumes only once its own stream has
-ended, never on an UNAVAILABLE from some other call, since the stream
-ends only after the release is done and the row is the session's.
+FollowedSession is clientkit's Session, whose ending is read the moment
+the stream ends, the way any client that holds a session has to notice
+it, and follow waits for that ending and resumes the token on the next
+server when the ending carries one: a hand off, or a broken session
+handed over with the row its break wrote. The ending is the same four
+kinds the emitted Go and TypeScript wrappers read, handed over, broken,
+closed, and failed, named in the stream's trailing metadata. A client
+resumes only once its own stream has ended, never on an UNAVAILABLE from
+some other call, since the stream ends only after the release is done and
+the row is the session's.
 
     session = FollowedSession(stub_a.Session, pb.SignRequest())
     ...
@@ -21,72 +25,54 @@ ends only after the release is done and the row is the session's.
     stub_b.GetPartial(pb.PartialRequest(instance_id=session.instance_id))
 """
 
-import threading
-
-import grpc
-
-from clientkit import first_event
+from clientkit import Session
 
 
 class SessionLost(RuntimeError):
     """A session stream that ended without handing the session over."""
 
 
-class FollowedSession:
-    """One session stream, read to its end on a thread of its own.
+class FollowedSession(Session):
+    """One session stream whose ending is read the moment it comes.
     open_stream is the stream call, a stub's Session or Resume, and request
     its request."""
 
     def __init__(self, open_stream, request):
-        self._stream = open_stream(request)
-        event = first_event(self._stream, "the session stream")
-        if event.WhichOneof("event") != "signed":
-            raise RuntimeError("the session stream opened without the signature")
-        self.signed = event.signed
-        self.instance_id = event.signed.instance_id
-        self.park_token = event.signed.park_token
-        self._ended = threading.Event()
-        self.code = None
-        self.details = ""
-        threading.Thread(target=self._read_to_end, daemon=True).start()
-
-    def _read_to_end(self):
-        try:
-            for _ in self._stream:
-                pass
-            self.code = grpc.StatusCode.OK
-        except grpc.RpcError as e:
-            self.code = e.code()
-            self.details = e.details() or ""
-        finally:
-            self._ended.set()
+        super().__init__(None, request, stream_call=open_stream)
 
     def wait_ended(self, timeout=None):
         """Waits for the stream to end and answers its code, None when it is
         still open after timeout seconds."""
-        if not self._ended.wait(timeout):
-            return None
-        return self.code
+        end = self.wait_end(timeout)
+        return None if end is None else end.code
+
+    @property
+    def code(self):
+        end = self.end
+        return None if end is None else end.code
+
+    @property
+    def details(self):
+        end = self.end
+        return "" if end is None else end.details
 
     @property
     def is_handed_over(self):
-        """Whether the server ended the stream by handing the session over."""
-        return (self._ended.is_set() and self.code == grpc.StatusCode.UNAVAILABLE
-                and "handed this session over" in self.details)
-
-    def close(self):
-        self._stream.cancel()
+        """Whether the server ended the stream by handing the session over,
+        a broken one with the row its break wrote among them."""
+        end = self.end
+        return end is not None and end.handed_over
 
 
 def follow(session, open_resume, resume_request, timeout=30.0):
-    """Waits for session's stream to end and, when the server handed the
-    session over, resumes its token through open_resume, the next server's
-    Resume, answering the session there. A stream that ended any other way,
-    or a token nobody holds, raises SessionLost or the Resume's RpcError."""
-    code = session.wait_ended(timeout)
-    if code is None:
+    """Waits for session's stream to end and, when its end carries a park
+    token, resumes the token through open_resume, the next server's Resume,
+    answering the session there. A stream that ended any other way, or a
+    token nobody holds, raises SessionLost or the Resume's RpcError."""
+    end = session.wait_end(timeout)
+    if end is None:
         raise SessionLost(f"session {session.instance_id} is still held after {timeout}s")
-    if not session.is_handed_over:
-        raise SessionLost(f"session {session.instance_id} ended {code.name}: "
-                          f"{session.details}")
-    return FollowedSession(open_resume, resume_request(park_token=session.park_token))
+    if not end.park_token:
+        raise SessionLost(f"session {session.instance_id} ended {end.kind.value}, "
+                          f"{end.code.name}: {end.details}")
+    return FollowedSession(open_resume, resume_request(park_token=end.park_token))

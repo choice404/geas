@@ -33,7 +33,7 @@ from pathlib import Path
 
 import grpc
 
-from clientkit import wait_until
+from clientkit import EndKind, wait_until
 from handover import FollowedSession, follow
 from walk_drain import ledger_lines, read_events
 
@@ -180,8 +180,10 @@ def _parked_case(w, a, b):
     w.expect_code(lambda: broke.result(WAIT_S), grpc.StatusCode.UNAVAILABLE,
                   "the Break whose pass was parked as its server left")
     _check_remedy_counts(w, "broken", undo_began=0, undo_ended=0, unseal_began=1)
-    held["broken"].wait_ended(WAIT_S)
+    end = held["broken"].wait_end(WAIT_S)
     w.check(not held["broken"].is_handed_over, "the parked pass was not reported handed over")
+    w.check(end is not None and end.kind == EndKind.FAILED,
+            f"the parked pass's stream ended failed, got {end}")
     resumed = FollowedSession(w.stub(b).Resume, w.pb.ResumeRequest(
         park_token=held["broken"].park_token))
     p = wait_until(lambda: w.partial(w.stub(b), resumed),
@@ -213,8 +215,10 @@ def _held_case(w, a, b):
     w.release("broken")
     w.expect_code(lambda: broke.result(WAIT_S), grpc.StatusCode.UNAVAILABLE,
                   "the Break whose pass was running when its server left")
-    held["broken"].wait_ended(WAIT_S)
+    end = held["broken"].wait_end(WAIT_S)
     w.check(not held["broken"].is_handed_over, "the held pass was not reported handed over")
+    w.check(end is not None and end.kind == EndKind.FAILED,
+            f"the held pass's stream ended failed, got {end}")
     _check_remedy_counts(w, "broken", undo_began=1, undo_ended=0, unseal_began=0)
     out = body.result(WAIT_S)
     w.check(out.WhichOneof("result") == "ok" and out.ok == BODY_MS,
@@ -252,7 +256,10 @@ def _resume_broken(w, b, session):
     Broken, with what A latched, and refuses a pledge the way a broken
     instance does. Its token was never released, only resumed once."""
     stub = w.stub(b)
-    w.check(session.is_handed_over, "the broken session was handed over")
+    end = session.wait_end(WAIT_S)
+    w.check(end is not None and end.kind == EndKind.BROKEN and end.handed_over
+            and end.park_token == session.park_token,
+            f"the broken session ended broken with its row handed over, got {end}")
     resumed = follow(session, stub.Resume, w.pb.ResumeRequest, WAIT_S)
     p = w.partial(stub, resumed)
     w.check(p.state == w.pb.BROKEN, "the broken session resumes Broken on b")
@@ -272,6 +279,8 @@ def _finish_beside(w, b, held, names):
     stub, winners = w.stub(b), {}
     for name in names:
         resumed = follow(held[name], stub.Resume, w.pb.ResumeRequest, WAIT_S)
+        w.check(held[name].end.kind == EndKind.HANDED_OVER,
+                f"{name} ended handed over, got {held[name].end}")
         winners[name] = resumed
         w.check("open" in w.partial(stub, resumed).fulfilled,
                 f"{name} resumed on b with open fulfilled")

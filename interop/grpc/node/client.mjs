@@ -13,8 +13,8 @@
 // milliseconds, and a session quiet for three times the old timer resuming
 // on latches set before the silence. The saga, course, and narrow walks
 // live in saga.mjs, course.mjs, and narrow.mjs, and the handover walk,
-// which follows two sessions from a server that is asked to stop onto the
-// one --peer names, in handover.mjs.
+// which reads how each session ended and follows the ones a server asked
+// to stop handed over onto the one --peer names, in handover.mjs.
 
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -314,6 +314,7 @@ async function main() {
     await mod.walk(addr, {
       peer: argValue("--peer", ""),
       scratch: argValue("--scratch", ""),
+      doomed: argValue("--doomed", ""),
     });
   } else {
     const client = makeClient("payment", "payment", "PaymentService", addr);

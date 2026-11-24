@@ -146,6 +146,7 @@ add_executable(geas
     src/emitprotodecl.cpp
     src/emitprotomsg.cpp
     src/emitsession.cpp
+    src/emitsessionend.cpp
     src/build.cpp
     src/record.cpp
 )

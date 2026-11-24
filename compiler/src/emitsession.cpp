@@ -3,10 +3,13 @@
 // wrapper gives the one thing it cannot, the stream whose lifetime is the
 // instance's. Opening a session signs and reads the signature, and closing
 // the handle ends the stream, at which the server breaks and drops the
-// instance. The shape hash a wrapper pins comes from the same contract
-// shape the module emitter reads, so a wrapper and the module it fronts can
-// never disagree. Both files are fixed text around the contract's name, its
-// message prefix, its hash, and its vows
+// instance. Each handle also says how its stream ended, handed over,
+// broken, closed, or failed, and a follow call resumes a session a
+// draining server handed over on the next one. The shape hash a wrapper
+// pins comes from the same contract shape the module emitter reads, so a
+// wrapper and the module it fronts can never disagree. Both files are fixed
+// text around the contract's name, its message prefix, its hash, and its
+// vows, and the ending is fixed text that names no contract at all
 #include "codegen.hpp"
 #include "irlookup.hpp"
 #include "emitproto.hpp"
@@ -24,15 +27,23 @@ constexpr std::string_view goHead =
 // this file gives the one thing it cannot, the stream whose lifetime is
 // the instance's. Opening a session signs and reads the signature; the
 // handle's Close ends the stream, and the server breaks and drops the
-// instance. It lives in the same package as the protoc output, so the
-// two halves of the surface import as one.
+// instance. Done and End say how the stream ended, and Follow carries a
+// session a draining server handed over onto the next server. It lives in
+// the same package as the protoc output, so the two halves of the surface
+// import as one.
 package @STEM@pb
 
 import (
 	"context"
 	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 )GO";
@@ -52,6 +63,7 @@ type @CONTRACT@Session struct {
 	Signed *@PREFIX@Signed
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[@PREFIX@SessionEvent]
+	watch  sessionWatch
 }
 
 // Open@CONTRACT@Session signs the contract and holds the session stream.
@@ -105,7 +117,52 @@ func Resume@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, req *@PREF
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *@CONTRACT@Session) Close() { s.cancel() }
+func (s *@CONTRACT@Session) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *@CONTRACT@Session) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *@CONTRACT@Session) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// Follow@CONTRACT@Session waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to @CONTRACT@ShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func Follow@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, s *@CONTRACT@Session) (
+	*@CONTRACT@Session, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return Resume@CONTRACT@Session(ctx, c, &@PREFIX@ResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: @CONTRACT@ShapeHash,
+	})
+}
 )GO";
 
 // The TypeScript file head, @STEM@ the root file's stem
@@ -169,6 +226,7 @@ constexpr std::string_view tsSession = R"TS(  shape_hash: string;
 export interface @CONTRACT@Session {
   signed: @CONTRACT@Signed;
   close(): void;
+  ended: Promise<SessionEnd>;  // settles with how the stream ended, for any reason; never rejects
 }
 
 // open@CONTRACT@Session signs the contract and holds the session stream.
@@ -180,6 +238,7 @@ export function open@CONTRACT@Session(
 ): Promise<@CONTRACT@Session> {
   return new Promise((resolve, reject) => {
     const stream = client.Session(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -190,7 +249,8 @@ export function open@CONTRACT@Session(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       // After the signature the stream's end is the session's end, the
@@ -209,6 +269,7 @@ export function resume@CONTRACT@Session(
 ): Promise<@CONTRACT@Session> {
   return new Promise((resolve, reject) => {
     const stream = client.Resume(req);
+    const watch = watchSession(stream);
     let opened = false;
     stream.on("data", (ev) => {
       if (opened) { return; }
@@ -219,11 +280,32 @@ export function resume@CONTRACT@Session(
         return;
       }
       opened = true;
-      resolve({ signed, close: () => stream.cancel() });
+      watch.token = signed.park_token;
+      resolve({ signed, close: watch.close, ended: watch.ended });
     });
     stream.on("error", (err) => {
       if (!opened) { reject(err); }
     });
+  });
+}
+
+// follow@CONTRACT@Session waits for the session to end and resumes it on the
+// server client dials, the one call a client makes to carry a session a
+// draining server handed over onto the next one, pinned to
+// @CONTRACT@ShapeHash. An end that carries no park token rejects with an
+// Error whose end field says how the session ended, and nothing is resumed.
+export async function follow@CONTRACT@Session(
+  client: { Resume(req: @CONTRACT@ResumeRequest): SessionStream },
+  session: @CONTRACT@Session,
+): Promise<@CONTRACT@Session> {
+  const end = await session.ended;
+  if (end.park_token === "") {
+    const why = `the session ended ${end.kind}: ${end.code} ${end.details}`;
+    throw Object.assign(new Error(why), { end });
+  }
+  return resume@CONTRACT@Session(client, {
+    park_token: end.park_token,
+    expected_hash: @CONTRACT@ShapeHash.toString(),
   });
 }
 )TS";
@@ -380,9 +462,10 @@ std::string emitGoSession(const IRLookup& lookup, std::string_view stem) {
     const std::vector<const IRContract*> contracts = lookup.publicContracts();
     const bool hasManyContracts = contracts.size() > 1;
     std::string out = fillTemplate(goHead, {{"@STEM@", stem}});
-    for (std::size_t i = 0; i < contracts.size(); ++i) {
-        const IRContract& contract = *contracts[i];
-        out.append(i > 0 ? "\n" : "");
+    out.append(goSessionEndText());
+    for (const IRContract* each : contracts) {
+        const IRContract& contract = *each;
+        out.append("\n");
         const std::string_view prefix = hasManyContracts ? std::string_view{contract.name} : "";
         out.append(fillTemplate(goContract, {{"@CONTRACT@", contract.name},
                                              {"@PREFIX@", prefix},
@@ -437,6 +520,7 @@ bool hasCourse(const IRLookup& lookup) {
 
 std::string emitTsSession(const IRLookup& lookup, std::string_view stem) {
     std::string out = fillTemplate(tsHead, {{"@STEM@", stem}});
+    out.append(tsSessionEndText());
     bool isFirst = true;
     for (const IRContract* contract : lookup.publicContracts()) {
         const TemplateFill name{"@CONTRACT@", contract->name};

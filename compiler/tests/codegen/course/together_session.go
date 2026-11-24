@@ -4,16 +4,135 @@
 // this file gives the one thing it cannot, the stream whose lifetime is
 // the instance's. Opening a session signs and reads the signature; the
 // handle's Close ends the stream, and the server breaks and drops the
-// instance. It lives in the same package as the protoc output, so the
-// two halves of the surface import as one.
+// instance. Done and End say how the stream ended, and Follow carries a
+// session a draining server handed over onto the next server. It lives in
+// the same package as the protoc output, so the two halves of the surface
+// import as one.
 package togetherpb
 
 import (
 	"context"
 	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// SessionEndKind says how a session's stream ended.
+type SessionEndKind int
+
+const (
+	// SessionHandedOver is a session a draining server parked and handed
+	// over: Resume its ParkToken on another server holding the same store.
+	SessionHandedOver SessionEndKind = iota + 1
+	// SessionBroken is a session that ended Broken. HandedOver says whether
+	// the row its break wrote was handed over, and a Resume of its
+	// ParkToken then reads the broken session on another server.
+	SessionBroken
+	// SessionClosed is a session the client ended with Close.
+	SessionClosed
+	// SessionFailed is a stream that ended any other way, a server that
+	// died or a drain that could not hand the session over among them.
+	SessionFailed
+)
+
+// String names the kind in plain words.
+func (k SessionEndKind) String() string {
+	switch k {
+	case SessionHandedOver:
+		return "handed over"
+	case SessionBroken:
+		return "broken"
+	case SessionClosed:
+		return "closed"
+	case SessionFailed:
+		return "failed"
+	}
+	return fmt.Sprintf("SessionEndKind(%d)", int(k))
+}
+
+// SessionEnd is how a session's stream ended: its kind, whether the
+// session was handed over and the park token a Resume on another server
+// takes when it was, and the status the stream ended with. A SessionEnd is
+// also the error a Follow answers for an end that carries no token.
+type SessionEnd struct {
+	Kind       SessionEndKind
+	HandedOver bool
+	ParkToken  string
+	Code       codes.Code
+	Message    string
+}
+
+// Error says how the session ended.
+func (e SessionEnd) Error() string {
+	return fmt.Sprintf("the session ended %v: %v %s", e.Kind, e.Code, e.Message)
+}
+
+// The trailing metadata key a draining server names a session's ending under
+const sessionEndKey = "geas-session-end"
+
+// What a draining server's status says when it handed a session over, read
+// when the trailing metadata names no ending
+const sessionHandoverDetail = "handed this session over"
+
+// sessionEndOf reads a stream's ending off the error its last Recv
+// answered, the word its trailing metadata carries, whether the client
+// closed it, and the park token its signature carried.
+func sessionEndOf(err error, words []string, isClosed bool, token string) SessionEnd {
+	st := status.Convert(err)
+	if err == io.EOF {
+		st = status.New(codes.OK, "")
+	}
+	end := SessionEnd{Kind: SessionFailed, Code: st.Code(), Message: st.Message()}
+	word := ""
+	if len(words) > 0 {
+		word = words[0]
+	}
+	isHandoverDetail := word == "" && end.Code == codes.Unavailable &&
+		strings.Contains(end.Message, sessionHandoverDetail)
+	switch {
+	case word == "handed-over" || isHandoverDetail:
+		end.Kind, end.HandedOver, end.ParkToken = SessionHandedOver, true, token
+	case word == "handed-over-broken":
+		end.Kind, end.HandedOver, end.ParkToken = SessionBroken, true, token
+	case word == "broken":
+		end.Kind = SessionBroken
+	case word == "" && isClosed && end.Code == codes.Canceled:
+		end.Kind = SessionClosed
+	}
+	return end
+}
+
+// sessionWatch reads a session stream to its end once something asks how
+// it ended, and holds the answer.
+type sessionWatch struct {
+	once     sync.Once
+	done     chan struct{}
+	isClosed atomic.Bool
+	end      SessionEnd
+}
+
+// watchSession starts the read, once, and answers the channel closed at
+// the stream's end. Every event after the signature is read past.
+func watchSession[E any](w *sessionWatch, stream grpc.ServerStreamingClient[E], token string) <-chan struct{} {
+	w.once.Do(func() {
+		w.done = make(chan struct{})
+		go func() {
+			var err error
+			for err == nil {
+				_, err = stream.Recv()
+			}
+			w.end = sessionEndOf(err, stream.Trailer().Get(sessionEndKey), w.isClosed.Load(), token)
+			close(w.done)
+		}()
+	})
+	return w.done
+}
 
 // FlowShapeHash is the contract's shape hash, the same value the
 // compiled module registers. A SignRequest carrying it pins the wire to
@@ -27,6 +146,7 @@ type FlowSession struct {
 	Signed *Signed
 	cancel context.CancelFunc
 	stream grpc.ServerStreamingClient[SessionEvent]
+	watch  sessionWatch
 }
 
 // OpenFlowSession signs the contract and holds the session stream.
@@ -80,7 +200,52 @@ func ResumeFlowSession(ctx context.Context, c FlowClient, req *ResumeRequest) (
 }
 
 // Close ends the session; the server breaks the instance and drops it.
-func (s *FlowSession) Close() { s.cancel() }
+func (s *FlowSession) Close() {
+	s.watch.isClosed.Store(true)
+	s.cancel()
+}
+
+// Done answers a channel closed once the session's stream ended, for any
+// reason. The first call starts reading the stream to its end.
+func (s *FlowSession) Done() <-chan struct{} {
+	return watchSession(&s.watch, s.stream, s.Signed.GetParkToken())
+}
+
+// End answers how the session's stream ended, nil while it is still open;
+// wait on Done first.
+func (s *FlowSession) End() *SessionEnd {
+	select {
+	case <-s.Done():
+		end := s.watch.end
+		return &end
+	default:
+		return nil
+	}
+}
+
+// FollowFlowSession waits for s to end and resumes the session on the
+// server c dials, the one call a client makes to carry a session a draining
+// server handed over onto the next one, pinned to FlowShapeHash. An
+// end that carries no park token comes back as the error, its SessionEnd,
+// and nothing is resumed.
+func FollowFlowSession(ctx context.Context, c FlowClient, s *FlowSession) (
+	*FlowSession, error,
+) {
+	select {
+	case <-s.Done():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	end := s.End()
+	s.cancel()
+	if end.ParkToken == "" {
+		return nil, *end
+	}
+	return ResumeFlowSession(ctx, c, &ResumeRequest{
+		ParkToken:    end.ParkToken,
+		ExpectedHash: FlowShapeHash,
+	})
+}
 
 // SignalReady hands the ready signal to this session's instance, the
 // request's instance id set from the signature. A refused delivery, an

@@ -31,7 +31,11 @@ so the release writes the last row itself with whatever the calls it
 waited for latched, an open episode recorded rolled back and a course it
 cut recorded at its step. The stream stays open until the release is
 done, and then ends UNAVAILABLE, the client's word to resume the token on
-another server. Nothing is broken on the way, whatever happens.
+another server. Nothing is broken on the way, whatever happens. The
+stream's trailing metadata names its ending under geas-session-end, handed
+over, handed over broken, broken, or not handed over, which is what the
+emitted session wrappers read, while the code and the message stay the
+ones every client already reads.
 
 A session a client broke with Break has its last row already: the break
 wrote it under the token before it reclaimed the instance, Broken with
@@ -71,6 +75,21 @@ HANDED_OVER_BROKEN = "handed over Broken, the row its break wrote"
 
 HANDOVER_DETAIL = ("the server is draining and handed this session over; resume "
                    "its park token on another replica")
+
+# The trailing metadata key a drained stream names its ending under, so a
+# session wrapper tells the endings apart without reading the message
+END_KEY = "geas-session-end"
+
+# The words that key carries: a session parked and handed over, a broken
+# one handed over with the row its break wrote, a broken one with nothing
+# handed over, and one the drain could not hand over
+END_HANDED_OVER = "handed-over"
+END_HANDED_OVER_BROKEN = "handed-over-broken"
+END_BROKEN = "broken"
+END_NOT_HANDED_OVER = "not-handed-over"
+
+# How the outcomes of a broken session that handed nothing over begin
+BROKEN_OUTCOMES = ("broken", "already broken")
 
 
 @dataclass(frozen=True)
@@ -199,9 +218,11 @@ class Lifecycle:
         """Ends the stream of a session a drain ended with UNAVAILABLE, the
         client's word to go elsewhere: a session handed over resumes under
         its token on another replica, and one that was not says what
-        happened to it instead. Raises, like context.abort."""
+        happened to it instead. The trailing metadata names the ending in
+        one word. Raises, like context.abort."""
         if not self._drain.is_draining:
             return
+        context.set_trailing_metadata(((END_KEY, end_word(inst.fate)),))
         if inst.fate.is_handed_over:
             context.abort(grpc.StatusCode.UNAVAILABLE, HANDOVER_DETAIL)
         context.abort(grpc.StatusCode.UNAVAILABLE, "the server stopped without "
@@ -424,6 +445,18 @@ class Lifecycle:
         for instance_id in self._table.ids():
             self.end(instance_id, "server stopping")
         self._reaper.shutdown()
+
+
+def end_word(fate):
+    """The word a drained stream's trailing metadata names its ending with,
+    read off the outcome the ending settled"""
+    if fate.outcome == HANDED_OVER_BROKEN:
+        return END_HANDED_OVER_BROKEN
+    if fate.is_handed_over:
+        return END_HANDED_OVER
+    if fate.outcome.startswith(BROKEN_OUTCOMES):
+        return END_BROKEN
+    return END_NOT_HANDED_OVER
 
 
 def signed_event(surface, inst):
