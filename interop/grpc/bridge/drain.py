@@ -17,16 +17,20 @@ busy at the limit is released all the same, which asks a body that polls
 the cancel flag to return, and is given HANDOVER_GRACE_S more for its body
 to finish before the server stops waiting on it.
 
-A session a client broke, its Break still running the remedy pass the
-break started, is a compensation under way rather than work to hand over,
-so with a park store it gets --remedy-drain-ms, counted from the same
-start as the drain's limit and on its own, for the pass to finish, and a
-pass that finishes leaves a broken session that is let go. A pass still
-running at that limit is parked where it stands when it rests in a retry
-delay, the one place a pass gives its instance's lock up, so the next
-server that resumes the token runs the remedies still owed; a pass inside
-a remedy body holds the lock and cannot be written down. Either way the
-session was not handed over.
+A session a client broke with Break carries the row its break wrote under
+the park token, so it is handed over Broken, and the next server's Resume
+reads its outcomes. A Break still running the remedy pass the break
+started is a compensation under way, so with a park store it gets
+--remedy-drain-ms, counted from the same start as the drain's limit and on
+its own, for the pass to finish, and a pass that finishes is handed over
+with its row like any broken session. A pass still running at that limit
+is parked where it stands when it rests in a retry delay, the one place a
+pass gives its instance's lock up, so the next server that resumes the
+token runs the remedies still owed, the one waiting to retry among them
+from its first attempt; a pass inside a remedy body holds the lock, and
+its last row is the one the autopark wrote before that body ran, so the
+next server runs that remedy again. Either way the session was not handed
+over.
 
 The exit code says how it went: 0 when every session was handed over or
 had already ended, DRAIN_INCOMPLETE when one was not, which is logged with

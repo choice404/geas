@@ -10,8 +10,10 @@ own pass, so nothing but the release file ends it, and an undo no release
 ever reaches gives up after HOLD_LIMIT_S with Err(TimedOut), so a walk that
 ends wrong fails instead of hanging. Under the mode vow "retry" undo
 answers at once instead, and unseal, the remedy for seal, answers
-Err(TimedOut) on every attempt, so the pass rests in unseal's retry delay
-with undo still owed. undo, unseal, and slow each first append a line
+Err(TimedOut) on its first run, so the pass rests in unseal's retry delay
+with undo still owed, and Ok on every run after, so the server that resumes
+that pass finishes unseal at its first attempt there. undo, unseal, and
+slow each first append a line
 naming themselves to the marks file beside the ledger, one line per run,
 and undo writes one line to the ledger itself once it ends.
 
@@ -82,9 +84,22 @@ def undo(inst, args):
     return Ok(None)
 
 
+def _marked(inst, what):
+    """How many lines naming what the marks file holds."""
+    path = inst.vow("ledger")
+    if not path or not os.path.exists(path + ".marks"):
+        return 0
+    with open(path + ".marks", encoding="utf-8") as marks:
+        return sum(1 for line in marks if line.strip() == what)
+
+
 def unseal(inst, args):
-    """Answers TimedOut, so the pass waits out unseal's retry delay."""
+    """Answers TimedOut on its first run, so that pass waits out unseal's
+    retry delay, and Ok on every run after."""
     _mark(inst, "unseal")
+    if _marked(inst, "unseal") > 1:
+        log.info("unseal ran again for %s and answers Ok", args[0])
+        return Ok(None)
     log.info("unseal began for %s and answers TimedOut", args[0])
     return Err(Variant(TIMED_OUT))
 

@@ -797,9 +797,10 @@ GEAS_INTERNAL GeasPledgeFn geas_rt_find_binding(const GeasRuntime* rt,
 GEAS_INTERNAL const GeasBinding* geas_rt_instance_binding(const GeasContract* c,
                                                          const void* key);
 
-/* The reclaim an explicit break ends in: forfeit every unwaited future, zero
- * every stored value struct, roll back and close the store, free the heap,
- * and latch Broken. Under the instance lock. */
+/* The reclaim an explicit break ends in: write an armed autopark's last
+ * row, forfeit every unwaited future, zero every stored value struct, roll
+ * back and close the store, free the heap, and latch Broken. Under the
+ * instance lock. */
 GEAS_INTERNAL void geas_rt_reclaim(GeasContract* c);
 
 /* The half of the reclaim a break and a release share: the forfeits, the
@@ -921,6 +922,13 @@ GEAS_INTERNAL GeasContractState geas_rt_break_state(const GeasContract* c);
  * pass yet, then latches Broken. Under the instance lock, released across
  * retry delays. */
 GEAS_INTERNAL void geas_rt_remedy_drive(GeasContract* c);
+
+/* Settles the remedies a row recorded as running, on a resumed instance
+ * that has the row's state and nothing else can reach yet. On a pass still
+ * open, a Remedying instance, each is owed again and the pass runs it from
+ * its first attempt, its within counted afresh; on any other state, which
+ * no pass leaves behind, it reads failed with GEAS_ERR_STATE */
+GEAS_INTERNAL void geas_rt_remedy_settle(GeasContract* c);
 
 /* The explicit break, under the instance lock. */
 GEAS_INTERNAL GeasStatus geas_rt_break_explicit(GeasContract* c);
@@ -1177,6 +1185,11 @@ GEAS_INTERNAL void geas_rt_heap_release(GeasContract* c, GeasBlock* mark);
  * state change. On a failed write the release is withdrawn and the
  * instance goes on as it was */
 GEAS_INTERNAL GeasStatus geas_rt_release_locked(GeasContract* c);
+
+/* Writes an armed autopark's last row for an explicit break, the state
+ * Broken and a course still running or waiting cancelled, just before the
+ * reclaim. Under the instance lock */
+GEAS_INTERNAL void geas_rt_break_last_row(GeasContract* c);
 
 /* Carries out a release left pending, from the end of a body's fulfillment,
  * a remedy pass, or an event delivery. A failure is answered to a release

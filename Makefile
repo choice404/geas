@@ -224,6 +224,7 @@ $(eval $(call rt_test,test_signal,$(T)/test_signal.c,asan-ub))
 $(eval $(call rt_test,test_conform,$(T)/test_conform.c,asan-ub))
 $(eval $(call rt_test,test_workflow_park,$(T)/test_workflow_park.c,asan-ub))
 $(eval $(call rt_test,test_park_inflight,$(T)/test_park_inflight.c,asan-ub))
+$(eval $(call rt_test,test_remedy_owed,$(T)/test_remedy_owed.c,asan-ub))
 $(eval $(call rt_test,test_course_slots,$(T)/test_course_slots.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_foreign,$(T)/test_foreign.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_desc_sizes,$(T)/test_desc_sizes.c,asan-ub,-rdynamic))
@@ -262,6 +263,7 @@ $(eval $(call rt_test,test_bind_user_tsan,$(T)/test_bind_user.c,tsan))
 $(eval $(call rt_test,test_signal_tsan,$(T)/test_signal.c,tsan))
 $(eval $(call rt_test,test_workflow_park_tsan,$(T)/test_workflow_park.c,tsan))
 $(eval $(call rt_test,test_park_inflight_tsan,$(T)/test_park_inflight.c,tsan))
+$(eval $(call rt_test,test_remedy_owed_tsan,$(T)/test_remedy_owed.c,tsan))
 $(eval $(call rt_test,test_course_tsan,$(T)/test_course.c,tsan))
 $(eval $(call rt_test,test_course_park_tsan,$(T)/test_course_park.c,tsan))
 $(eval $(call rt_test,test_amend_tsan,$(T)/test_amend.c,tsan))
@@ -367,7 +369,7 @@ STORE_GATES := test-store-unit test-store test-store-txn test-store-fail test-st
 WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-course-slots \
     test-foreign test-desc-sizes test-amend test-events test-events-python test-bytes \
     test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff test-claim-stall \
-    test-bind-user test-signal test-workflow-park test-park-inflight test-saga \
+    test-bind-user test-signal test-workflow-park test-park-inflight test-remedy-owed test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
     test-amend-saga test-amend-python test-hardening test-cart test-cart-python \
     test-dispatch test-dispatch-python
@@ -678,6 +680,13 @@ test-workflow-park: $(OUT)/test_workflow_park
 # Retry progress and remedy snapshots across a host shutdown
 test-park-inflight: $(OUT)/test_park_inflight
 	./$(OUT)/test_park_inflight
+
+# A remedy a park caught in flight, in its body or its retry delay, runs
+# again on the resumed and the claimed instance from its first attempt, a
+# finished or spent one never does, and the row an explicit break leaves
+# behind an armed autopark resumes and claims Broken with its outcomes
+test-remedy-owed: $(OUT)/test_remedy_owed
+	./$(OUT)/test_remedy_owed
 
 # The saga gate, the workflow surface end to end: the compiler builds the
 # order saga and the flowdesk contracts, and the C host loads both, binds
@@ -1212,7 +1221,7 @@ tsan-hardening-park: $(OUT)/test_hardening_park_tsan
 # released, remedy passes and signals across threads, user bindings, and
 # the courses, handwritten and compiled, one gate per test and one round
 # each; soak repeats the ones whose races want many rounds
-TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight \
+TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
     cart dispatch
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
@@ -1223,7 +1232,7 @@ define tsan_gate
 tsan-$(subst _,-,$(1)): $(OUT)/test_$(1)_tsan $(2)
 	./$(OUT)/test_$(1)_tsan $(3)
 endef
-$(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight \
+$(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend,$(eval $(call tsan_gate,$(name))))
 $(eval $(call tsan_gate,course_saga,course-saga-modules))
 $(eval $(call tsan_gate,amend_saga,amend-saga-modules))
@@ -1264,6 +1273,7 @@ $(eval $(call soak_test,tsan-handoff,test_handoff_tsan,30))
 $(eval $(call soak_test,tsan-claim-stall,test_claim_stall_tsan,10))
 $(eval $(call soak_test,tsan-workflow-park,test_workflow_park_tsan,20))
 $(eval $(call soak_test,tsan-park-inflight,test_park_inflight_tsan,20))
+$(eval $(call soak_test,tsan-remedy-owed,test_remedy_owed_tsan,20))
 $(eval $(call soak_test,tsan-events,test_events_tsan,20))
 $(eval $(call soak_test,tsan-course,test_course_tsan,30))
 $(eval $(call soak_test,tsan-course-park,test_course_park_tsan,30))
@@ -1858,13 +1868,15 @@ test-grpc-drain-limit: $(DRAIN_DEPS)
 test-grpc-drain-unparked: $(DRAIN_DEPS)
 	$(call drain_gate,test-grpc-drain-unparked,--unparked,$(DRAIN_UNPARKED_PORTS))
 
-# A Break a client sent whose remedy pass outlasts the drain. The remedy
-# behind DrainBreak keeps its pass open until the walk lets it go, so the
-# pass is still under way once the limit and its grace are over: A logs the
-# session as not handed over and exits 3, breaks nothing a second time, the
-# remedy began exactly once, and the idle session and the one with a body
-# running beside it are handed over and finish on B. The surface is named
-# outright so make keeps the .proto the servers load.
+# A Break a client sent whose remedy pass is under way when the drain
+# begins. The remedy behind DrainBreak keeps its pass open until the walk
+# lets it go: a pass let go inside the remedy limit leaves A exiting 0 and
+# the broken session handed over with the row its break wrote, read Broken
+# on B; a pass parked in a retry delay or held in a remedy body at that
+# limit leaves A exiting 3, breaking nothing a second time, and B finishing
+# the pass with the remedy in flight run again. The sessions beside each
+# are handed over and finish on B. The surface is named outright so make
+# keeps the .proto the servers load.
 DRAIN_BREAK_DEPS := $(DRAIN_DEPS) $(OUT)/libdrain_break.geas.so $(OUT)/drain_break.proto \
     $(call grpc_stubs,drain_break)
 

@@ -7,10 +7,17 @@ empty SignalReply, a refusal riding the call's status. GetPartial reads the
 partial surface with the state, Remedying included where the file's enum
 carries it, GetCourse reads where an engine driven contract's course stands
 without waiting on it, and Break ends the contract while the row stays
-behind its stream, so a broken instance still says broken. Every reply is
+behind its stream, so a broken instance still says broken. With a park
+store, Break arms the runtime's autopark under the session's park token
+first, so the remedy pass writes where it stands as it goes and the break
+writes the last row, Broken with every outcome in it, before it reclaims
+the instance: a drain hands that row over and a stream that ends otherwise
+takes it back out. Every reply is
 built while the call is admitted, so nothing a reply reads outlives the
 instance it came from.
 """
+
+import logging
 
 import grpc
 
@@ -24,10 +31,13 @@ from .status import abort_argument, abort_reply, abort_status, abort_unknown
 from .surface import BREAK, COURSE, PARTIAL, PLEDGE, SIGNAL
 from .table import UnknownInstance
 
+log = logging.getLogger("bridge_server")
+
 
 class Calls:
-    def __init__(self, table, drain):
+    def __init__(self, table, drain, park=None):
         self._table = table
+        self._park = park
         self._drain = drain
 
     def handler(self, surface, method):
@@ -137,10 +147,26 @@ class Calls:
         if not inst.gate.drain():
             abort_unknown(context, request.instance_id)
         try:
-            break_quietly(inst.contract)
+            is_armed = self._arm_break_row(inst)
+            if break_quietly(inst.contract) and is_armed:
+                inst.break_row.set()
         finally:
             inst.gate.reopen()
         return method.reply()
+
+    def _arm_break_row(self, inst):
+        """Arms autopark under the session's token before the break, so the
+        break writes the row it leaves behind. Answers whether it is armed;
+        an instance a Break already reclaimed has nothing left to write."""
+        if not (self._park and inst.park_token):
+            return False
+        try:
+            inst.contract.set_autopark(self._park.dsn, inst.park_token)
+            return True
+        except GeasError as e:
+            log.info("session %d autopark before its break answered %s",
+                     inst.instance_id, e.status_name)
+            return False
 
     def _course(self, surface, method, request, context):
         info = self._run(surface, request, context, "course",

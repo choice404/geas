@@ -54,14 +54,34 @@ GeasStatus geas_contract_request_cancel(GeasContract* c) {
 
 /* ---- the release ---- */
 
-/* The last row an armed autopark writes, with what the release leaves
- * behind already in it: an open episode reads rolled back, the fate the
- * reclaim is about to give it, and a course the release cut reads as running
- * at its step, the place the claimer enters it again. Both are put back
- * after the write, so a failed write leaves the instance as it stood. Under
- * the instance lock */
-static GeasStatus release_last_row(GeasContract* c) {
-    if (!c->autopark_dsn || !c->autopark_dirty) return GEAS_OK;
+/* The course state and status a last row records. A release records a
+ * course its cancel cut as running at its step, the place the claimer
+ * enters it again; a break records a course still running or waiting as
+ * cancelled, the end the break gives it */
+static void last_row_course(GeasCourse* k, int is_break) {
+    if (!k) return;
+    if (is_break) {
+        if (k->state == GEAS_COURSE_RUNNING || k->state == GEAS_COURSE_WAITING) {
+            k->state = GEAS_COURSE_CANCELLED;
+        }
+        return;
+    }
+    /* The refused operation's status is the cut's, not the course's */
+    if (k->release_cut) {
+        k->state = GEAS_COURSE_RUNNING;
+        k->frame.status = GEAS_OK;
+    }
+}
+
+/* The last row an armed autopark writes, with what the ending leaves behind
+ * already in it: an open episode reads rolled back, the fate the reclaim is
+ * about to give it, the course reads as last_row_course spells it, and a
+ * break's row reads Broken, the state the reclaim lands. All of it is put
+ * back after the write, so a failed write leaves the instance as it stood.
+ * A release writes only what changed since the last row, a break always.
+ * Under the instance lock */
+static GeasStatus last_row(GeasContract* c, int is_break) {
+    if (!c->autopark_dsn || (!is_break && !c->autopark_dirty)) return GEAS_OK;
     size_t nsubs = c->sub_txn ? c->desc->nsubs : 0;
     uint8_t* saved = NULL;
     if (nsubs > 0) {
@@ -75,14 +95,13 @@ static GeasStatus release_last_row(GeasContract* c) {
     GeasCourse* k = c->course;
     uint32_t course_state = k ? k->state : 0;
     uint32_t course_status = k ? k->frame.status : 0;
-    /* The refused operation's status is the cut's, not the course's */
-    if (k && k->release_cut) {
-        k->state = GEAS_COURSE_RUNNING;
-        k->frame.status = GEAS_OK;
-    }
+    GeasContractState state = c->state;
+    last_row_course(k, is_break);
+    if (is_break) c->state = GEAS_BROKEN;
     c->autopark_flushing = 1;
     GeasStatus st = geas_rt_park_write(c, c->autopark_dsn, c->autopark_key);
     c->autopark_flushing = 0;
+    c->state = state;
     if (k) {
         k->state = course_state;
         k->frame.status = course_status;
@@ -90,8 +109,8 @@ static GeasStatus release_last_row(GeasContract* c) {
     if (saved) memcpy(c->sub_txn, saved, nsubs);
     free(saved);
     if (st != GEAS_OK) {
-        fprintf(stderr, "[libgeasrt] last row of the release of %s failed: %d\n",
-                c->desc->name, st);
+        fprintf(stderr, "[libgeasrt] last row of the %s of %s failed: %d\n",
+                is_break ? "break" : "release", c->desc->name, st);
         return st;
     }
     c->autopark_dirty = 0;
@@ -110,7 +129,7 @@ GeasStatus geas_rt_release_locked(GeasContract* c) {
     while (f->remedy_active) pthread_cond_wait(&f->remedy_cv, &c->mu);
     f->release_pending = 0;
     if (f->reclaimed) return GEAS_ERR_STATE;
-    GeasStatus st = release_last_row(c);
+    GeasStatus st = last_row(c, 0);
     if (st != GEAS_OK) {
         geas_rt_withdraw_cancel(c, CANCEL_RELEASE);
         geas_rt_course_unrelease(c);
@@ -124,6 +143,14 @@ GeasStatus geas_rt_release_locked(GeasContract* c) {
     if (c->course) geas_rt_course_stop(c);
     geas_rt_event(c, GEAS_EVENT_RELEASED, NULL, state);
     return GEAS_OK;
+}
+
+/* The row an explicit break leaves behind an armed autopark, written just
+ * before the reclaim takes the heap it reads. Nothing waits on the answer:
+ * the break goes on either way, and a failed write is reported on stderr */
+void geas_rt_break_last_row(GeasContract* c) {
+    if (c->flow.reclaimed || c->flow.released) return;
+    (void)last_row(c, 1);
 }
 
 /* A failure goes to a release caller still inside its call and to nobody

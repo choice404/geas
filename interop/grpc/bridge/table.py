@@ -126,7 +126,9 @@ class Instance:
     drops it. done releases the Session handler that holds the stream, and
     has_course marks an engine driven contract, whose ending parks without
     asking its course to stop first. fate is what the ending did, which a
-    drain hands back to the stream before it closes."""
+    drain hands back to the stream before it closes. break_row is set once
+    a Break with a park store behind it has written the row its explicit
+    break leaves under the park token."""
     instance_id: int
     contract_name: str
     contract: object
@@ -135,6 +137,7 @@ class Instance:
     done: threading.Event
     has_course: bool = False
     fate: Fate = field(default_factory=Fate)
+    break_row: threading.Event = field(default_factory=threading.Event)
 
 
 class UnknownInstance(LookupError):

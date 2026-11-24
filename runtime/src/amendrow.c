@@ -221,9 +221,9 @@ static GeasStatus decode_items(GeasContract* c, const GeasAmendDesc* a, RowIn* i
     return in->bad ? GEAS_ERR_TYPE : GEAS_OK;
 }
 
-/* A remedy recorded as running was in flight when the row was written; no
- * remedy runs twice, so it reads failed with a state error, the rule a
- * plain resume keeps */
+/* A remedy recorded as running was in flight when the row was written. It
+ * stays running here and is settled once the resumed instance has its
+ * state, by geas_rt_remedy_settle, the rule a plain resume keeps */
 static GeasStatus decode_remedies(GeasContract* c, const GeasAmendDesc* a, RowIn* in,
                                   GeasAmendImage* img) {
     uint32_t n = in_u32(in);
@@ -235,10 +235,6 @@ static GeasStatus decode_remedies(GeasContract* c, const GeasAmendDesc* a, RowIn
         GeasStatus st = in_value(in, c, &img->remedy_err[r], NULL);
         if (st != GEAS_OK) return st;
         if (state > REMEDY_FAILED || img->remedy_lapsed[r] > 1) return GEAS_ERR_TYPE;
-        if (state == REMEDY_RUNNING) {
-            state = REMEDY_FAILED;
-            img->remedy_status[r] = (int32_t)GEAS_ERR_STATE;
-        }
         img->remedy_state[r] = state;
     }
     return in->bad ? GEAS_ERR_TYPE : GEAS_OK;

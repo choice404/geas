@@ -4,6 +4,64 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.8.0] the owed remedy
+
+Geas now carries a compensation across a park the way it carries a step,
+at least once, and keeps the record of a broken contract for the next
+process to read. A remedy a park row caught in flight, inside its body or
+resting in a retry delay, is owed on the resumed or claimed instance, and
+its pass runs it again from its first attempt, its retries and its within
+counted afresh, while a remedy that finished or spent its retries keeps
+that outcome and never runs again. An explicit break with an autopark
+armed writes the last row itself before it reclaims the instance, so a
+bridge server draining a session its client broke hands that row over and
+the next server resumes the session Broken with everything it left. The
+frozen surface does not move: no runtime call, header, row byte, hash, or
+mangled name changed, rows written by 1.0.0 and by 1.7.0 resume as before,
+and every file 1.7.0 emitted is byte for byte what it emits now.
+
+- resume a remedy a park row recorded as running as owed on a `Remedying`
+  instance, through a plain resume, a claim, and an amends block's remedy
+  map alike, so the pass runs it again from its first attempt before the
+  remedies not started, in the order the pass always runs them
+- keep a remedy that finished `GEAS_REMEDY_DONE` and one that failed, its
+  retries spent, `GEAS_REMEDY_FAILED` with its status, lapse mark, and Err
+  payload across every park, never running either again
+- write an armed autopark's last row on an explicit break just before the
+  reclaim, the state Broken, every latch, Ok value, Err payload, and remedy
+  outcome in it, an open episode recorded rolled back and a running course
+  recorded cancelled, so the record resumes and claims Broken with its
+  partial surface readable and every fulfillment and signal refused
+- arm the autopark under the session's park token before a bridge `Break`
+  with a park store, so the break writes the row it leaves, and take that
+  row back out with a claim when the stream ends any way but a drain
+- hand a session its client broke over on a drain with the row its break
+  wrote, the stream ending UNAVAILABLE with the hand over message and the
+  session counted toward exit 0, so a `Resume` on the next server reads it
+  Broken, whether the break finished before the drain or its remedy pass
+  finished inside `--remedy-drain-ms`
+- finish a remedy pass parked in a retry delay past `--remedy-drain-ms` on
+  the next server with the waiting remedy run again, and one held inside a
+  remedy body from the row the autopark wrote before that body ran, the
+  draining server exiting 3 for both as before
+- add the `test-remedy-owed` and `tsan-remedy-owed` gates, a remedy parked
+  inside its body and in its retry delay run again once on a resumed and a
+  claimed instance with its retry budget counted afresh, a finished one and
+  a spent one never run again, and the row an explicit break leaves read
+  Broken on a second runtime, from a Fulfilled contract and from one whose
+  pass ran, with no row written when no autopark is armed
+- add the test-claim-stall and tsan-claim-stall gates, rows a release, a
+  cut retry, and a parked remedy pass left behind, each claimed on a second
+  runtime while several threads read, tick, and fulfill it under a watchdog
+- walk the three `test-grpc-drain-break` cases to their new ends, the
+  finished pass resumed Broken on the next server with its pledges refused,
+  the parked pass finishing its waiting remedy there, and the held pass
+  running its remedy again there, and check that a broken session its
+  client closed names no row in the hand off walk
+- say in spec.md, docs/abi.md, docs/bridge.md, and the README that a
+  remedy caught in flight runs again and that an explicit break with
+  autopark armed writes its last row
+
 ## [v1.7.0] the held line
 
 Geas now holds every arithmetic bound with a runtime gate, takes a store

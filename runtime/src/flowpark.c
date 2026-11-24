@@ -326,10 +326,10 @@ static GeasStatus decode_pledges(GeasContract* c, FlowIn* in, uint32_t version,
     return in->bad ? GEAS_ERR_TYPE : GEAS_OK;
 }
 
-/* A remedy recorded as running was in flight when the park was written. Its
- * body may or may not have finished, and the rule is that no remedy runs
- * twice, so it resumes as failed with a state error and the host reads it
- * off the partial surface. */
+/* A remedy recorded as running was in flight when the park was written,
+ * inside its body or resting in a retry delay. It stays running here and
+ * geas_rt_remedy_settle decides what it resumes as once the instance has
+ * the row's state */
 static GeasStatus decode_remedies(GeasContract* c, FlowIn* in) {
     GeasFlow* f = &c->flow;
     uint32_t n = in_u32(in);
@@ -341,10 +341,6 @@ static GeasStatus decode_remedies(GeasContract* c, FlowIn* in) {
         GeasStatus st = in_value(in, c, &f->remedy_err[r], NULL);
         if (st != GEAS_OK) return st;
         if (state > REMEDY_FAILED || f->remedy_lapsed[r] > 1) return GEAS_ERR_TYPE;
-        if (state == REMEDY_RUNNING) {
-            state = REMEDY_FAILED;
-            f->remedy_status[r] = (int32_t)GEAS_ERR_STATE;
-        }
         f->remedy_state[r] = state;
     }
     return in->bad ? GEAS_ERR_TYPE : GEAS_OK;

@@ -154,7 +154,7 @@ def serve(config):
     pool = futures.ThreadPoolExecutor(max_workers=config.max_workers)
     server = grpc.server(pool)
     server.add_generic_rpc_handlers(
-        _generic_handlers(lifecycle, Calls(table, drain), surfaces))
+        _generic_handlers(lifecycle, Calls(table, drain, park), surfaces))
     bound = server.add_insecure_port(f"{config.host}:{config.port}")
     stop = _stop_signals()
     server.start()

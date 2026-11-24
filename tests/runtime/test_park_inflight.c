@@ -318,28 +318,28 @@ static void test_pass_park(int mode, int does_remedy_fail) {
         CHECK(geas_contract_state(resumed) == GEAS_BROKEN, "resumed pass ends Broken");
         CHECK(atomic_load(&remedy_calls[2]) == 0, "finished remedy never runs again");
         CHECK(atomic_load(&remedy_calls[0]) == 1, "remaining remedy runs once");
-        CHECK(atomic_load(&remedy_calls[1]) == (mode == PARK_BETWEEN),
-              "only an unstarted middle remedy runs after resume");
-        if (mode != PARK_BETWEEN) {
-            CHECK(geas_remedy_state(resumed, "unpay") == GEAS_REMEDY_FAILED, "running remedy resumes failed");
-            CHECK(geas_partial_remedy_status(resumed, 0) == GEAS_ERR_STATE, "running remedy has a state error");
-        }
+        CHECK(atomic_load(&remedy_calls[1]) == 1,
+              "the remedy in flight or not started runs once after resume");
+        CHECK(geas_remedy_state(resumed, "unpay") == GEAS_REMEDY_DONE,
+              "the remedy in flight resumes owed and finishes");
         if (does_remedy_fail) {
             const GeasValue* error = NULL;
-            CHECK(geas_partial_remedy_status(resumed, 1) == GEAS_OK, "failed remedy keeps its status");
-            CHECK(geas_partial_remedy_error(resumed, 1, &error) == GEAS_OK &&
+            CHECK(geas_partial_remedy_count(resumed) == 1, "only the failed remedy is on the surface");
+            CHECK(geas_partial_remedy_status(resumed, 0) == GEAS_OK, "failed remedy keeps its status");
+            CHECK(geas_partial_remedy_error(resumed, 0, &error) == GEAS_OK &&
                   error->ty == GEAS_TY_SUM && error->tag == 4, "failed remedy keeps its Err payload");
+        } else {
+            CHECK(geas_partial_remedy_count(resumed) == 0, "no failure on the surface");
         }
     }
     geas_runtime_shutdown(runtime);
-    CHECK(event_count == (mode == PARK_BETWEEN ? 6u : 4u), "resume emits only new remedy work");
+    CHECK(event_count == 6u, "resume emits only the remedy work still owed");
     CHECK(events[0].kind == GEAS_EVENT_RESUMED, "resume event comes first");
     for (size_t i = 0; i < event_count; i++) {
         CHECK(events[i].seq == i + 1, "resumed event sequence is gapless");
         if (events[i].item)
-            CHECK(strcmp(events[i].item, "unbook") == 0 ||
-                  (mode == PARK_BETWEEN && strcmp(events[i].item, "unpay") == 0),
-                  "no event replays a finished or interrupted remedy");
+            CHECK(strcmp(events[i].item, "unbook") == 0 || strcmp(events[i].item, "unpay") == 0,
+                  "no event replays a finished remedy");
     }
 }
 

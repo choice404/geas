@@ -7,10 +7,14 @@ count is a remedy count. Each session gets its own store. A session broken
 outright runs the remedy once, the yardstick. A session whose stream drops
 while the course waits is parked and released, and its store holds no row.
 Resumed, the same obligation is whole: a Break then runs the remedy exactly
-once, on the replica that holds the contract for real.
+once, on the replica that holds the contract for real. The row a Break
+writes under the token leaves the store with the stream that held it, so a
+broken session its client closed names no row.
 """
 
 import sqlite3
+
+import grpc
 
 from clientkit import Session, wait_gone, wait_until
 
@@ -51,8 +55,13 @@ def _break_and_count(stub, pb, tally, iid, path, how):
 def broken_outright(stub, pb, tally, store_dir):
     path = f"{store_dir}/undo_break.db"
     with Session(stub, pb.SignRequest(dsn=f"file:{path}")) as session:
-        _await_go(stub, pb, tally, session.instance_id, "control")
-        _break_and_count(stub, pb, tally, session.instance_id, path, "control")
+        iid, token = session.instance_id, session.signed.park_token
+        _await_go(stub, pb, tally, iid, "control")
+        _break_and_count(stub, pb, tally, iid, path, "control")
+    tally.check(wait_gone(stub, pb.PartialRequest, iid, WAIT_S) is not None,
+                "the closed stream ended the broken session")
+    tally.expect_code(lambda: Session(stub, pb.ResumeRequest(park_token=token), stub.Resume),
+                      grpc.StatusCode.NOT_FOUND, "resuming a broken session its client closed")
 
 
 def parked_then_resumed(stub, pb, tally, store_dir):

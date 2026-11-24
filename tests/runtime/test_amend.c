@@ -900,10 +900,11 @@ static void test_remedy_records(void) {
         CHECK(geas_contract_state(r) == GEAS_BROKEN, "the first tick finishes the pass");
         CHECK(remedy_is(r, "undo_three", GEAS_REMEDY_DONE), "a remedy that ran stays ran, renamed");
         CHECK(atomic_load(&g_runs[7]) == 0, "and never runs again");
-        CHECK(remedy_is(r, "undo_two", GEAS_REMEDY_FAILED), "the one in flight resumes failed");
-        CHECK(geas_partial_remedy_count(r) == 1 &&
-              geas_partial_remedy_status(r, 0) == GEAS_ERR_STATE, "with GEAS_ERR_STATE");
-        CHECK(atomic_load(&g_runs[6]) == 0, "and its body is not run again");
+        CHECK(remedy_is(r, "undo_two", GEAS_REMEDY_DONE),
+              "the one in flight resumes owed under its new name and finishes");
+        CHECK(geas_partial_remedy_count(r) == 0, "with no failure on the surface");
+        CHECK(atomic_load(&g_runs[6]) == 1 && atomic_load(&g_args[6]) == 22,
+              "and its body runs again once, handed its Ok value");
         CHECK(remedy_is(r, "undo_one", GEAS_REMEDY_DONE) && atomic_load(&g_runs[4]) == 1 &&
               atomic_load(&g_args[4]) == 11, "the one not started runs under its new name");
         CHECK(remedy_is(r, "extra", GEAS_REMEDY_DONE) && atomic_load(&g_runs[5]) == 1 &&

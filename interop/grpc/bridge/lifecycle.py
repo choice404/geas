@@ -32,6 +32,14 @@ waited for latched, an open episode recorded rolled back and a course it
 cut recorded at its step. The stream stays open until the release is
 done, and then ends UNAVAILABLE, the client's word to resume the token on
 another server. Nothing is broken on the way, whatever happens.
+
+A session a client broke with Break has its last row already: the break
+wrote it under the token before it reclaimed the instance, Broken with
+every latch, Err payload, and remedy outcome in it. A drain hands that row
+over like any other, so the next server's Resume reads the broken session
+whole and refuses its fulfillments and signals the way a broken instance
+does, while a stream that ends any other way takes the row back out with a
+claim, leaving nothing behind a session its client closed.
 """
 
 import logging
@@ -57,6 +65,9 @@ COURSE_SETTLE_MS = 5000
 
 # The outcome of an ending that parked and released a draining session
 HANDED_OVER = "handed over, parked and released"
+
+# The outcome of an ending that handed over the row a Break wrote
+HANDED_OVER_BROKEN = "handed over Broken, the row its break wrote"
 
 HANDOVER_DETAIL = ("the server is draining and handed this session over; resume "
                    "its park token on another replica")
@@ -214,7 +225,8 @@ class Lifecycle:
             self._table.remove(instance_id)
             self._watch.forget(inst.contract)
             inst.gate.finish()
-            inst.fate.settle(action, is_handed_over=action == HANDED_OVER)
+            inst.fate.settle(action, is_handed_over=action in (HANDED_OVER,
+                                                               HANDED_OVER_BROKEN))
 
     def _finish(self, inst, reason):
         if self._drain.is_draining:
@@ -222,11 +234,26 @@ class Lifecycle:
         if not (self._park and inst.has_course):
             cancel_quietly(inst.contract)
         inst.gate.wait_idle()
+        if inst.break_row.is_set():
+            return self._drop_break_row(inst)
         is_parked = self._park_instance(inst, reason)
         if is_parked and release_quietly(inst.contract):
             return "parked, released and dropped"
         break_quietly(inst.contract)
         return "broken and dropped"
+
+    def _drop_break_row(self, inst):
+        """Takes the row a Break left under the token back out of the store
+        with a claim, the one move that deletes a row, and lets the claimed
+        record go; the session's own instance is already reclaimed."""
+        try:
+            record = self._rt.claim(self._park.dsn, inst.park_token)
+            record.break_()
+        except GeasError as e:
+            log.info("session %d break row was not taken back, claim answered %s",
+                     inst.instance_id, e.status_name)
+            return "already broken and dropped, its row left in the store"
+        return "already broken and dropped, its row taken back"
 
     def _park_instance(self, inst, reason):
         if not self._park:
@@ -262,6 +289,8 @@ class Lifecycle:
         Break is still running its remedy pass is let finish instead."""
         if self._park and inst.gate.is_breaking():
             return self._finish_breaking(inst)
+        if inst.break_row.is_set():
+            return self._hand_over_broken(inst, "its Break finished before the drain")
         is_idle = inst.gate.wait_idle(self._drain.remaining())
         if inst.has_course:
             self._settle_course(inst.contract, int(self._drain.remaining() * 1000))
@@ -291,15 +320,27 @@ class Lifecycle:
         A pass still running then was not handed over: it is parked where
         it stands when it rests in a retry delay, so the next server that
         resumes the token runs the remedies still owed, and left as it
-        stands when a remedy body holds the instance."""
+        stands when a remedy body holds the instance, its last row then the
+        one written before that body ran."""
         if inst.gate.wait_idle(self._drain.remaining()):
-            return "already broken, its remedy pass finished inside the limit"
+            return self._hand_over_broken(inst, "its remedy pass finished inside the limit")
         log.info("session %d is inside the remedy pass of a Break at the drain "
                  "limit, waiting up to %dms more for it", inst.instance_id,
                  int(self._drain.remedy_remaining() * 1000))
         if inst.gate.wait_idle(self._drain.remedy_remaining()):
-            return "already broken, its remedy pass finished inside the remedy limit"
+            return self._hand_over_broken(
+                inst, "its remedy pass finished inside the remedy limit")
         return self._snapshot_pass(inst)
+
+    @staticmethod
+    def _hand_over_broken(inst, how):
+        """A broken session whose Break wrote its last row is handed over
+        with that row; one whose break wrote none was let go."""
+        if inst.break_row.is_set():
+            log.info("session %d already broken, %s, its row handed over",
+                     inst.instance_id, how)
+            return HANDED_OVER_BROKEN
+        return f"already broken, {how}, nothing to hand over"
 
     def _snapshot_pass(self, inst):
         """Parks a remedy pass past its limit under the session's token. The
@@ -313,7 +354,8 @@ class Lifecycle:
         worker.join(HANDOVER_GRACE_S)
         if worker.is_alive():
             return ("failed: a remedy body of its Break still holds the instance "
-                    "past the remedy limit, nothing parked")
+                    "past the remedy limit, its last row records that remedy "
+                    "running for the next server to run again")
         if answer:
             return f"failed: the remedy pass of its Break did not park, {answer[0]}"
         return ("failed: the remedy pass of its Break outlasted the remedy limit, "

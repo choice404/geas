@@ -241,15 +241,13 @@ static void test_mid_pass(const char* dsn) {
     }
     CHECK(geas_contract_state(r) == GEAS_BROKEN, "the first tick finished the pass");
     CHECK(atomic_load(&g_unseat_calls) == 0, "a finished remedy is not run again");
-    CHECK(atomic_load(&g_unpay_calls) == 0, "nor the one that was in flight");
+    CHECK(atomic_load(&g_unpay_calls) == 1, "the one in flight is owed and runs again");
     CHECK(atomic_load(&g_unbook_calls) == 1, "the one not started ran");
     CHECK(strcmp(g_unbook_arg, "B-7") == 0, "with its Ok value");
     CHECK(geas_remedy_state(r, "unseat") == GEAS_REMEDY_DONE, "unseat done");
-    CHECK(geas_remedy_state(r, "unpay") == GEAS_REMEDY_FAILED, "unpay reads failed");
+    CHECK(geas_remedy_state(r, "unpay") == GEAS_REMEDY_DONE, "unpay done on the resume");
     CHECK(geas_remedy_state(r, "unbook") == GEAS_REMEDY_DONE, "unbook done");
-    CHECK(geas_partial_remedy_count(r) == 1, "one failure on the surface");
-    CHECK(geas_partial_remedy_status(r, 0) == GEAS_ERR_STATE,
-          "in flight at the park reads as a state error");
+    CHECK(geas_partial_remedy_count(r) == 0, "no failure on the surface");
     CHECK(geas_partial_lapsed(r, "late"), "the lapse that broke it crossed");
 
     /* A broken record parks and resumes with the pass still closed. */
@@ -403,10 +401,11 @@ static void test_v2_row(const char* dsn) {
         CHECK(geas_contract_state(resumed) == GEAS_BROKEN, "version 2 pass ends Broken");
         CHECK(atomic_load(&g_unbook_calls) == 1 && strcmp(g_unbook_arg, "B-old") == 0,
               "version 2 keeps the Ok argument for the unfinished remedy");
-        CHECK(atomic_load(&g_unpay_calls) == 0 && atomic_load(&g_unseat_calls) == 0,
-              "version 2 never repeats a running or finished remedy");
-        CHECK(geas_partial_remedy_status(resumed, 0) == GEAS_ERR_STATE,
-              "version 2 keeps the running remedy rule");
+        CHECK(atomic_load(&g_unpay_calls) == 1 && atomic_load(&g_unseat_calls) == 0,
+              "version 2 runs the remedy in flight again and never a finished one");
+        CHECK(geas_remedy_state(resumed, "unpay") == GEAS_REMEDY_DONE &&
+              geas_partial_remedy_count(resumed) == 0,
+              "version 2 settles the running remedy as owed");
         CHECK(geas_partial_lapsed(resumed, "late"), "version 2 keeps the lapse");
     }
     geas_runtime_shutdown(runtime);

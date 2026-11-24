@@ -966,8 +966,8 @@ static void test_remedy_park(const char* dsn) {
         CHECK(settle(r) == GEAS_COURSE_CANCELLED, "the call parked inside its pass is cut");
         CHECK(info_of(r).step == 2, "at the step the row saved");
         CHECK(geas_contract_state(r) == GEAS_BROKEN, "the pass the row owed finishes");
-        CHECK(atomic_load(&g_undo_runs) == 1, "the remedy in flight never runs twice");
-        CHECK(geas_remedy_state(r, "undo_take") == GEAS_REMEDY_FAILED, "and reads failed");
+        CHECK(atomic_load(&g_undo_runs) == 2, "the remedy in flight is owed and runs again");
+        CHECK(geas_remedy_state(r, "undo_take") == GEAS_REMEDY_DONE, "and reads done");
     }
     geas_runtime_shutdown(b);
 }

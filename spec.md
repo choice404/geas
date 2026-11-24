@@ -456,15 +456,22 @@ time, newest latch first. While they run the contract reads `Remedying`, and
 `Broken` once the last one returns. A remedy that fails, by an `Err`, by
 running out of retries, or by its own `within`, is recorded on the partial
 surface and the pass moves on, so one stuck refund never strands a
-reservation. Every remedy runs at most once for the life of a signature, a
-park and a resume included. A pledge inside a transactional subcontract whose
-episode never committed has nothing to undo, the rollback already did.
+reservation. A remedy runs to its end once in a pass, its retries included,
+and a remedy that finished or failed keeps that outcome for the life of the
+signature, a park and a resume included. A pledge inside a transactional
+subcontract whose episode never committed has nothing to undo, the rollback
+already did.
 
 A pass can park between remedies, inside a remedy body, or during a remedy
 retry wait, including from the host sleep callback. Finished remedies keep
-their outcomes, an in flight remedy resumes failed with `GEAS_ERR_STATE`,
-and remedies that had not started run on the first tick after resume. The
-resumed pass ends Broken, without repeating remedy history or its events.
+their outcomes, and so do failed ones, their retries spent. A remedy in
+flight, inside its body or waiting out a retry delay, is owed again: the
+row carries no attempt count for it, so the resumed pass runs it from its
+first attempt with its `retry` and `within` counted afresh, the same at
+least once rule every step keeps, and a remedy body keys its outside effect
+the way a step body does. The remedies that had not started run after it in
+the same order. The resumed pass runs on the first tick after resume and
+ends Broken, without repeating a finished remedy or its events.
 
 A remedy is never a requirements atom and never called through an instance; it
 belongs to the break, not to the host.
@@ -731,7 +738,9 @@ the signal can still fulfill it.
 *Autopark and resume.* A host arms an instance with a store and a key, and
 from then on the runtime writes its row at every step boundary, whenever the
 course waits or ends, and at every latch, lapse, state change, and remedy, the
-same row `geas_instance_park` writes. A resume in a fresh runtime enters a
+same row `geas_instance_park` writes, and an explicit break writes the last
+one, Broken, with a course still running or waiting recorded cancelled,
+before it reclaims the instance. A resume in a fresh runtime enters a
 waiting or running course at its saved step; a finished, halted, or cancelled
 one stays as it was. The row carries a hash of the course, taken over the
 lowered course, its slots with their types, its steps, and its statements,
@@ -1641,7 +1650,11 @@ progress, so a deadline keeps counting
 across the park and a break after a resume runs the same remedies in the same
 order it would have before. An automatically Broken instance can park after
 its open episodes have rolled back and resumes Broken with its errors. An
-explicit `break()` reclaims the heap, so that instance can no longer park.
+explicit `break()` reclaims the heap, so that instance can no longer park
+itself afterwards; an instance with an autopark armed writes its last row
+on the way, just before the reclaim, so the record resumes and claims Broken
+with its latches, error payloads, and remedy outcomes readable and every
+fulfillment and signal refused.
 
 A retry wait and a fulfillment driving a remedy pass can park with their
 futures still waiting. Park is a snapshot: the original operations continue

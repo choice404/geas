@@ -2537,6 +2537,9 @@ void geas_rt_reclaim_heap(GeasContract* c) {
  * left to run. Under the instance lock. */
 void geas_rt_reclaim(GeasContract* c) {
     int is_reclaimed = c->flow.reclaimed;
+    /* An armed autopark writes the row the break leaves behind while the
+     * heap it reads still stands */
+    geas_rt_break_last_row(c);
     geas_rt_reclaim_heap(c);
     /* The state lands after the heap is marked gone, the order a course
      * cut by it and an autopark refusing it both read */
@@ -3795,7 +3798,7 @@ GeasStatus geas_rt_park_ready(GeasContract* c) {
     if (c->desc->npledges > 0 && !c->owned) return GEAS_ERR_STATE;
     if (c->flow.reclaimed) return GEAS_ERR_STATE;
     /* A pledge body has no durable checkpoint until its outcome lands
-     * Remedy bodies record their running state and resume as failed. The
+     * Remedy bodies record their running state and resume owed. The
      * bodies of a together count here too, running with the lock released */
     if (c->flow.in_thunk > 0 && !c->flow.remedy_active) return GEAS_ERR_STATE;
     /* Retry waits and the outcome driving a remedy pass have durable state
@@ -4116,6 +4119,7 @@ GeasStatus geas_rt_resume_build(GeasRuntime* rt, uint64_t expected_hash, GeasRes
     if (st != GEAS_OK) return st;
     c->state = (GeasContractState)r->row.state;
     c->shape_hash = desc->shape_hash;
+    geas_rt_remedy_settle(c);
     return GEAS_OK;
 }
 

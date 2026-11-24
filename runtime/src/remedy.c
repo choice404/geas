@@ -9,8 +9,10 @@
  * The pass runs on the thread that caused the break: the worker whose
  * fulfillment matched the break line, the caller whose tick saw a deadline
  * pass, or the host thread inside geas_contract_break. It runs the remedies
- * newest latch first, one at a time, each at most once for the life of the
- * signature, a park and a resume included. A remedy that fails, by status,
+ * newest latch first, one at a time, each to its end once. A remedy a park
+ * caught in flight, inside its body or in a retry delay, is owed again on
+ * the resumed instance and runs at least once more, from its first attempt,
+ * the rule every step keeps. A remedy that fails, by status,
  * by Err, or by running out its within, is recorded on the partial surface
  * and the pass moves on; nothing a remedy does stops the others.
  *
@@ -173,7 +175,7 @@ static void run_remedy(GeasContract* c, uint32_t r) {
         return;
     }
     /* An armed autopark records the remedy as running before its body, so
-     * a crash inside the body resumes it failed and never runs it twice. A
+     * a crash inside the body resumes it owed and the pass runs it again. A
      * failed write is reported by the flush itself */
     (void)geas_rt_autopark_flush(c, NULL);
     GeasValue arg;
@@ -211,6 +213,23 @@ static void run_remedy(GeasContract* c, uint32_t r) {
             remedy_fail(c, r, st, &out, 1);
             return;
         }
+    }
+}
+
+/* ---- a resumed pass ---- */
+
+/* A remedy the row caught in flight is owed again while the pass is open
+ * and reads failed otherwise. Nothing else can reach the instance yet */
+void geas_rt_remedy_settle(GeasContract* c) {
+    GeasFlow* f = &c->flow;
+    int is_pass_open = c->state == GEAS_REMEDYING;
+    for (uint32_t r = 0; r < c->desc->nremedies; r++) {
+        if (f->remedy_state[r] != REMEDY_RUNNING) continue;
+        /* Owed again: the pass runs it from its first attempt */
+        f->remedy_state[r] = is_pass_open ? REMEDY_IDLE : REMEDY_FAILED;
+        f->remedy_status[r] = is_pass_open ? (int32_t)GEAS_OK : (int32_t)GEAS_ERR_STATE;
+        f->remedy_lapsed[r] = 0;
+        memset(&f->remedy_err[r], 0, sizeof(GeasValue));
     }
 }
 

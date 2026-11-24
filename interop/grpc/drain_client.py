@@ -23,11 +23,13 @@ the drain ends with.
   --break-past-limit
                a Break a client sent whose remedy pass is still running
                when the drain begins, three times over: a pass that ends
-               inside --remedy-drain-ms lets A exit 0, a pass resting in a
-               retry delay at that limit is parked and finished on B with
-               A exiting 3, and a pass inside a remedy body at that limit
-               leaves A exiting 3 with nothing parked; the sessions beside
-               each are handed over and finish on B
+               inside --remedy-drain-ms lets A exit 0 and hands the broken
+               session over with the row its break wrote, read Broken on
+               B, a pass resting in a retry delay at that limit is parked
+               and finished on B with A exiting 3, and a pass inside a
+               remedy body at that limit leaves A exiting 3 with the row
+               written before that body, which B finishes; the sessions
+               beside each are handed over and finish on B
 
 Every server listens on a port the gate passes in and parks into a park
 store in the scratch directory the gate made, so copies of the gate run
