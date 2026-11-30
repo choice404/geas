@@ -30,6 +30,12 @@ add_executable(geas
     src/lexer.cpp
     src/lexnumber.cpp
     src/lexdump.cpp
+    src/fmtatom.cpp
+    src/fmtspace.cpp
+    src/fmtlayout.cpp
+    src/fmtfold.cpp
+    src/fmt.cpp
+    src/fmtcommand.cpp
     src/ast.cpp
     src/parser.cpp
     src/parseitem.cpp

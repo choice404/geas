@@ -1,0 +1,40 @@
+// A course and an amends block: together, select with its arms, await
+// with a deadline, sleep, now, and every kind of amends item
+record Card { number: String }
+
+contract Order [version: 2] {
+    vow card: String
+    vow cents: Int
+    pledge plan() -> Result<Int, String>
+    pledge charge(card: Card) -> Result<Int, String>
+    pledge reserve(n: Int) -> Result<Int, String>
+    pledge ship(n: Int) -> Result<Int, String>
+    pledge chase(n: Int) -> Result<Unit, String>
+    signal delivered(code: String) after ship
+
+    course{
+        let window=plan( )?
+        together{
+            let paid = charge( Card { number : card } )?
+            let held = reserve( window )?
+        }
+        ship( held )?
+        let shipped=now( )
+        let parcel = select {
+            await delivered as code -> code
+            timeout 2d -> {
+                chase( 1 )?
+                await delivered within 24h
+            }
+        }
+        sleep 1h
+    }
+
+    amends 1 {
+        vow cents = prior.amount*100
+        rename send -> ship
+        retire notify
+        latch chase as   pending
+        restart course
+    }
+}

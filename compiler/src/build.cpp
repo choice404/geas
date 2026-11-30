@@ -242,6 +242,20 @@ int runEmitHeader(std::string_view path) {
     return exitSuccess;
 }
 
+int runDumpModuleC(std::string_view path) {
+    auto ir = lowerForEmit(path);
+    if (!ir) {
+        return ir.error();
+    }
+    const auto moduleText = emitModuleC(*ir);
+    if (!moduleText) {
+        return reportFaults(ir->source, moduleText.error());
+    }
+    std::fwrite(moduleText->data(), 1, moduleText->size(), stdout);
+    std::fflush(stdout);
+    return exitSuccess;
+}
+
 int runEmitProto(std::string_view path, bool isNarrow) {
     auto ir = lowerForEmit(path);
     if (!ir) {

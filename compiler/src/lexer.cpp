@@ -107,7 +107,7 @@ LexResult Lexer::run() && {
         }
         scanToken();
     }
-    return LexResult{std::move(tokens_), std::move(diagnostics_)};
+    return LexResult{std::move(tokens_), std::move(diagnostics_), std::move(comments_)};
 }
 
 int Lexer::peek(std::int64_t ahead) const {
@@ -158,9 +158,11 @@ void Lexer::skipTrivia() {
 }
 
 void Lexer::skipLineComment() {
+    const std::int64_t start = pos_;
     while (peek() != '\n' && peek() != endOfInput) {
         advance();
     }
+    comments_.push_back(CommentSpan{start, pos_, false});
 }
 
 // Block comments do not nest. An unterminated one is a fault at the opener
@@ -172,10 +174,12 @@ void Lexer::skipBlockComment() {
         const int c = peek();
         if (c == endOfInput) {
             report(start, "unterminated block comment");
+            comments_.push_back(CommentSpan{start, pos_, true});
             return;
         }
         if (c == '*' && peek(1) == '/') {
             advance(2);
+            comments_.push_back(CommentSpan{start, pos_, true});
             return;
         }
         if (c == '\n') {

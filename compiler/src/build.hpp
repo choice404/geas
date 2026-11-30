@@ -40,4 +40,12 @@ int runEmitHeader(std::string_view path);
  */
 int runEmitProto(std::string_view path, bool isNarrow);
 
+/**
+ * The hidden dump-c command: prints the module C build would write, on
+ * stdout, and writes and links nothing.
+ * @params path - the root .geas file
+ * @returns {int} - the process exit code, 0 on success
+ */
+int runDumpModuleC(std::string_view path);
+
 }  // namespace geas

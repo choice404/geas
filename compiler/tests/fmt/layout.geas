@@ -1,0 +1,58 @@
+// Declarations spaced and indented every which way, each brought to the
+// canonical layout: four space indents, one space around operators and
+// after commas and colons, none inside brackets or before a call
+import   std.math
+import std.strings
+
+attribute   program : String on pledge
+internal attribute region: Int on pledge
+
+record Hidden {  secret : String  }
+
+record Card{
+  number : String
+      expiry:String
+}
+
+PayError is either Declined( reason : String ) or Timeout or Gateway(code:Int)
+
+contract Order [ version : 2 , term : 7d ]{
+      incorporate   Pricing
+vow id : String
+  vow basket : List<Card> = List< Card >( )
+        vow cap: Map<String,Int> = Map<String , Int>()
+    vow least : Int = - -9223372036854775808
+    vow grace: Duration=30m
+    schema Lines {sku : String , qty : Int , order : String}
+
+    pledge quote( sku : String ) -> Result< Float , PayError >{
+        return Ok( 1.5 )
+    }
+    pledge lookup(sym: String) -> Result<Int, PayError>[abi: "c", symbol: "host_lookup"]
+    pledge copy(t: String) -> Result<Unit, PayError>   [program: "/bin/copy", region: 64M]
+
+    subcontract Payment{
+        pledge authorize(card: Card) -> Result<Unit, PayError>
+        within 30s
+                retry 3 every 2s backoff 2.0 cap 30s on Timeout , Gateway
+        pledge capture() -> Result<Unit, PayError>
+            after authorize
+    }
+    subcontract Reserve transactional {
+        pledge hold(sku: String, qty: Int) -> Result<Unit, PayError>{ return Ok(Unit) }
+    }
+    signal delivered(code : String) after capture within 3d
+    remedy refund for quote( paid : Float ) -> Result<Unit, PayError>
+        retry 2 every 1m
+    clause fmt(x:Int)->String{ return "n" }
+
+    requirements{
+      fulfill : Payment&&Reserve
+        partial: Payment || ( Reserve && !delivered )
+    break:!Payment
+    }
+}
+
+internal   provisional clause Pricing {
+    clause price(x: Int) -> Int
+}

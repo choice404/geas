@@ -1,0 +1,78 @@
+// Statements and expressions: the spacing of every operator, of calls,
+// indexes, and type arguments, of unary minus and not, of "?" and member
+// reads, and literals kept byte for byte
+import std.store
+
+record Point {
+    x: Int
+    y: Int
+}
+
+StepError is either Lost
+
+contract Bodies {
+    vow origin: Point = Point { x: 0, y: 0 }
+    vow points: List<Point> = List<Point>()
+    schema Rows { id: Int, value: Float }
+
+    pledge run(n: Int) -> Result<Int, String> {
+        let mut total: Int = 0
+        let mut copy = mut(origin)
+        copy.x = copy.x + n * 2 - (n / 3) % 4
+        let xs = [1, 2, 3]
+        let ages = Map<String, Int>()
+        ages["ada"] = 36
+        let hit = ages["ada"]
+        let neg = -n + -3
+        let flip = !(n > 3) && n <= 10 || n >= 1 && n != 2
+        let wait = 1h30m + 250ms
+        let size = 64M
+        let text = "  spaced   inside  \t a string  "
+        let c = ' '
+        if n < 0 {
+            return Err("negative")
+        }
+        else if n == 0 {
+            return Ok(0)
+        } else {
+            total = total + xs[0]
+        }
+        while total < 10 { total = total + 1 }
+        for x in xs {
+            if x == 2 { continue }
+            if x == 3 { break }
+        }
+        let picked = match hit {
+            Some(v) -> v
+            None -> -1
+        }
+        let t = Tuple<Int, String>(1, "a")
+        let o = Option<Int>()
+        let r = Result<Int, String>(Ok(1))
+        return Ok(total + picked)
+    }
+
+    pledge chain(p: Point) -> Option<Int> {
+        let q = Some(p)?
+        return Some(q.x)
+    }
+
+    pledge rows(lo: Float) -> Result<Int, StoreError> {
+        let found = Store.query(Rows, value <= lo || value >= 10.0, asc(value), limit(3))?
+        return Ok(len(found))
+    }
+}
+
+contract Relay {
+    pledge step(n: Int) -> Result<Int, StepError>
+    clause drive(
+        steps: List<pledge(Int) -> Result<Int, StepError>>,
+        job: Int
+    ) -> Result<Int, StepError> {
+        let p = Relay.sign()
+        let one = p.step
+        let v = one(job)?
+        p.break()
+        return Ok(v)
+    }
+}

@@ -359,7 +359,7 @@ $(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
 
 # ---- make check, every test once ----
 
-FRONT_GATES := test-golden test-codegen test-ir
+FRONT_GATES := test-golden test-codegen test-ir test-fmt
 LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-bin \
     test-header test-proto test-determinism test-requirements test-python test-arith
 RUNTIME_GATES := test-runtime test-wire test-thread test-future test-process test-dusk
@@ -400,6 +400,12 @@ test-codegen: $(GEAS)
 # compiler/tests/run_ir.sh
 test-ir: $(GEAS)
 	GEAS=$(GEAS_ABS) compiler/tests/run_ir.sh
+
+# The geas fmt goldens, then every tracked source held to the format's
+# promises: a fixed point after one pass, the same tokens, comments, and
+# tree, and the same module C and shapes, see compiler/tests/run_fmt.sh
+test-fmt: $(GEAS)
+	GEAS=$(GEAS_ABS) compiler/tests/run_fmt.sh
 
 smoke: $(RT_SO) $(MODULE) $(HOST)
 	./$(HOST)
@@ -2000,7 +2006,7 @@ uninstall:
 clean:
 	rm -rf target
 
-.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir \
+.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
     install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \

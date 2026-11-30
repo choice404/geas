@@ -1,0 +1,40 @@
+// Lines that carry the line above on: an or chain under a sum, an either
+// that ends its line, an operator at the end of a line, terms stacked under
+// a signature with the body on the last term line, a comma ended after list
+PayError is either
+    Declined(reason: String)
+    or Timeout
+    or Gateway(code: Int)
+
+contract Flow {
+    pledge authorize() -> Result<Int, PayError>
+    pledge capture(n: Int) -> Result<Int, PayError>
+        after authorize
+        within 1m [abi: "c"] {
+        return Ok(n)
+    }
+    pledge waits() -> Unit after authorize,
+        capture within 1d
+    subcontract Shipping transactional
+        after authorize within 48h {
+        pledge ship() -> Unit within 1h
+    }
+
+    pledge sum(a: Int, b: Int) -> Int {
+        let total = a +
+            b *
+            2
+        let wrapped = combine(
+            1,
+            2 +
+                3
+        )
+        if a > b {
+            return total
+        }
+        else {
+            return wrapped
+        }
+    }
+    clause combine(a: Int, b: Int) -> Int { return a + b }
+}

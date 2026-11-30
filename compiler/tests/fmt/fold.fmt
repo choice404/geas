@@ -1,0 +1,67 @@
+// Lines past one hundred columns fold one item to a line: parameters,
+// arguments, list and record literals, attributes, a schema, and the
+// requirements lines, which fold after their outermost operator. A line
+// with nowhere to fold stays as it is
+contract Fold [
+    queue: "batch",
+    priority: -2,
+    weight: -1.5,
+    enabled: true,
+    delay: -250ms,
+    owner: "ops"
+] {
+    vow tree: List<Int> = List<Int>(
+        1000000,
+        2000000,
+        3000000,
+        4000000,
+        5000000,
+        6000000,
+        7000000,
+        8000000
+    )
+    schema Accounts {
+        id: Int,
+        balance: Float,
+        owner: String,
+        opened: Int,
+        closed: Int,
+        region: String
+    }
+
+    pledge stamp(
+        data: Bytes,
+        wait: Duration,
+        flag: Bool,
+        marks: Map<Char, Int>
+    ) -> Result<Int, String> {
+        let message = "a string literal that is long enough to run this line past the width on its own"
+        let point = Record {
+            name: "a fairly long name",
+            inner: Inner { tag: "t", weights: [1, 2, 3] },
+            n: 1
+        } // kept
+        return Ok(combine(
+            first_argument_value,
+            second_argument_value,
+            third_argument_value,
+            fourth(1, 2)
+        ))
+    }
+    pledge copy(target: String) -> Result<Unit, String> [
+        program: "/bin/copy",
+        region: 64M,
+        region_max: 512M
+    ] {
+        return Ok(Unit)
+    }
+
+    requirements {
+        fulfill: stamp_first_long_atom &&
+            copy_second_long_atom &&
+            third_long_atom &&
+            fourth_long_atom_x
+        partial: (stamp_first_long_atom && copy_second_long_atom) ||
+            (third_long_atom && fourth_long_atom)
+    }
+}

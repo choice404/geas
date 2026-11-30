@@ -44,6 +44,8 @@ Nesting depth is capped at 500. The parser counts every block, bracket, and pare
 /* block comment, no nesting */
 ```
 
+The grammar fixes no layout beyond the line break rules above. `geas fmt` writes the canonical one, keeping every line break and every comment where it stands, see [format.md](format.md).
+
 ## Tokens
 
 The lexer produces exactly these kinds, each carrying its source span and the line break mark described above.

@@ -13,11 +13,22 @@
 
 namespace geas {
 
-// What a finished lex hands back, the token stream ending in Eof and every
-// fault in the order it was found
+// A comment the scan stepped over, its half open byte span from the opening
+// slash through the last byte of the comment, and whether it is a block
+// comment. The parser never sees these; the formatter reads them back so
+// every comment keeps its place
+struct CommentSpan {
+    std::int64_t lo;
+    std::int64_t hi;
+    bool isBlock;
+};
+
+// What a finished lex hands back, the token stream ending in Eof, every
+// fault in the order it was found, and every comment in source order
 struct LexResult {
     std::vector<Token> tokens;
     std::vector<Diagnostic> diagnostics;
+    std::vector<CommentSpan> comments;
 };
 
 /**
@@ -68,6 +79,7 @@ private:
     bool hasPendingNewline_ = false;
     std::vector<Token> tokens_;
     std::vector<Diagnostic> diagnostics_;
+    std::vector<CommentSpan> comments_;
 };
 
 /**

@@ -1,0 +1,26 @@
+// A leading comment, then every place a comment sits, each kept with what
+// it is attached to and its text untouched
+/* A block comment at the top */
+
+// Above a record
+record Card {
+    number: String   // aligned after a field
+    expiry: String // close after a field
+}
+
+contract Notes {
+        // Above a vow, indented too far
+    vow id: String
+    /* A block comment
+       across lines, its inner lines kept as written */
+    pledge go(/* inside the parentheses */ n: Int) -> Result<Int, String> {
+        let x = n /* between tokens */ + 1
+        return Ok(x) // after a statement
+        // Last in a block, before its brace
+    }
+// Under-indented before a member
+    pledge stop() -> Unit
+        // Above a term
+        within 1s
+}
+// The last line of the file

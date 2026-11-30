@@ -1,0 +1,28 @@
+
+
+// Leading blank lines go, and runs of blank lines fold to one
+
+
+
+record A {
+
+    x: Int
+
+
+    y: Int
+
+}
+
+
+
+contract B {
+
+    vow a: Int
+
+
+
+    vow b: Int
+
+}
+
+

@@ -1,0 +1,3 @@
+contract Lexed {
+    vow s: String = "open
+}

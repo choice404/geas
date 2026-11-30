@@ -1,8 +1,9 @@
 // The geas command line: version, the front end commands lex, parse, and
-// check, the artifact commands build, emit-header, and emit-proto, and
+// check, the artifact commands build, emit-header, and emit-proto,
 // record, which writes the recorded shapes an amends block is checked
-// against. The exit codes and the messages are part of the surface, the
-// golden suites pin both
+// against, and fmt, which rewrites sources in the canonical layout. The
+// exit codes and the messages are part of the surface, the golden suites
+// pin both
 #include <cstdio>
 #include <optional>
 #include <span>
@@ -14,6 +15,7 @@
 #include "build.hpp"
 #include "check.hpp"
 #include "diagnostics.hpp"
+#include "fmt.hpp"
 #include "irbuild.hpp"
 #include "irdump.hpp"
 #include "lexdump.hpp"
@@ -26,7 +28,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.9.0";
+constexpr std::string_view versionString = "geas 1.10.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -54,6 +56,8 @@ void printUsage() {
         "wrappers");
     printError(
         "  record <file> [--force]  write shapes/<Contract>.v<version>.shape beside the file");
+    printError(
+        "  fmt [--check | --stdout] <file or dir>...  rewrite sources in the canonical layout");
 }
 
 void printDiagnostics(std::string_view path, std::string_view text,
@@ -265,6 +269,9 @@ int runFileCommand(std::span<char*> args, std::string_view command) {
     if (command == "dump-types") {
         return runDumpTypes(args[2]);
     }
+    if (command == "dump-c") {
+        return geas::runDumpModuleC(args[2]);
+    }
     if (command == "record") {
         return runRecordCommand(args);
     }
@@ -285,13 +292,19 @@ int main(int argc, char** argv) {
         printLine(stdout, versionString);
         return exitSuccess;
     }
+    if (command == "fmt") {
+        return geas::runFormat(args.subspan(2));
+    }
+    if (command == "fmt-verify") {
+        return geas::runFormatVerify(args.subspan(2));
+    }
     if (command == "test-requirements") {
         return geas::runRequirementsSelfTest(args.subspan(2));
     }
     const bool isFrontEnd =
         command == "lex" || command == "parse" || command == "check" ||
         command == "dump-shape" || command == "dump-course" || command == "dump-types" ||
-        command == "dump-ir";
+        command == "dump-ir" || command == "dump-c";
     const bool isArtifact = command == "build" || command == "emit-header" ||
                             command == "emit-proto" || command == "record";
     if (isFrontEnd || isArtifact) {

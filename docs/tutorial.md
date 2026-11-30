@@ -48,7 +48,8 @@ runs the gRPC bridge and supervisor gates, which need grpcio, Go, and Node.
 The compiler is `geas`, source files end in `.geas`, and a compiled module ends
 in `.geas.so`. Everything lands under `target/`. `geas check file.geas` runs the
 whole front end without building anything, which is the fastest way to try an
-example out.
+example out, and `geas fmt file.geas` writes a file back in the canonical
+layout, see [format.md](format.md).
 
 ## 1. Your first contract
 

@@ -4,6 +4,54 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.10.0] the kept form
+
+Geas now writes its own layout. `geas fmt` reads a source file and writes it
+back in the canonical one: four space indents from the bracket structure, a
+fixed table of spaces between tokens, at most one blank line in a row and
+none just inside a bracket, and a line past 100 columns folded one item to a
+line at its outermost list, while every line break the author wrote, every
+token, and every comment stay exactly where they were. It decides the
+whitespace and nothing else, and before it hands a result back it lexes and
+parses that result again and holds its tokens, its comments, and its tree to
+the source's. The frozen surface does not move: no runtime call, header, row
+byte, hash, or mangled name changed, and every token dump, tree dump, check,
+module C, header, proto, and IR dump 1.9.0 printed is byte for byte what it
+prints now, the usage text alone gaining its `fmt` line.
+
+- add `geas fmt <file or directory>...`, rewriting in place, with `--check`
+  listing every file that is not canonical and exiting 1, and `--stdout`
+  printing the canonical text, a directory standing for every `.geas` file
+  under it, sorted, hidden directories left out
+- leave a file that does not parse untouched, printing the faults `geas
+  parse` prints for it, and go on to the files after it
+- keep every comment the lexer steps over in `LexResult::comments`, beside
+  the tokens and faults it always handed back, so the formatter puts each
+  one back with its text untouched
+- lay a file out from its atoms in `fmtatom.cpp`, `fmtspace.cpp`,
+  `fmtlayout.cpp`, and `fmtfold.cpp`: a role pass that tells a type argument
+  `<` from a comparison, a unary `-` from a subtraction, an attribute `[`
+  from an index, and what each brace holds, then the indents, the spaces,
+  the blank lines, the trailing comment columns, and the folds
+- fold a long line at the outermost bracket that opens and closes on it and
+  holds a comma, the parameters, arguments, list literal, attribute list,
+  record literal, or inline schema, the closer on a line of its own, and a
+  requirements line after its outermost `||` or `&&`, the only breaks the
+  grammar says end nothing
+- refuse any result whose relexed tokens, comments, or dumped tree differ
+  from the source's, leaving the file as it was
+- add the hidden `fmt-verify` command, which formats every file twice and
+  holds the second pass to the first, and the hidden `dump-c` command, which
+  prints the module C `build` would write and writes and links nothing
+- add the `test-fmt` gate, `compiler/tests/run_fmt.sh`, its goldens in
+  `compiler/tests/fmt` covering every construct, every place a comment sits,
+  blank lines, continuations, every kind of fold, a canonical file, and
+  three inputs that do not parse, then every tracked source formatted twice
+  and a formatted copy of the repository emitting the same module C and
+  shapes for every program that builds
+- write the rules down in docs/format.md and point at them from the
+  README, docs/grammar.md, and docs/tutorial.md
+
 ## [v1.9.0] the known end
 
 Geas now tells a client how its session ended. Every emitted Go and
