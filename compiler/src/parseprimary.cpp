@@ -7,6 +7,8 @@
 #include <array>
 #include <utility>
 
+#include "vocabulary.hpp"
+
 namespace geas {
 
 namespace {
@@ -103,17 +105,17 @@ std::vector<ExprId> Parser::parseExprList(TokenKind close) {
 ExprId Parser::parseIdentPrimary(const Token& token) {
     const std::string_view name = tokenText(token);
     if (nextIs(TokenKind::LParen)) {
-        if (name == "Some") {
+        if (name == word::some) {
             return parseWrapCtor(token, WrapKind::Some);
         }
-        if (name == "Ok") {
+        if (name == word::ok) {
             return parseWrapCtor(token, WrapKind::Ok);
         }
-        if (name == "Err") {
+        if (name == word::err) {
             return parseWrapCtor(token, WrapKind::Err);
         }
     }
-    if (name == "None") {
+    if (name == word::none) {
         bump();
         return spanExpr(token.lo, token.hi, NoneExpr{});
     }

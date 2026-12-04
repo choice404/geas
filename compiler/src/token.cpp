@@ -110,6 +110,14 @@ bool isKeyword(TokenKind kind) {
     return std::to_underlying(kind) >= std::to_underlying(TokenKind::KwContract);
 }
 
+std::vector<std::string_view> keywordSpellings() {
+    std::vector<std::string_view> spellings;
+    for (const KeywordEntry& entry : keywordTable) {
+        spellings.push_back(entry.spelling);
+    }
+    return spellings;
+}
+
 std::string_view kindDumpName(TokenKind kind) {
     for (const KeywordEntry& entry : keywordTable) {
         if (entry.kind == kind) {

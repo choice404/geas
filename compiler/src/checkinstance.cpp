@@ -4,6 +4,7 @@
 // class value. Member access on records lives here too, since a member
 // expression only learns which of these it is from the type of its base
 #include "checker.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
@@ -56,11 +57,11 @@ TyId Checker::checkSign(const Expr& expr, const CallExpr& call, const ContractDe
 // The two operations called on a contract name, sign and resume
 TyId Checker::callStatic(const Expr& expr, const CallExpr& call, const ContractDecl& target,
                          const std::string& member) {
-    if (member == "sign") {
+    if (member == word::sign) {
         checkInternalSign(expr, target);
         return checkSign(expr, call, target);
     }
-    if (member == "resume") {
+    if (member == word::resume) {
         // Resume stands a parked instance back up, so it wears the sign rules
         checkInternalSign(expr, target);
         checkTwoStrings(expr, call, "resume");
@@ -87,18 +88,18 @@ std::optional<TyId> Checker::callInstanceBuiltin(const Expr& expr, const CallExp
     if (member == "break") {
         return takesNothing(scalar(TyKind::Unit));
     }
-    if (member == "status") {
+    if (member == word::status) {
         return takesNothing(scalar(TyKind::String));
     }
-    if (member == "park") {
+    if (member == word::park) {
         checkTwoStrings(expr, call, "park");
         markUse(expr, ExprUse::InstanceBuiltinCall);
         return scalar(TyKind::Unit);
     }
-    if (member == "partial") {
+    if (member == word::partial) {
         return takesNothing(types_.named("PartialResult"));
     }
-    if (member == "sign" || member == "resume") {
+    if (member == word::sign || member == word::resume) {
         walkArgs(call.args);
         emitAt(expr, member + " is called on the contract name, not an instance");
         return unknown();
@@ -170,8 +171,8 @@ TyId Checker::instanceMember(const Expr& expr, const MemberExpr& member, TyId ba
     if (target == nullptr) {
         return unknown();
     }
-    const bool isLifecycle = name == "break" || name == "sign" || name == "status" ||
-                             name == "park" || name == "resume" || name == "partial";
+    const bool isLifecycle = name == "break" || name == word::sign || name == word::status ||
+                             name == word::park || name == word::resume || name == word::partial;
     if (isLifecycle) {
         emitAt(expr, quoted(name) + " must be called");
         return unknown();
@@ -274,7 +275,7 @@ TyId Checker::inferMember(const Expr& expr, const MemberExpr& member) {
         return inferPriorRead(expr, member);
     }
     if (const ContractDecl* target = staticContract(member.base)) {
-        if (member.name == "sign" || member.name == "resume") {
+        if (member.name == word::sign || member.name == word::resume) {
             emitAt(expr, quoted(member.name) + " must be called");
             return unknown();
         }

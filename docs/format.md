@@ -8,9 +8,12 @@ So `geas fmt` is the formatter, it reads a source file and writes it back in the
 target/bin/geas fmt skeleton/saga.geas           # rewrite the file in place
 target/bin/geas fmt --check skeleton lib tests   # list every file that is not canonical
 target/bin/geas fmt --stdout skeleton/saga.geas  # print the canonical text, write nothing
+target/bin/geas fmt - < skeleton/saga.geas       # read standard input, print the canonical text
 ```
 
 A directory stands for every `.geas` file under it, sorted, with hidden directories left out. `--check` writes nothing, prints the path of each file whose canonical text differs from what is on disk, and exits 1 when it printed any, 0 when every file is already canonical. A rewrite in place writes only the files that change. A file that does not parse is never touched: `fmt` prints the very faults `geas parse` prints for it, goes on to the files after it, and exits 1 at the end.
+
+A `-` among the arguments stands for standard input, which is what an editor hands the formatter: `fmt -` prints the canonical text on standard output, and with `--check` prints `<stdin>` and exits 1 when that text differs from what came in. Input that does not parse prints nothing on standard output, the faults `geas parse` prints on standard error, each named `<stdin>`, and exits 1, so an editor that pipes a buffer through it can tell a refusal from a result. [editors/README.md](../editors/README.md) sets vim, neovim, and VS Code up with it, and `make test-editors` holds the pipe to `--stdout` over every golden below.
 
 ## The one rule underneath
 

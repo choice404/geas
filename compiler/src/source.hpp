@@ -31,6 +31,14 @@ enum class SourceError {
 std::expected<Source, SourceError> loadSource(std::string_view path);
 
 /**
+ * Reads standard input whole and checks that it is valid UTF-8, the way
+ * loadSource reads a file.
+ * @params name - the path the source carries, such as "<stdin>"
+ * @returns {std::expected<Source, SourceError>} - the loaded source, or why it could not load
+ */
+std::expected<Source, SourceError> loadStandardInput(std::string_view name);
+
+/**
  * A plain description of a load failure, for the log line beside the
  * user facing message.
  * @params error - the failure to describe

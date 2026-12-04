@@ -6,6 +6,8 @@
 
 #include <utility>
 
+#include "vocabulary.hpp"
+
 namespace geas {
 
 void Parser::parseFile() {
@@ -57,7 +59,7 @@ void Parser::parseDecl() {
         ast_.decls.emplace_back(parseContract(false));
         return;
     }
-    if (atIdentText("attribute") && nextIs(TokenKind::Ident)) {
+    if (atIdentText(word::attribute) && nextIs(TokenKind::Ident)) {
         ast_.decls.emplace_back(parseAttribute(false));
         return;
     }
@@ -79,7 +81,7 @@ void Parser::parseInternalDecl() {
         ast_.decls.emplace_back(parseContract(true));
         return;
     }
-    if (atIdentText("attribute") && nextIs(TokenKind::Ident)) {
+    if (atIdentText(word::attribute) && nextIs(TokenKind::Ident)) {
         ast_.decls.emplace_back(parseAttribute(true));
         return;
     }
@@ -93,7 +95,7 @@ AttributeDecl Parser::parseAttribute(bool isInternal) {
     std::string name = ident();
     expect(TokenKind::Colon, "':' between the attribute name and its type");
     const TypeId type = parseType();
-    if (!atIdentText("on")) {
+    if (!atIdentText(word::on)) {
         error("expected 'on' after the attribute type");
     } else {
         bump();

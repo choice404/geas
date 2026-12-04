@@ -9,6 +9,7 @@
 #include "checker.hpp"
 
 #include "overloaded.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
@@ -162,7 +163,7 @@ TyId Checker::inferUndeclaredIdent(const Expr& expr, const std::string& name) {
     if (name == unitValueName) {
         return scalar(TyKind::Unit);
     }
-    if (isInAmends_ && name == "prior") {
+    if (isInAmends_ && name == word::prior) {
         markUse(expr, ExprUse::PriorInstance);
         emitAt(expr, "prior is the instance of the amended version, not a value; read one of its "
                      "vows as prior.NAME");

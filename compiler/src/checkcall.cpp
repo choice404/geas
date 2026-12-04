@@ -5,6 +5,7 @@
 // instance live in checkinstance.cpp, Store calls in checkstore.cpp.
 // Everything else is not callable and says so
 #include "checker.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
@@ -124,8 +125,8 @@ TyId Checker::checkBytesConversion(const Expr& expr, const CallExpr& call,
                                     std::string_view name) {
     const TyId bytesType = scalar(TyKind::Bytes);
     const TyId byteList = types_.list(scalar(TyKind::Byte));
-    const TyId result = name == "bytes" ? bytesType
-        : name == "text" ? types_.option(scalar(TyKind::String)) : byteList;
+    const TyId result = name == word::bytes ? bytesType
+        : name == word::text ? types_.option(scalar(TyKind::String)) : byteList;
     if (call.args.size() != 1) {
         walkArgs(call.args);
         emitAt(expr, std::string{name} + " takes one value, got " +
@@ -137,13 +138,13 @@ TyId Checker::checkBytesConversion(const Expr& expr, const CallExpr& call,
     if (arg.label) {
         emitAt(value, std::string{labelFault});
     }
-    const TyId expected = name == "bytes" ? byteList : bytesType;
+    const TyId expected = name == word::bytes ? byteList : bytesType;
     const TyId actual = inferExpr(arg.value, expected);
-    const bool isAccepted = name == "bytes"
+    const bool isAccepted = name == word::bytes
         ? isCompatible(actual, byteList) || kindOf(actual) == TyKind::String
         : isCompatible(actual, bytesType);
     if (!isAccepted) {
-        const std::string wanted = name == "bytes" ? "String or List<Byte>" : "Bytes";
+        const std::string wanted = name == word::bytes ? "String or List<Byte>" : "Bytes";
         emitAt(value, std::string{name} + " takes " + wanted + ", got " +
                           quoted(types_.render(actual)));
     }
@@ -224,10 +225,10 @@ TyId Checker::callIdent(const Expr& expr, const CallExpr& call, const Identifier
         walkArgs(call.args);
         return unknown();
     }
-    if (name == "len") {
+    if (name == word::len) {
         return checkLen(expr, call);
     }
-    if (name == "bytes" || name == "text" || name == "byte_list") {
+    if (name == word::bytes || name == word::text || name == word::byteList) {
         return checkBytesConversion(expr, call, name);
     }
     if (contract_ != nullptr) {
@@ -241,7 +242,7 @@ TyId Checker::callIdent(const Expr& expr, const CallExpr& call, const Identifier
     }
     walkArgs(call.args);
     if (global == nullptr) {
-        if (name == "now") {
+        if (name == word::now) {
             return checkNow(expr, call);
         }
         emitAt(expr, "unknown name " + quoted(name));

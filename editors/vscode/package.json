@@ -1,0 +1,43 @@
+{
+  "name": "geas",
+  "displayName": "Geas",
+  "description": "Syntax highlighting, brackets, and comments for Geas contracts",
+  "version": "1.11.0",
+  "publisher": "geas",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.60.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "geas",
+        "aliases": [
+          "Geas",
+          "geas"
+        ],
+        "extensions": [
+          ".geas"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "geas",
+        "scopeName": "source.geas",
+        "path": "./syntaxes/geas.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[geas]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  }
+}

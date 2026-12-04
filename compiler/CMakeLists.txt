@@ -24,6 +24,7 @@ add_executable(geas
     src/escape.cpp
     src/diagnostics.cpp
     src/token.cpp
+    src/vocabulary.cpp
     src/duration.cpp
     src/size.cpp
     src/magnitude.cpp

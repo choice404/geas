@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "magnitude.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
@@ -65,7 +66,7 @@ void Parser::parseSelectArm(std::vector<SelectArm>& arms) {
     if (eat(TokenKind::KwAwait)) {
         std::string signal = ident();
         std::optional<PatternId> binding;
-        if (atIdentText("as")) {
+        if (atIdentText(word::as)) {
             bump();
             binding = parsePattern();
         }
@@ -75,7 +76,7 @@ void Parser::parseSelectArm(std::vector<SelectArm>& arms) {
         arms.emplace_back(AwaitArm{std::move(signal), binding, parseArmBody()});
         return;
     }
-    if (atIdentText("timeout")) {
+    if (atIdentText(word::timeout)) {
         bump();
         const std::int64_t milliseconds = expectDuration("a duration after 'timeout'");
         if (!eat(TokenKind::Arrow)) {
@@ -142,18 +143,18 @@ PatternId Parser::parseNegativePattern() {
 PatternId Parser::parseIdentPattern(const Token& token) {
     const std::string_view name = tokenText(token);
     if (!nextIs(TokenKind::LParen)) {
-        if (name == "None") {
+        if (name == word::none) {
             bump();
             return ast_.addPattern(NonePattern{});
         }
         return ast_.addPattern(BindPattern{ident()});
     }
     std::optional<WrapKind> kind;
-    if (name == "Some") {
+    if (name == word::some) {
         kind = WrapKind::Some;
-    } else if (name == "Ok") {
+    } else if (name == word::ok) {
         kind = WrapKind::Ok;
-    } else if (name == "Err") {
+    } else if (name == word::err) {
         kind = WrapKind::Err;
     }
     if (!kind) {

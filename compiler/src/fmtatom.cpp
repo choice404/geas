@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <optional>
 
+#include "vocabulary.hpp"
+
 namespace geas {
 
 namespace {
@@ -16,8 +18,6 @@ namespace {
 constexpr int continuationByteMask = 0xC0;
 constexpr int continuationByteTag = 0x80;
 
-// The five names that take type arguments, the only ones a "<" opens after
-constexpr std::array<std::string_view, 5> genericNames{"List", "Map", "Option", "Result", "Tuple"};
 
 // Line breaks in text[lo, hi)
 int countBreaks(std::string_view text, std::int64_t lo, std::int64_t hi) {
@@ -117,7 +117,7 @@ bool isGenericName(const RoleWalk& walk, std::optional<std::size_t> index) {
         return false;
     }
     const std::string_view name = atomText(walk.stream, walk.atoms[*index]);
-    for (const std::string_view generic : genericNames) {
+    for (const std::string_view generic : builtinComposites) {
         if (generic == name) {
             return true;
         }

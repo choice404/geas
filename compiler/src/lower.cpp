@@ -1,34 +1,21 @@
 // Annotation lowering, see sigs.hpp
 #include "sigs.hpp"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <utility>
 
 #include "quote.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
 namespace {
 
-// The builtin scalars by their surface names
-constexpr auto scalarNames = std::to_array<std::pair<std::string_view, TyKind>>({
-    {"Int", TyKind::Int},
-    {"UInt", TyKind::UInt},
-    {"Float", TyKind::Float},
-    {"Bool", TyKind::Bool},
-    {"Byte", TyKind::Byte},
-    {"Char", TyKind::Char},
-    {"String", TyKind::String},
-    {"Bytes", TyKind::Bytes},
-    {"Unit", TyKind::Unit},
-    {"Duration", TyKind::Duration},
-    {"Time", TyKind::Time},
-});
-
 // The scalar a builtin name spells, nullopt for any other name
 std::optional<TyKind> scalarKind(std::string_view name) {
-    for (const auto& [spelling, kind] : scalarNames) {
+    for (const auto& [spelling, kind] : builtinScalars) {
         if (spelling == name) {
             return kind;
         }
@@ -44,7 +31,7 @@ bool isShadowableScalar(TyKind kind) {
 // The one type name the compiler brings in without a declaration behind
 // it: StoreError, the Err side of every Store answer. Every other name a
 // type annotation spells has to be declared
-constexpr std::string_view storeErrorName = "StoreError";
+constexpr std::string_view storeErrorName = word::storeError;
 
 // Whether a lowered type may key a Map, the unknown recovery type passing
 bool isMapKeyable(TyKind kind) {
@@ -135,8 +122,7 @@ TyId TypeLowering::lowerNamed(const NamedType& named, std::int64_t lo, std::int6
         }
         return types_.scalar(*scalar);
     }
-    const bool isComposite =
-        name == "List" || name == "Option" || name == "Map" || name == "Result" || name == "Tuple";
+    const bool isComposite = std::ranges::find(builtinComposites, name) != builtinComposites.end();
     return isComposite ? lowerBuiltin(named, lo, hi) : lowerDeclared(named, lo, hi);
 }
 

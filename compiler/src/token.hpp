@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace geas {
 
@@ -119,6 +120,13 @@ std::optional<TokenKind> keywordKind(std::string_view word);
  * @returns {bool} - true for a keyword kind
  */
 bool isKeyword(TokenKind kind);
+
+/**
+ * Every hard keyword in the order the lexer's table holds them, true and
+ * false included.
+ * @returns {std::vector<std::string_view>} - the spellings, each a static string
+ */
+std::vector<std::string_view> keywordSpellings();
 
 /**
  * The name the lex dump prints for a fixed kind: "Arrow" for an operator,

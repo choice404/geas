@@ -6,6 +6,8 @@
 
 #include <utility>
 
+#include "vocabulary.hpp"
+
 namespace geas {
 
 // requirements "{" { ReqLabel ":" ReqExpr NL } "}"
@@ -25,11 +27,11 @@ RequirementsDecl Parser::parseRequirements() {
 // One labeled line. An unknown label consumes its whole line so it reports
 // exactly once
 void Parser::parseRequirementsLine(RequirementsDecl& block) {
-    if (atIdentText("fulfill")) {
+    if (atIdentText(word::fulfill)) {
         storeRequirementsLine(block.fulfill, "fulfill");
         return;
     }
-    if (atIdentText("partial")) {
+    if (atIdentText(word::partial)) {
         storeRequirementsLine(block.partial, "partial");
         return;
     }

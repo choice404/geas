@@ -9,13 +9,14 @@
 #include "layout.hpp"
 #include "shape.hpp"
 #include "typecode.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
 namespace {
 
 constexpr std::int64_t firstVersion = 1;
-constexpr std::string_view priorName = "prior";
+constexpr std::string_view priorName = word::prior;
 
 bool isScalarKind(TyKind kind) {
     switch (kind) {

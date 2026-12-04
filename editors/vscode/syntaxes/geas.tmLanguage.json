@@ -1,0 +1,345 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Geas",
+  "scopeName": "source.geas",
+  "fileTypes": [
+    "geas"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#strings"
+    },
+    {
+      "include": "#chars"
+    },
+    {
+      "include": "#numbers"
+    },
+    {
+      "include": "#contextual"
+    },
+    {
+      "include": "#declarations"
+    },
+    {
+      "include": "#keywords"
+    },
+    {
+      "include": "#builtins"
+    },
+    {
+      "include": "#types"
+    },
+    {
+      "include": "#operators"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.geas",
+          "begin": "//",
+          "end": "$",
+          "patterns": [
+            {
+              "include": "#todo"
+            }
+          ]
+        },
+        {
+          "name": "comment.block.geas",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "patterns": [
+            {
+              "include": "#todo"
+            }
+          ]
+        }
+      ]
+    },
+    "todo": {
+      "name": "keyword.other.todo.geas",
+      "match": "\\b(?:TODO|FIXME|XXX|NOTE)\\b"
+    },
+    "escapes": {
+      "patterns": [
+        {
+          "name": "constant.character.escape.geas",
+          "match": "\\\\(?:[ntr0\\\\\"']|u\\{[0-9A-Fa-f]+\\})"
+        },
+        {
+          "name": "invalid.illegal.escape.geas",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.geas",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "include": "#escapes"
+        }
+      ]
+    },
+    "chars": {
+      "name": "string.quoted.single.geas",
+      "match": "'(?:[^'\\\\]|\\\\(?:[ntr0\\\\\"']|u\\{[0-9A-Fa-f]+\\}))'",
+      "captures": {
+        "0": {
+          "patterns": [
+            {
+              "include": "#escapes"
+            }
+          ]
+        }
+      }
+    },
+    "numbers": {
+      "patterns": [
+        {
+          "name": "constant.numeric.duration.geas",
+          "match": "\\b(?:[0-9][0-9_]*(?:ms|d|h|m|s))+\\b"
+        },
+        {
+          "name": "constant.numeric.size.geas",
+          "match": "\\b[0-9][0-9_]*[KMGT]\\b"
+        },
+        {
+          "name": "constant.numeric.float.geas",
+          "match": "\\b[0-9][0-9_]*\\.[0-9][0-9_]*(?:[eE][+-]?[0-9]+)?\\b"
+        },
+        {
+          "name": "constant.numeric.hex.geas",
+          "match": "\\b0x[0-9A-Fa-f_]+\\b"
+        },
+        {
+          "name": "constant.numeric.binary.geas",
+          "match": "\\b0b[01_]+\\b"
+        },
+        {
+          "name": "constant.numeric.integer.geas",
+          "match": "\\b[0-9][0-9_]*\\b"
+        }
+      ]
+    },
+    "contextual": {
+      "patterns": [
+        {
+          "match": "^\\s*(fulfill|partial)\\s*(?=:)",
+          "captures": {
+            "1": {
+              "name": "keyword.other.label.geas"
+            }
+          }
+        },
+        {
+          "begin": "\\b(retry)\\b",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.term.geas"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "keyword.other.retry.geas",
+              "match": "\\b(?:every|backoff|cap|on)\\b"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#types"
+            }
+          ]
+        },
+        {
+          "begin": "^\\s*(?:(internal)\\s+)?(attribute)\\s+(?=[A-Za-z_])",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.modifier.geas"
+            },
+            "2": {
+              "name": "keyword.declaration.attribute.geas"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "keyword.declaration.attribute.geas",
+              "match": "\\b(?:on)\\b"
+            },
+            {
+              "include": "#types"
+            }
+          ]
+        },
+        {
+          "match": "\\b(latch)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(as)\\s+(fulfilled|pending|broken)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.amends.geas"
+            },
+            "3": {
+              "name": "keyword.other.amends.geas"
+            },
+            "4": {
+              "name": "constant.language.latch.geas"
+            }
+          }
+        },
+        {
+          "match": "\\b(await)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+(as)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.course.geas"
+            },
+            "3": {
+              "name": "keyword.control.course.geas"
+            }
+          }
+        },
+        {
+          "name": "keyword.control.course.geas",
+          "match": "\\btimeout\\b(?=\\s+[0-9])"
+        },
+        {
+          "match": "^\\s*(rename|retire|restart)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.other.amends.geas"
+            }
+          }
+        },
+        {
+          "name": "variable.language.prior.geas",
+          "match": "\\bprior\\b(?=\\.)"
+        },
+        {
+          "name": "entity.other.attribute-name.geas",
+          "match": "\\b(?:version|term|abi|symbol)\\b(?=\\s*:)"
+        },
+        {
+          "name": "support.function.method.geas",
+          "match": "(?<=\\.)\\b(?:sign|resume|status|park|partial)\\b(?=\\s*\\()"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(contract|pledge|clause|record|remedy|signal|subcontract|schema)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": {
+              "name": "keyword.declaration.geas"
+            },
+            "2": {
+              "name": "entity.name.function.geas"
+            }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.declaration.geas",
+          "match": "\\b(?:contract|vow|pledge|clause|provisional|subcontract|requirements|record|schema|remedy|signal|course|amends)\\b"
+        },
+        {
+          "name": "keyword.control.import.geas",
+          "match": "\\b(?:import|incorporate)\\b"
+        },
+        {
+          "name": "storage.modifier.geas",
+          "match": "\\b(?:internal|transactional|mut)\\b"
+        },
+        {
+          "name": "keyword.control.geas",
+          "match": "\\b(?:let|return|if|else|match|while|for|in|break|continue)\\b"
+        },
+        {
+          "name": "keyword.other.geas",
+          "match": "\\b(?:is|either|or)\\b"
+        },
+        {
+          "name": "keyword.control.course.geas",
+          "match": "\\b(?:await|sleep|together|select)\\b"
+        },
+        {
+          "name": "keyword.control.term.geas",
+          "match": "\\b(?:within|after|retry)\\b"
+        },
+        {
+          "name": "constant.language.boolean.geas",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        {
+          "name": "support.function.builtin.geas",
+          "match": "(?<!\\.)\\b(?:len|bytes|text|byte_list|now)\\b(?=\\s*\\()"
+        },
+        {
+          "name": "support.constant.geas",
+          "match": "\\b(?:Some|Ok|Err|None)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.builtin.geas",
+          "match": "\\b(?:Int|UInt|Float|Bool|Byte|Char|String|Bytes|Unit|Duration|Time|List|Map|Option|Result|Tuple|StoreError)\\b"
+        },
+        {
+          "name": "entity.name.type.geas",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.geas",
+          "match": "->"
+        },
+        {
+          "name": "keyword.operator.comparison.geas",
+          "match": "==|!=|<=|>=|<|>"
+        },
+        {
+          "name": "keyword.operator.logical.geas",
+          "match": "&&|\\|\\||!"
+        },
+        {
+          "name": "keyword.operator.arithmetic.geas",
+          "match": "[-+*/%]"
+        },
+        {
+          "name": "keyword.operator.assignment.geas",
+          "match": "="
+        },
+        {
+          "name": "keyword.operator.propagate.geas",
+          "match": "\\?"
+        }
+      ]
+    }
+  }
+}

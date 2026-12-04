@@ -25,10 +25,11 @@
 #include "reqselftest.hpp"
 #include "source.hpp"
 #include "typetable.hpp"
+#include "vocabulary.hpp"
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.10.0";
+constexpr std::string_view versionString = "geas 1.11.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -57,7 +58,7 @@ void printUsage() {
     printError(
         "  record <file> [--force]  write shapes/<Contract>.v<version>.shape beside the file");
     printError(
-        "  fmt [--check | --stdout] <file or dir>...  rewrite sources in the canonical layout");
+        "  fmt [--check | --stdout] <file or dir>... | -  rewrite sources in the canonical layout");
 }
 
 void printDiagnostics(std::string_view path, std::string_view text,
@@ -290,6 +291,11 @@ int main(int argc, char** argv) {
     const std::string_view command = args[1];
     if (command == "version") {
         printLine(stdout, versionString);
+        return exitSuccess;
+    }
+    // Hidden: every word an editor's syntax file colors, see vocabulary.hpp
+    if (command == "dump-keywords") {
+        printListing(geas::vocabularyListing());
         return exitSuccess;
     }
     if (command == "fmt") {

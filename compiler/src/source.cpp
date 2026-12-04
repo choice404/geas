@@ -56,6 +56,17 @@ std::expected<Source, SourceError> loadSource(std::string_view path) {
     return Source{pathText, std::move(*contents)};
 }
 
+std::expected<Source, SourceError> loadStandardInput(std::string_view name) {
+    auto contents = readAll(stdin);
+    if (!contents) {
+        return std::unexpected(contents.error());
+    }
+    if (!isValidUTF8(*contents)) {
+        return std::unexpected(SourceError::InvalidUTF8);
+    }
+    return Source{std::string{name}, std::move(*contents)};
+}
+
 std::string_view sourceErrorMessage(SourceError error) {
     switch (error) {
         case SourceError::CannotOpen: return "the file could not be opened";

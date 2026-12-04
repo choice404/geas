@@ -4,6 +4,21 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.11.0] the lit page
+
+Geas now reads well in an editor. `geas fmt -` formats standard input onto standard output, the pipe an editor runs a buffer through, and refuses input that does not parse with nothing on standard output and the faults `geas parse` prints on standard error. A vim and neovim plugin and a VS Code extension live under `editors/`, colored from the words the compiler itself reads, which the hidden `geas dump-keywords` lists, and the vim indent file gives every line the indent `geas fmt` gives it. The frozen surface does not move: no runtime call, header, row byte, hash, or mangled name changed, and every token dump, tree dump, check, module C, header, proto, IR dump, and format 1.10.0 printed is byte for byte what it prints now, the usage lines alone gaining their `-`.
+
+- add `geas fmt -`, reading standard input and printing the canonical text, with `--check -` printing `<stdin>` and exiting 1 when the input is not canonical
+- print the faults of input that does not parse against `<stdin>`, exactly as `geas parse` prints them, with nothing on standard output and exit 1
+- add the hidden `geas dump-keywords`, printing every hard keyword from the lexer's table, then the contextual words, the builtin contract methods, the builtin callees, the builtin types, the constructors, and the builtin attribute keys, one a line under a `# section` line each
+- keep the words the parser, the checker, and the formatter read by spelling in one place, `compiler/src/vocabulary.hpp`, which `dump-keywords` lists from
+- add `editors/vim`, plain vimscript for vim and neovim: filetype detection, syntax colors that color a contextual word only where it is one, an indent file that walks the brackets the way the formatter does, an ftplugin with four space indents, `commentstring`, and `formatprg=geas fmt -`, and a `geas` compiler for `:make`
+- run `gq` through `geas#Format`, which leaves a range that does not parse as it was and lists its faults in the location list against the buffer's own lines
+- read `geas check` faults into the quickfix list with the errorformat `%f: %l:%c: %trror: %m`, the echoed source and caret lines skipped
+- add `editors/vscode`, a JSON only extension at version 1.11.0 with a TextMate grammar under `source.geas`, comment toggles, brackets, auto closing pairs, and four space indents
+- add the `test-editors` gate, `compiler/tests/run_editors.sh`, in `make check`: both syntax files held to `dump-keywords` both ways, the three JSON files parsed, `fmt -` held to `fmt --stdout` over the fmt goldens, and with vim or nvim on PATH every canonical tracked source reindented by `gg=G` back to itself, the fmt golden inputs reindented to their goldens' indents, the `geas check` faults read through the errorformat, and `gggqG` held to the goldens
+- write the setup down in editors/README.md and point at it from the README and docs/format.md
+
 ## [v1.10.0] the kept form
 
 Geas now writes its own layout. `geas fmt` reads a source file and writes it

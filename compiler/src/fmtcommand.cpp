@@ -1,7 +1,8 @@
 // The geas fmt and fmt-verify commands. A directory argument stands for
-// every .geas file under it, sorted, hidden directories skipped. A file
-// that does not parse prints the faults geas parse prints, is left as it
-// is, and fails the run, and the run goes on to the files after it
+// every .geas file under it, sorted, hidden directories skipped, and "-"
+// stands for standard input, formatted onto standard output. A file that
+// does not parse prints the faults geas parse prints, is left as it is,
+// and fails the run, and the run goes on to the files after it
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -20,6 +21,8 @@ namespace {
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 constexpr std::string_view sourceExtension = ".geas";
+constexpr std::string_view stdinArgument = "-";
+constexpr std::string_view stdinName = "<stdin>";
 
 // What the fmt command does with each file
 enum class FormatMode {
@@ -98,9 +101,18 @@ bool writeWhole(const std::string& path, std::string_view text) {
     return std::fclose(file) == 0 && isWritten;
 }
 
-// Formats one file in the given mode, false when the run should fail
+// Loads the file a path names, or standard input for "-"
+std::expected<Source, SourceError> loadNamed(const std::string& path) {
+    if (path == stdinArgument) {
+        return loadStandardInput(stdinName);
+    }
+    return loadSource(path);
+}
+
+// Formats one file in the given mode, false when the run should fail.
+// Standard input has nowhere to be written back, so a rewrite prints it
 bool formatOne(const std::string& path, FormatMode mode) {
-    const auto source = loadSource(path);
+    const auto source = loadNamed(path);
     if (!source) {
         printTo(stderr, "geas: cannot read source file: " +
                             std::string{sourceErrorMessage(source.error())});
@@ -108,10 +120,11 @@ bool formatOne(const std::string& path, FormatMode mode) {
     }
     const auto formatted = formatSource(source->text);
     if (!formatted) {
-        printFaults(path, source->text, formatted.error());
+        printFaults(source->path, source->text, formatted.error());
         return false;
     }
-    if (mode == FormatMode::Print) {
+    const bool isStdin = path == stdinArgument;
+    if (mode == FormatMode::Print || (isStdin && mode == FormatMode::Write)) {
         std::fwrite(formatted->data(), 1, formatted->size(), stdout);
         return true;
     }
@@ -119,7 +132,7 @@ bool formatOne(const std::string& path, FormatMode mode) {
         return true;
     }
     if (mode == FormatMode::Check) {
-        printTo(stdout, path);
+        printTo(stdout, source->path);
         return false;
     }
     if (!writeWhole(path, *formatted)) {
@@ -130,7 +143,7 @@ bool formatOne(const std::string& path, FormatMode mode) {
 }
 
 void printFormatUsage() {
-    printTo(stderr, "usage: geas fmt [--check | --stdout] <file or directory>...");
+    printTo(stderr, "usage: geas fmt [--check | --stdout] <file or directory or ->...");
 }
 
 }  // namespace

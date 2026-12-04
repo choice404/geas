@@ -11,20 +11,21 @@
 #include "duration.hpp"
 #include "lexdump.hpp"
 #include "size.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
 namespace {
 
 // The state a latch item names, or nullopt for any other word
-std::optional<LatchState> latchStateNamed(std::string_view word) {
-    if (word == "fulfilled") {
+std::optional<LatchState> latchStateNamed(std::string_view spelling) {
+    if (spelling == word::fulfilled) {
         return LatchState::Fulfilled;
     }
-    if (word == "pending") {
+    if (spelling == word::pending) {
         return LatchState::Pending;
     }
-    if (word == "broken") {
+    if (spelling == word::broken) {
         return LatchState::Broken;
     }
     return std::nullopt;
@@ -84,14 +85,14 @@ Term Parser::parseRetry() {
 
 // The optional retry clauses, in grammar order and on the retry's line
 void Parser::parseRetryOptions(RetryTerm& retry) {
-    const auto atOption = [&](std::string_view word) {
-        return atIdentText(word) && !isNewlineTerminator();
+    const auto atOption = [&](std::string_view option) {
+        return atIdentText(option) && !isNewlineTerminator();
     };
-    if (atOption("every")) {
+    if (atOption(word::every)) {
         bump();
         retry.everyMilliseconds = expectDuration("a duration after 'every'");
     }
-    if (atOption("backoff")) {
+    if (atOption(word::backoff)) {
         bump();
         if (at(TokenKind::Float)) {
             retry.backoff = std::string{tokenText(current())};
@@ -101,11 +102,11 @@ void Parser::parseRetryOptions(RetryTerm& retry) {
             skipStrayValue();
         }
     }
-    if (atOption("cap")) {
+    if (atOption(word::cap)) {
         bump();
         retry.capMilliseconds = expectDuration("a duration after 'cap'");
     }
-    if (atOption("on")) {
+    if (atOption(word::on)) {
         bump();
         retry.on = parseNameList("an error variant name after 'on'");
     }
@@ -248,20 +249,20 @@ void Parser::parseAmendItem(std::vector<AmendItem>& items) {
         items.push_back(parseAmendVow());
         return;
     }
-    if (atIdentText("rename")) {
+    if (atIdentText(word::rename)) {
         items.push_back(parseAmendRename());
         return;
     }
-    if (atIdentText("retire")) {
+    if (atIdentText(word::retire)) {
         bump();
         items.emplace_back(AmendRetire{ident()});
         return;
     }
-    if (atIdentText("latch")) {
+    if (atIdentText(word::latch)) {
         items.push_back(parseAmendLatch());
         return;
     }
-    if (atIdentText("restart")) {
+    if (atIdentText(word::restart)) {
         parseAmendRestart(items);
         return;
     }
@@ -306,7 +307,7 @@ AmendItem Parser::parseAmendRename() {
 AmendItem Parser::parseAmendLatch() {
     bump();
     std::string name = ident();
-    if (atIdentText("as")) {
+    if (atIdentText(word::as)) {
         bump();
     } else {
         error(expectedFound("'as' after the latched name"));

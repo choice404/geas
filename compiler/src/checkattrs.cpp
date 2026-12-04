@@ -9,6 +9,7 @@
 
 #include "attributes.hpp"
 #include "magnitude.hpp"
+#include "vocabulary.hpp"
 
 namespace geas {
 
@@ -25,10 +26,10 @@ std::string_view attrTargetWord(AttrTarget target) {
 
 bool isBuiltinAttr(std::string_view key, AttrTarget target) {
     if (target == AttrTarget::Contract) {
-        return key == "version" || key == "term";
+        return key == word::version || key == word::term;
     }
     if (target == AttrTarget::Pledge || target == AttrTarget::Remedy) {
-        return key == "abi" || key == "symbol";
+        return key == word::abi || key == word::symbol;
     }
     return false;
 }
