@@ -1,6 +1,6 @@
 # Editor support
 
-So this directory holds what an editor needs to read Geas: a vim plugin that works the same in vim and neovim, plain vimscript, and a VS Code extension that is nothing but JSON, no node modules and no build step. Both color the same words, the hard keywords the lexer reads and the builtin names the parser and checker read, and `make test-editors` holds them to `geas dump-keywords` both ways, so a keyword the compiler gains or drops fails the gate until the syntax files follow it.
+So this directory holds what an editor needs to read Geas: a vim plugin that works the same in vim and neovim, plain vimscript, a neovim language server config for `geas lsp`, and a VS Code extension that is nothing but JSON, no node modules and no build step. Both color the same words, the hard keywords the lexer reads and the builtin names the parser and checker read, and `make test-editors` holds them to `geas dump-keywords` both ways, so a keyword the compiler gains or drops fails the gate until the syntax files follow it.
 
 ## Vim and neovim
 
@@ -28,7 +28,35 @@ The indent file walks the buffer the way the formatter does, the brackets open a
 `editors/vscode` is the extension itself. Link it into the extensions directory and restart:
 
 ```sh
-ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.11.0
+ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.12.0
 ```
 
 It gives `.geas` files the TextMate grammar in `syntaxes/geas.tmLanguage.json`, the comment toggles, bracket matching, auto closing pairs, and four space indents. The grammar is a plain TextMate grammar under the scope `source.geas`, so any other editor that reads TextMate grammars can load the same file.
+
+The extension colors, and that is all it does. A language client in VS Code is a node package with a build behind it, which this directory does not carry, so the diagnostics, formatting, and outline of `geas lsp` reach VS Code through a generic language client extension, any of the ones that start a command for a language id, pointed at `geas lsp` for the `geas` language.
+
+## The language server
+
+`geas lsp` is a language server on standard input and output, see [docs/lsp.md](../docs/lsp.md) for every request it answers. It checks each open buffer through the very front end `geas check` runs, with the buffers you have open standing in for their files and every other import read from disk, so the faults it publishes are the ones `:make` would list, at the same lines and columns. It formats a buffer through `geas fmt`, one edit over the whole text, and lists the declarations of a file, the contracts and their vows, pledges, clauses, signals, remedies, subcontracts, and course, as an outline. `geas` has to be on `PATH`, and a file that imports `std` needs `GEAS_HOME` set in the editor's environment, the way `geas check` does.
+
+`editors/nvim/lsp/geas.lua` is the config for neovim 0.11 and later. Put `editors/nvim` on the runtimepath beside `editors/vim`, which gives the buffer its `geas` filetype, and enable it:
+
+```lua
+vim.opt.runtimepath:append(vim.fn.expand("~/projects/geas/editors/vim"))
+vim.opt.runtimepath:append(vim.fn.expand("~/projects/geas/editors/nvim"))
+vim.lsp.enable("geas")
+```
+
+`vim.lsp.config` finds `lsp/geas.lua` on the runtimepath by its name, so the config needs no other line, and `vim.lsp.config("geas", { cmd = { "/path/to/geas", "lsp" } })` before the enable points it at a `geas` off `PATH`. On a neovim older than 0.11 start it from an autocommand instead:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = "geas",
+    callback = function(args)
+        vim.lsp.start({ name = "geas", cmd = { "geas", "lsp" },
+            root_dir = vim.fs.root(args.buf, { ".git" }) })
+    end,
+})
+```
+
+Then `vim.lsp.buf.format()` runs the buffer through `geas fmt`, the outline pickers read the symbols, and the faults land in `vim.diagnostic` as you type. `make test-lsp` starts a headless neovim with this setup on a faulted file and holds what it shows to `geas check`.

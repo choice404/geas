@@ -1,7 +1,8 @@
 // The geas command line: version, the front end commands lex, parse, and
 // check, the artifact commands build, emit-header, and emit-proto,
 // record, which writes the recorded shapes an amends block is checked
-// against, and fmt, which rewrites sources in the canonical layout. The
+// against, fmt, which rewrites sources in the canonical layout, and lsp,
+// the language server an editor runs over standard input and output. The
 // exit codes and the messages are part of the surface, the golden suites
 // pin both
 #include <cstdio>
@@ -20,6 +21,7 @@
 #include "irdump.hpp"
 #include "lexdump.hpp"
 #include "lexer.hpp"
+#include "lsp.hpp"
 #include "parser.hpp"
 #include "record.hpp"
 #include "reqselftest.hpp"
@@ -29,7 +31,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.11.0";
+constexpr std::string_view versionString = "geas 1.12.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -59,6 +61,7 @@ void printUsage() {
         "  record <file> [--force]  write shapes/<Contract>.v<version>.shape beside the file");
     printError(
         "  fmt [--check | --stdout] <file or dir>... | -  rewrite sources in the canonical layout");
+    printError("  lsp           serve the language server protocol over stdin and stdout");
 }
 
 void printDiagnostics(std::string_view path, std::string_view text,
@@ -300,6 +303,9 @@ int main(int argc, char** argv) {
     }
     if (command == "fmt") {
         return geas::runFormat(args.subspan(2));
+    }
+    if (command == "lsp") {
+        return geas::runLanguageServer();
     }
     if (command == "fmt-verify") {
         return geas::runFormatVerify(args.subspan(2));

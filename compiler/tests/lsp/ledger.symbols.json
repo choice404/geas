@@ -1,0 +1,606 @@
+[
+  {
+    "name": "LedgerError",
+    "detail": "sum",
+    "kind": 10,
+    "range": {
+      "start": {
+        "line": 18,
+        "character": 0
+      },
+      "end": {
+        "line": 18,
+        "character": 66
+      }
+    },
+    "selectionRange": {
+      "start": {
+        "line": 18,
+        "character": 0
+      },
+      "end": {
+        "line": 18,
+        "character": 11
+      }
+    }
+  },
+  {
+    "name": "Ledger",
+    "detail": "contract",
+    "kind": 5,
+    "range": {
+      "start": {
+        "line": 20,
+        "character": 0
+      },
+      "end": {
+        "line": 366,
+        "character": 1
+      }
+    },
+    "selectionRange": {
+      "start": {
+        "line": 20,
+        "character": 9
+      },
+      "end": {
+        "line": 20,
+        "character": 15
+      }
+    },
+    "children": [
+      {
+        "name": "dsn",
+        "detail": "vow",
+        "kind": 8,
+        "range": {
+          "start": {
+            "line": 21,
+            "character": 4
+          },
+          "end": {
+            "line": 21,
+            "character": 38
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 21,
+            "character": 8
+          },
+          "end": {
+            "line": 21,
+            "character": 11
+          }
+        }
+      },
+      {
+        "name": "Accounts",
+        "detail": "schema",
+        "kind": 23,
+        "range": {
+          "start": {
+            "line": 23,
+            "character": 4
+          },
+          "end": {
+            "line": 27,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 23,
+            "character": 11
+          },
+          "end": {
+            "line": 23,
+            "character": 19
+          }
+        }
+      },
+      {
+        "name": "balance",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 33,
+            "character": 4
+          },
+          "end": {
+            "line": 39,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 33,
+            "character": 11
+          },
+          "end": {
+            "line": 33,
+            "character": 18
+          }
+        }
+      },
+      {
+        "name": "open",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 43,
+            "character": 4
+          },
+          "end": {
+            "line": 49,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 43,
+            "character": 11
+          },
+          "end": {
+            "line": 43,
+            "character": 15
+          }
+        }
+      },
+      {
+        "name": "set_balance",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 54,
+            "character": 4
+          },
+          "end": {
+            "line": 60,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 54,
+            "character": 11
+          },
+          "end": {
+            "line": 54,
+            "character": 22
+          }
+        }
+      },
+      {
+        "name": "owned_total",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 68,
+            "character": 4
+          },
+          "end": {
+            "line": 74,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 68,
+            "character": 11
+          },
+          "end": {
+            "line": 68,
+            "character": 22
+          }
+        }
+      },
+      {
+        "name": "rich",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 82,
+            "character": 4
+          },
+          "end": {
+            "line": 88,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 82,
+            "character": 11
+          },
+          "end": {
+            "line": 82,
+            "character": 15
+          }
+        }
+      },
+      {
+        "name": "owned_above",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 98,
+            "character": 4
+          },
+          "end": {
+            "line": 109,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 98,
+            "character": 11
+          },
+          "end": {
+            "line": 98,
+            "character": 22
+          }
+        }
+      },
+      {
+        "name": "owners_asc",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 119,
+            "character": 4
+          },
+          "end": {
+            "line": 130,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 119,
+            "character": 11
+          },
+          "end": {
+            "line": 119,
+            "character": 21
+          }
+        }
+      },
+      {
+        "name": "owners_desc",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 136,
+            "character": 4
+          },
+          "end": {
+            "line": 147,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 136,
+            "character": 11
+          },
+          "end": {
+            "line": 136,
+            "character": 22
+          }
+        }
+      },
+      {
+        "name": "top_owner",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 157,
+            "character": 4
+          },
+          "end": {
+            "line": 168,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 157,
+            "character": 11
+          },
+          "end": {
+            "line": 157,
+            "character": 20
+          }
+        }
+      },
+      {
+        "name": "top_owners",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 178,
+            "character": 4
+          },
+          "end": {
+            "line": 189,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 178,
+            "character": 11
+          },
+          "end": {
+            "line": 178,
+            "character": 21
+          }
+        }
+      },
+      {
+        "name": "extremes",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 202,
+            "character": 4
+          },
+          "end": {
+            "line": 213,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 202,
+            "character": 11
+          },
+          "end": {
+            "line": 202,
+            "character": 19
+          }
+        }
+      },
+      {
+        "name": "notable",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 225,
+            "character": 4
+          },
+          "end": {
+            "line": 230,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 225,
+            "character": 11
+          },
+          "end": {
+            "line": 225,
+            "character": 18
+          }
+        }
+      },
+      {
+        "name": "tail_total",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 240,
+            "character": 4
+          },
+          "end": {
+            "line": 245,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 240,
+            "character": 11
+          },
+          "end": {
+            "line": 240,
+            "character": 21
+          }
+        }
+      },
+      {
+        "name": "mid_owners",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 259,
+            "character": 4
+          },
+          "end": {
+            "line": 270,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 259,
+            "character": 11
+          },
+          "end": {
+            "line": 259,
+            "character": 21
+          }
+        }
+      },
+      {
+        "name": "others",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 280,
+            "character": 4
+          },
+          "end": {
+            "line": 285,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 280,
+            "character": 11
+          },
+          "end": {
+            "line": 280,
+            "character": 17
+          }
+        }
+      },
+      {
+        "name": "spread",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 297,
+            "character": 4
+          },
+          "end": {
+            "line": 307,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 297,
+            "character": 11
+          },
+          "end": {
+            "line": 297,
+            "character": 17
+          }
+        }
+      },
+      {
+        "name": "midpoint",
+        "detail": "pledge",
+        "kind": 6,
+        "range": {
+          "start": {
+            "line": 317,
+            "character": 4
+          },
+          "end": {
+            "line": 322,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 317,
+            "character": 11
+          },
+          "end": {
+            "line": 317,
+            "character": 19
+          }
+        }
+      },
+      {
+        "name": "Transfer",
+        "detail": "transactional subcontract",
+        "kind": 3,
+        "range": {
+          "start": {
+            "line": 331,
+            "character": 4
+          },
+          "end": {
+            "line": 365,
+            "character": 5
+          }
+        },
+        "selectionRange": {
+          "start": {
+            "line": 331,
+            "character": 16
+          },
+          "end": {
+            "line": 331,
+            "character": 24
+          }
+        },
+        "children": [
+          {
+            "name": "debit",
+            "detail": "pledge",
+            "kind": 6,
+            "range": {
+              "start": {
+                "line": 336,
+                "character": 8
+              },
+              "end": {
+                "line": 350,
+                "character": 9
+              }
+            },
+            "selectionRange": {
+              "start": {
+                "line": 336,
+                "character": 15
+              },
+              "end": {
+                "line": 336,
+                "character": 20
+              }
+            }
+          },
+          {
+            "name": "credit",
+            "detail": "pledge",
+            "kind": 6,
+            "range": {
+              "start": {
+                "line": 355,
+                "character": 8
+              },
+              "end": {
+                "line": 364,
+                "character": 9
+              }
+            },
+            "selectionRange": {
+              "start": {
+                "line": 355,
+                "character": 15
+              },
+              "end": {
+                "line": 355,
+                "character": 21
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

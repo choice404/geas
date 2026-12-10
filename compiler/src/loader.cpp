@@ -10,6 +10,7 @@
 #include "lexer.hpp"
 #include "parser.hpp"
 #include "source.hpp"
+#include "utf8.hpp"
 
 namespace geas {
 
@@ -77,13 +78,15 @@ std::vector<std::string> searchHomes() {
 
 class Loader {
 public:
-    explicit Loader(std::string_view rootPath)
-        : rootDirectory_{directoryOf(rootPath)}, homes_{searchHomes()} {}
+    Loader(std::string_view rootPath, const SourceOverlay* overlay)
+        : rootDirectory_{directoryOf(rootPath)}, homes_{searchHomes()}, overlay_{overlay} {}
 
     Program run(std::string_view rootPath) &&;
 
 private:
     void loadFile(const std::string& path);
+    std::expected<Source, SourceError> readSource(const std::string& path) const;
+    bool isOverlaid(const std::string& path) const;
     bool parseFile(const std::string& path, const Source& source, std::int64_t base);
     void loadImports(const std::string& path, const LoadedFile& file, std::size_t importsBegin,
                      std::size_t importsEnd);
@@ -98,6 +101,7 @@ private:
     std::unordered_map<std::string, int> packages_;
     std::string rootDirectory_;
     std::vector<std::string> homes_;
+    const SourceOverlay* overlay_;
 };
 
 Program Loader::run(std::string_view rootPath) && {
@@ -122,8 +126,10 @@ void Loader::fileError(const LoadedFile& file, std::int64_t lo, std::int64_t hi,
                        std::string message) {
     const std::string_view text = std::string_view{program_.text}.substr(
         static_cast<std::size_t>(file.base), static_cast<std::size_t>(file.length));
-    program_.loadErrors.push_back(
-        renderDiagnostic(file.path, text, Diagnostic{lo, hi, std::move(message)}));
+    Diagnostic span{lo, hi, std::move(message)};
+    std::string rendered = renderDiagnostic(file.path, text, span);
+    program_.loadErrors.push_back(rendered);
+    program_.loadFaults.push_back(FileFault{file.path, std::move(span), true, std::move(rendered)});
     program_.isOk = false;
 }
 
@@ -153,9 +159,11 @@ bool Loader::parseFile(const std::string& path, const Source& source, std::int64
 // loading while its imports walk, which is what makes a cycle observable
 void Loader::loadFile(const std::string& path) {
     status_[path] = LoadStatus::Loading;
-    const auto source = loadSource(path);
+    const auto source = readSource(path);
     if (!source) {
-        program_.loadErrors.push_back("geas: cannot read source file '" + path + "'");
+        std::string rendered = "geas: cannot read source file '" + path + "'";
+        program_.loadErrors.push_back(rendered);
+        program_.loadFaults.push_back(FileFault{path, Diagnostic{0, 0, rendered}, false, rendered});
         program_.isOk = false;
         status_[path] = LoadStatus::Done;
         return;
@@ -176,6 +184,23 @@ void Loader::loadFile(const std::string& path) {
         return;
     }
     loadImports(path, file, importsBegin, program_.ast.imports.size());
+}
+
+bool Loader::isOverlaid(const std::string& path) const {
+    return overlay_ != nullptr && overlay_->contains(path);
+}
+
+// The text of a file, from the overlay when it names the path, held to the
+// same UTF-8 rule the disk is
+std::expected<Source, SourceError> Loader::readSource(const std::string& path) const {
+    if (!isOverlaid(path)) {
+        return loadSource(path);
+    }
+    const std::string& text = overlay_->at(path);
+    if (!isValidUTF8(text)) {
+        return std::unexpected(SourceError::InvalidUTF8);
+    }
+    return Source{path, text};
 }
 
 // The file's imports in declaration order, a repeated path reported once
@@ -224,7 +249,7 @@ void Loader::loadImport(const std::string& path, const LoadedFile& file, const I
 std::optional<std::string> Loader::resolveImport(std::string_view importPath) const {
     const std::string relative = importRelativePath(importPath);
     const auto answers = [&](const std::string& candidate) {
-        return status_.contains(candidate) || isRegularFile(candidate);
+        return status_.contains(candidate) || isOverlaid(candidate) || isRegularFile(candidate);
     };
     std::string beside = pathUnder(rootDirectory_, relative);
     if (answers(beside)) {
@@ -259,12 +284,29 @@ void Loader::injectBuiltins() {
 
 }  // namespace
 
-Program loadProgram(std::string_view rootPath) {
-    return Loader{rootPath}.run(rootPath);
+Program loadProgram(std::string_view rootPath, const SourceOverlay* overlay) {
+    return Loader{rootPath, overlay}.run(rootPath);
 }
 
 std::string renderProgramDiagnostic(const Program& program, const Diagnostic& diagnostic) {
     return renderBufferDiagnostic(program.text, program.files, diagnostic);
+}
+
+FileFault locateProgramDiagnostic(const Program& program, const Diagnostic& diagnostic) {
+    std::string rendered = renderProgramDiagnostic(program, diagnostic);
+    for (const LoadedFile& file : program.files) {
+        if (diagnostic.lo < file.base || diagnostic.lo > file.base + file.length) {
+            continue;
+        }
+        Diagnostic span{diagnostic.lo - file.base, diagnostic.hi - file.base, diagnostic.message};
+        return FileFault{file.path, std::move(span), true, std::move(rendered)};
+    }
+    // Outside every file, rendered against the first at offset zero
+    if (program.files.empty()) {
+        return FileFault{"", Diagnostic{0, 0, diagnostic.message}, false, std::move(rendered)};
+    }
+    const Diagnostic span{0, 0, diagnostic.message};
+    return FileFault{program.files.front().path, span, true, std::move(rendered)};
 }
 
 }  // namespace geas

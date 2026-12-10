@@ -359,7 +359,7 @@ $(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
 
 # ---- make check, every test once ----
 
-FRONT_GATES := test-golden test-codegen test-ir test-fmt test-editors
+FRONT_GATES := test-golden test-codegen test-ir test-fmt test-editors test-lsp
 LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-bin \
     test-header test-proto test-determinism test-requirements test-python test-arith
 RUNTIME_GATES := test-runtime test-wire test-thread test-future test-process test-dusk
@@ -415,6 +415,16 @@ test-fmt: $(GEAS)
 # compiler/tests/run_editors.sh
 test-editors: $(GEAS)
 	GEAS=$(GEAS_ABS) compiler/tests/run_editors.sh
+
+# The language server, geas lsp, driven over its pipes: the handshake, the
+# diagnostics held to geas check fault for fault in both position
+# encodings, imports from open buffers and disk, formatting held to the fmt
+# goldens, document symbols held to compiler/tests/lsp, the error codes,
+# hostile frames under deadlines, every tracked source swept, the protocol
+# again over the ASan build, and with neovim 0.11 on PATH a headless
+# neovim showing the faults, see compiler/tests/run_lsp.sh
+test-lsp: $(GEAS) $(GEAS_ASAN)
+	GEAS=$(GEAS_ABS) GEAS_ASAN=$(abspath $(GEAS_ASAN)) compiler/tests/run_lsp.sh
 
 smoke: $(RT_SO) $(MODULE) $(HOST)
 	./$(HOST)
@@ -2015,7 +2025,7 @@ uninstall:
 clean:
 	rm -rf target
 
-.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors \
+.PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors test-lsp \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
     install uninstall clean \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \

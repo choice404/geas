@@ -13,12 +13,18 @@
 // The text of every file sits in one program buffer, each file at its own
 // base with one byte between neighbors, so a span is unique across the whole
 // program and maps back to its file when a fault prints. The directory a
-// file sits in is its package
+// file sits in is its package.
+//
+// An overlay maps a path to text that stands in for the file on disk, the
+// buffers an editor holds open and has not saved. A path the overlay names
+// loads from it, every other path from disk, and with no overlay the load
+// is exactly the disk's
 #pragma once
 
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "ast.hpp"
@@ -34,6 +40,19 @@ struct LoadedFile {
     int package;
 };
 
+// Text that stands in for files on disk, keyed by the path the loader
+// builds for the file
+using SourceOverlay = std::unordered_map<std::string, std::string>;
+
+// One fault of the front end, the file it lands in, its span local to that
+// file when it has one, and the text geas check prints for it
+struct FileFault {
+    std::string path;
+    Diagnostic span;
+    bool isLocated;
+    std::string rendered;
+};
+
 // A loaded program: the merged tree, the buffer and files behind its spans,
 // one package id per declaration in declaration order, and the load faults
 // already rendered. A program that is not ok must not be checked further
@@ -43,15 +62,16 @@ struct Program {
     std::vector<LoadedFile> files;
     std::vector<int> declPackages;
     std::vector<std::string> loadErrors;
+    std::vector<FileFault> loadFaults;
     bool isOk = true;
 };
 
 /**
  * Loads the whole program rooted at a file, imports included.
- * @params rootPath - the root .geas file
+ * @params rootPath - the root .geas file, overlay - text standing in for files on disk, or null
  * @returns {Program} - the merged program, isOk false when anything faulted
  */
-Program loadProgram(std::string_view rootPath);
+Program loadProgram(std::string_view rootPath, const SourceOverlay* overlay = nullptr);
 
 /**
  * Renders a fault whose span indexes the program buffer against the file it
@@ -61,5 +81,13 @@ Program loadProgram(std::string_view rootPath);
  * @returns {std::string} - the rendered block, no trailing newline
  */
 std::string renderProgramDiagnostic(const Program& program, const Diagnostic& diagnostic);
+
+/**
+ * A fault whose span indexes the program buffer as a fault of the file it
+ * came from, rendered the way renderProgramDiagnostic renders it.
+ * @params program - the loaded program, diagnostic - the fault to locate
+ * @returns {FileFault} - the file, the span local to it, and the rendered text
+ */
+FileFault locateProgramDiagnostic(const Program& program, const Diagnostic& diagnostic);
 
 }  // namespace geas

@@ -4,6 +4,22 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.12.0] the standing reader
+
+Geas now answers an editor while you write. `geas lsp` is a language server on standard input and output that checks every open buffer through the very front end `geas check` runs, the open buffers standing in for their files, and publishes the faults at the lines and columns `geas check` prints them, formats a buffer through `geas fmt`, and outlines its declarations. A neovim config under `editors/nvim` starts it. The frozen surface does not move: no runtime call, header, row byte, hash, or mangled name changed, and every token dump, tree dump, check, module C, header, proto, IR dump, and format 1.11.0 printed is byte for byte what it prints now, the usage text alone gaining its `lsp` line.
+
+- add `geas lsp`, JSON-RPC 2.0 in `Content-Length` frames over standard input and output, answering `initialize`, `shutdown`, `textDocument/formatting`, and `textDocument/documentSymbol` and reading `initialized`, `exit`, and `textDocument/didOpen`, `didChange`, `didClose`, and `didSave`, exit 0 after `shutdown` and 1 without
+- add a JSON reader and writer in `compiler/src/json.hpp`, held to RFC 8259 with every escape, surrogate pairs, UTF-8 strings, and a nesting limit of 128, bad input an error value and never a crash
+- read frames with every part bounded, a header line, the header block, and a body past 64 MiB answered and stepped over, and answer `-32700`, `-32600`, `-32601`, `-32602`, and `-32002` where JSON-RPC and the protocol name them
+- count positions in UTF-8 when the client offers it and UTF-16 otherwise, from the source bytes, so a fault after `é` or `😀` lands where the editor draws it
+- load a program through an overlay, `SourceOverlay` in `loader.hpp`, text that stands in for the files it names, and hand faults back located with `checkProgramFaults`, the file, its span, and the text `geas check` prints, while `checkProgram` with no overlay prints what it printed
+- publish every open buffer's faults after each change, a fault in an import under that file's URI, left to the import's own check when it is open, and an empty list wherever faults went away
+- format a buffer with one edit over the whole text to what `geas fmt` writes, nothing for a canonical buffer or one that does not parse
+- outline a buffer from the parser alone, contracts, records, sums, provisionals, and attributes, and under a contract its vows, pledges, clauses, subcontracts with their members, schemas, requirements, remedies, signals, course, and amends blocks
+- add `editors/nvim/lsp/geas.lua` for neovim 0.11 and later, `vim.lsp.enable("geas")` with `editors/nvim` on the runtimepath, the older `vim.lsp.start` form beside it in editors/README.md, and the VS Code extension at 1.12.0, colors only, a generic language client pointed at `geas lsp` for the rest
+- add the `test-lsp` gate, `compiler/tests/run_lsp.sh`, in `make check`: the handshake in both encodings, diagnostics held to `geas check` fault for fault, imports from disk and from open buffers, formatting held to the fmt goldens, the outline of three skeletons held to goldens in `compiler/tests/lsp`, every error code, hostile frames and seeded mutations under deadlines, every tracked source swept against `geas check`, the protocol again over the ASan build, and a headless neovim showing the faults
+- write the server down in docs/lsp.md and point at it from the README, docs/format.md, and editors/README.md
+
 ## [v1.11.0] the lit page
 
 Geas now reads well in an editor. `geas fmt -` formats standard input onto standard output, the pipe an editor runs a buffer through, and refuses input that does not parse with nothing on standard output and the faults `geas parse` prints on standard error. A vim and neovim plugin and a VS Code extension live under `editors/`, colored from the words the compiler itself reads, which the hidden `geas dump-keywords` lists, and the vim indent file gives every line the indent `geas fmt` gives it. The frozen surface does not move: no runtime call, header, row byte, hash, or mangled name changed, and every token dump, tree dump, check, module C, header, proto, IR dump, and format 1.10.0 printed is byte for byte what it prints now, the usage lines alone gaining their `-`.

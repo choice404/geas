@@ -37,6 +37,14 @@ add_executable(geas
     src/fmtfold.cpp
     src/fmt.cpp
     src/fmtcommand.cpp
+    src/json.cpp
+    src/jsonwrite.cpp
+    src/lsptransport.cpp
+    src/lsptext.cpp
+    src/lspserver.cpp
+    src/lspdocuments.cpp
+    src/lspdiagnose.cpp
+    src/lspsymbols.cpp
     src/ast.cpp
     src/parser.cpp
     src/parseitem.cpp
