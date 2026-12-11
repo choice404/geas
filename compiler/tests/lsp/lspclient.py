@@ -142,6 +142,28 @@ class Client:
             "textDocument": {"uri": uri, "version": version},
             "contentChanges": [{"text": text}]})
 
+    def change_ranges(self, uri, changes, version):
+        """Sends a didChange holding every change given, ranged or whole."""
+        self.notify("textDocument/didChange", {
+            "textDocument": {"uri": uri, "version": version}, "contentChanges": changes})
+
+    def at(self, method, uri, position, **extra):
+        """A request at a position, its result or its error."""
+        params = dict(extra, textDocument={"uri": uri},
+                      position={"line": position[0], "character": position[1]})
+        reply = self.call(method, params)
+        return reply.get("result") if "error" not in reply else reply
+
+    def definition(self, uri, position):
+        return self.at("textDocument/definition", uri, position)
+
+    def hover(self, uri, position):
+        return self.at("textDocument/hover", uri, position)
+
+    def references(self, uri, position, declaration=True):
+        return self.at("textDocument/references", uri, position,
+                       context={"includeDeclaration": declaration})
+
     def close_document(self, uri):
         self.notify("textDocument/didClose", {"textDocument": {"uri": uri}})
 
@@ -171,3 +193,37 @@ def published(messages):
         if message.get("method") == "textDocument/publishDiagnostics":
             found[message["params"]["uri"]] = message["params"]["diagnostics"]
     return found
+
+
+def width(char, encoding):
+    """How many units one character counts in an encoding."""
+    if encoding == "utf-8":
+        return len(char.encode())
+    return 2 if ord(char) > 0xFFFF else 1
+
+
+def position_of(text, index, encoding):
+    """The line and character of a string index."""
+    line = text.count("\n", 0, index)
+    start = text.rfind("\n", 0, index) + 1
+    return line, sum(width(c, encoding) for c in text[start:index])
+
+
+def index_of(text, line, character, encoding):
+    """The string index of a position the way geas lsp reads one: a line
+    past the last is the end, a character past the line's end is that end,
+    and a character inside a scalar rounds back to its start."""
+    cursor = 0
+    for _ in range(max(line, 0)):
+        found = text.find("\n", cursor)
+        if found < 0:
+            return len(text)
+        cursor = found + 1
+    units = 0
+    while cursor < len(text) and text[cursor] != "\n":
+        step = width(text[cursor], encoding)
+        if units + step > character:
+            break
+        units += step
+        cursor += 1
+    return cursor

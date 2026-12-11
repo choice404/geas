@@ -3,7 +3,9 @@
 // opens in memory, checks each one through the same front end geas check
 // runs with the open buffers standing in for their files on disk, and
 // publishes the faults as diagnostics. It formats a document through geas
-// fmt and lists its declarations as document symbols. Requests are
+// fmt, lists its declarations as document symbols, and follows a name to
+// its declaration, its hover, and its references through the name index of
+// navindex.hpp. Requests are
 // answered one at a time in the order they come, so a reply never races
 // the diagnostics a change before it published
 #pragma once
@@ -12,13 +14,16 @@
 #include <cstdio>
 #include <expected>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 
+#include "check.hpp"
 #include "json.hpp"
 #include "lsptext.hpp"
+#include "navindex.hpp"
 
 namespace geas::lsp {
 
@@ -29,7 +34,7 @@ inline constexpr int errorMethodNotFound = -32601;
 inline constexpr int errorInvalidParams = -32602;
 inline constexpr int errorNotInitialized = -32002;
 
-inline constexpr std::string_view serverVersion = "1.12.0";
+inline constexpr std::string_view serverVersion = "1.13.0";
 
 // One open document, its local path when its URI is a file one
 struct Document {
@@ -49,6 +54,21 @@ struct RequestError {
 };
 
 using Reply = std::expected<json::Value, RequestError>;
+
+// One root file read as far as the front end gets with the open buffers
+// standing in for their files, and the name index built over it
+struct Analysis {
+    PartialProgram partial;
+    nav::Index index;
+};
+
+// A name under the cursor: the analysis it was read in, the use there, and
+// the file it sits in
+struct NameAt {
+    const Analysis* analysis;
+    const nav::Use* use;
+    const LoadedFile* file;
+};
 
 class Server {
 public:
@@ -81,6 +101,15 @@ private:
     Reply documentSymbol(const json::Value& params);
     std::expected<std::string, RequestError> textOf(const json::Value& params) const;
 
+    // Navigation, lspnavigate.cpp and lspreferences.cpp
+    Reply definition(const json::Value& params);
+    Reply hover(const json::Value& params);
+    Reply references(const json::Value& params);
+    std::expected<std::optional<NameAt>, RequestError> nameAt(const json::Value& params);
+    const Analysis& analysisOf(const std::string& path);
+    std::string uriFor(const std::string& path) const;
+    json::Value locationOf(const Analysis& analysis, std::int64_t lo, std::int64_t hi) const;
+
     std::FILE* in_;
     std::FILE* out_;
     bool isInitialized_ = false;
@@ -89,6 +118,7 @@ private:
     Encoding encoding_ = Encoding::UTF16;
     Documents documents_;
     std::set<std::string> published_;
+    std::map<std::string, std::unique_ptr<Analysis>> analyses_;
 };
 
 /**
@@ -109,5 +139,20 @@ std::map<std::string, json::Value> diagnose(const Documents& documents, Encoding
  * @returns {json::Value} - the DocumentSymbol array
  */
 json::Value documentSymbols(std::string_view text, Encoding encoding);
+
+/**
+ * Applies the content changes of a didChange in order: a change with a
+ * range replaces that range, one without replaces the whole text.
+ * @params text - the document's text, changes - the contentChanges array, encoding - the agreed unit
+ * @returns {bool} - false when a change could not be read, the changes before it applied
+ */
+bool applyChanges(std::string& text, const json::Value& changes, Encoding encoding);
+
+/**
+ * The file of a program a program wide offset falls in.
+ * @params program - the loaded program, offset - the offset
+ * @returns {const LoadedFile*} - the file, null when the offset is in none
+ */
+const LoadedFile* fileAt(const Program& program, std::int64_t offset);
 
 }  // namespace geas::lsp

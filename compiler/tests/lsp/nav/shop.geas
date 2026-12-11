@@ -1,0 +1,62 @@
+import parts
+
+record Line {
+    sku: String
+    qty: Int
+}
+
+contract Shop [version: 1] {
+    // Where the shop sells
+    vow currency: String = "EUR"
+    vow lines: List<Line> = List<Line>()
+
+    subcontract Payment {
+        pledge charge(card: Card, amount: Int) -> Result<Int, PayError>
+            retry 2 every 1s on Timeout
+        signal settled(reference: String)
+    }
+
+    // Adds up the quantities of every line
+    pledge total(extra: Int) -> Result<Int, PayError> [region: 3] {
+        let mut sum: Int = extra
+        for line in lines {
+            sum = sum + line.qty
+        }
+        let label = "é😀 " + currency
+        let count = len(lines)
+        let checked = within_limit(sum + count)
+        return match checked {
+            true -> Ok(sum)
+            false -> Err(Declined(label))
+        }
+    }
+
+    clause within_limit(value: Int) -> Bool {
+        return value < 1000
+    }
+
+    pledge ship(card: Card) -> Result<Unit, PayError>
+        after Payment {
+        let printed = match Option<String>(card.number) {
+            Some(number) -> number
+            None -> ""
+        }
+        return Ok(Unit)
+    }
+
+    remedy refund for charge(paid: Int) -> Result<Unit, PayError>
+
+    requirements {
+        fulfill: Payment && total && ship
+    }
+}
+
+contract Buyer {
+    pledge run() -> Result<Int, PayError> {
+        let shop = Shop.sign(currency: "USD")
+        let paid = shop.charge(Card { number: "4111", expiry: "12/30" }, 5)?
+        shop.settled("ref")
+        let state = shop.status()
+        return Ok(paid)
+    }
+}

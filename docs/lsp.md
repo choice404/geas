@@ -1,6 +1,6 @@
 # geas lsp
 
-So `geas lsp` is the language server, the process an editor starts and talks to over standard input and output while you write a contract. It speaks JSON-RPC 2.0 in `Content-Length` frames, the way every language server does, and everything it knows about a file it gets from the same front end the command line runs: a fault it publishes is a fault `geas check` prints, a formatted buffer is what `geas fmt` writes, and the outline is the parser's tree. Setting an editor up with it is in [editors/README.md](../editors/README.md).
+So `geas lsp` is the language server, the process an editor starts and talks to over standard input and output while you write a contract. It speaks JSON-RPC 2.0 in `Content-Length` frames, the way every language server does, and everything it knows about a file it gets from the same front end the command line runs: a fault it publishes is a fault `geas check` prints, a formatted buffer is what `geas fmt` writes, the outline is the parser's tree, and a name you follow lands where the resolver and the checker say it does. Setting an editor up with it is in [editors/README.md](../editors/README.md).
 
 ```sh
 geas lsp
@@ -10,14 +10,17 @@ It takes no arguments. Faults in the server itself, a frame it could not read or
 
 ## Lifecycle
 
-`initialize` answers the capabilities below and `serverInfo` `{ "name": "geas", "version": "1.12.0" }`. A second `initialize` answers `-32600`. Any other request before `initialize` answers `-32002`, and any notification before it is dropped, except `exit`. `initialized` is read and needs nothing. `shutdown` answers `null`, and every request after it answers `-32600` until `exit`.
+`initialize` answers the capabilities below and `serverInfo` `{ "name": "geas", "version": "1.13.0" }`. A second `initialize` answers `-32600`. Any other request before `initialize` answers `-32002`, and any notification before it is dropped, except `exit`. `initialized` is read and needs nothing. `shutdown` answers `null`, and every request after it answers `-32600` until `exit`.
 
 ```json
 {
   "positionEncoding": "utf-8",
-  "textDocumentSync": { "openClose": true, "change": 1, "save": { "includeText": true } },
+  "textDocumentSync": { "openClose": true, "change": 2, "save": { "includeText": true } },
   "documentFormattingProvider": true,
-  "documentSymbolProvider": true
+  "documentSymbolProvider": true,
+  "definitionProvider": true,
+  "hoverProvider": true,
+  "referencesProvider": true
 }
 ```
 
@@ -25,9 +28,11 @@ It takes no arguments. Faults in the server itself, a frame it could not read or
 
 A position's character counts in UTF-8 bytes when the client lists `utf-8` among `capabilities.general.positionEncodings` at `initialize`, and in UTF-16 code units otherwise, the protocol's default, and `positionEncoding` in the answer says which. Either way the server counts from the source bytes, so a line holding `é` or `😀` before a fault puts the fault where the client draws it, one unit for `é` and two for `😀` in UTF-16, two and four in UTF-8. A line ends at `\n`, the break `geas check` counts lines by.
 
+A position the client sends is read back onto the text the same way: a line past the last is the end of the text, a character past the end of its line is that line's end, and a character that falls inside a scalar, the second half of a surrogate pair in UTF-16 or the middle of a multibyte sequence in UTF-8, rounds back to the start of that scalar. So no position is out of range, and an edit never splits a character.
+
 ## Documents
 
-`textDocument/didOpen`, `didChange`, `didClose`, and `didSave` keep every open buffer in memory. A change carries the whole text, `change` is 1, and `didSave` takes the saved text when the client sends it. URIs are `file://` URIs, percent escapes decoded on the way in and every byte outside the unreserved set and `/` escaped on the way out. A buffer whose URI is no file still formats and outlines, and is never checked.
+`textDocument/didOpen`, `didChange`, `didClose`, and `didSave` keep every open buffer in memory. `change` is 2, so a change carries a range and the text that replaces it, and a didChange holding several applies them in order, each against the text the one before it left, the way the protocol lays it out. A change with no range replaces the whole text. Both ends of a range are read as the positions above, so a range past the end appends and a range whose end comes before its start is taken in order. A change the server cannot read, one with no text or a range with no line and character, is logged with the changes after it in the same message, and the ones before it stand. `didSave` takes the saved text when the client sends it. URIs are `file://` URIs, percent escapes decoded on the way in and every byte outside the unreserved set and `/` escaped on the way out. A buffer whose URI is no file still formats and outlines, and is never checked.
 
 After every open, change, save, and close, the server checks every open buffer and publishes `textDocument/publishDiagnostics` for each:
 
@@ -40,6 +45,22 @@ After every open, change, save, and close, the server checks every open buffer a
 `textDocument/documentSymbol` answers a `DocumentSymbol` tree from the parser alone, so a buffer that does not check still has its outline. The top level holds every record (Struct), sum (Enum), provisional (Interface), attribute (Property), and contract (Class), and under a contract its incorporates (Interface), vows (Field), pledges (Method), clauses (Function), subcontracts (Namespace, holding their pledges and signals), schemas (Struct), requirements (Object), remedies (Method, detail `remedy for` its target), signals (Event), course (Function), and amends blocks (Module, named `amends N`). A symbol's range runs from its keyword to the last token before the next declaration or the closing brace it sits in, and its selection range is the declared name.
 
 A request for a document that is not open reads the file its URI names from disk.
+
+## Navigation
+
+`textDocument/definition`, `textDocument/hover`, and `textDocument/references` read the name under the position. The program is read from the document's file the way `geas check` reads it, the open buffers standing in for their files, and the server builds a name index over it: every declaration with the token of its name, every use with the declaration it lands on. A use lands where the checker lands it, a local on the let, for, parameter, or pattern that binds it in scope, a bare name on a member of the contract around it and then on a global, a member read on whatever the checker typed its base as, a signed instance's pledge, signal, or vow, or a record's field. The names the tree keeps no node for, a type in a signature, an after term, a requirements atom, a remedy's target, a latch, a retry's variants, or an attribute key, land on a member of the contract around them, a global, or a declared attribute, by what they spell.
+
+These land somewhere: records and their fields, at a literal and at a read, sums and their variants and the variants' fields, contracts, provisionals and their clauses, declared attributes, schemas and their columns, and in a contract its vows, pledges, clauses, signals, remedies, subcontracts, and the pledges and signals inside them, the parameters of each, and every local. An import path lands on the file it loaded.
+
+- Definition answers one `Location`, the name token of the declaration, in whichever file declares it, under the open buffer's URI when that file is open. On an import path it answers the start of the file. A builtin word, `Int`, `len`, `Some`, `sign`, `status`, `Store.find`, and the like, has no declaration to go to and answers `null`, the same as whitespace, a comment, a literal, or a name nothing declares.
+- Hover answers markdown: a `geas` code block with the declaration's line, `pledge charge(card: Card, amount: Int) -> Result<Int, PayError>`, `vow currency: String`, `let total: Duration` with the type the checker gave a local that declares none, then a line saying where it sits, in contract Shop or field of Card, then the comment written right above the declaration with its markers taken off, line comments or a block, as long as nothing but space sits between it and the declaration. A builtin word gets its own line and one sentence from a small table beside the vocabulary the compiler reads. The range is the token under the cursor.
+- References answers every use of the declaration under the cursor, read from the document asked about and from every open document, each with every file its imports reach, so a record used by an open buffer that imports its file finds that use too. A declaration is the same declaration in every one of those reads by its file and the offset of its name. `context.includeDeclaration` false leaves the declaration's own name out. A builtin word answers an empty array.
+
+A position right after the last character of a name reads that name, the way a cursor sitting at the end of a word means it.
+
+A buffer that does not check still answers. The front end runs as far as it gets: a buffer that faults in its parse indexes what the parser recovered, a buffer the resolver faults indexes everything that needs no type, and a buffer that only faults in the checker has the checker's side tables as far as it got, so its member reads land as they would in a clean file wherever the base got a type. A member read off a base with no type stays `null`, never a guess, and nothing about a broken buffer stops the server or holds a reply. The server never reads an older check of a buffer in place of the current text, so a definition always points at the text the client holds; every open, change, save, and close drops what the server read, and the next request reads the buffers as they are then.
+
+The name index is the language server's alone. `geas check`, build, and every emit run the front end exactly as they did, and none of them builds it.
 
 ## Errors
 
@@ -57,9 +78,11 @@ A notification the server does not know is dropped with no answer, `$/cancelRequ
 
 - Every change rechecks every open buffer, which keeps a buffer that imports another in step with it at the cost of a check per open buffer per change.
 - Diagnostics follow `geas check` stage for stage, so a buffer whose parse faults shows those faults alone, and type faults appear once it parses.
-- Only a whole document change is read; `change` 1 is what the server asks for, and a client that sends ranges anyway has the change logged and dropped.
-- There is no hover, completion, go to definition, or rename.
+- A navigation request after an edit reads the program again from the root file, one front end pass per root per edit, which is what keeps every answer on the current text.
+- A name in an amends block that the older version declares, the `from` of a rename, a retired item, or `prior.NAME` of a vow this version dropped, lives in the recorded shape and not in the source, so it answers `null`.
+- References read the open documents and what they import; a file that imports the declaring file and is not open is not read.
+- There is no completion, rename, or signature help.
 
 ## The gate
 
-`make test-lsp` runs `compiler/tests/run_lsp.sh`, which drives `geas lsp` from Python clients built on the standard library: the handshake in both encodings, diagnostics on a clean file, a faulted one, and one whose faults follow `é` and `😀`, held to `geas check` fault for fault, line, column, and message, an import read from disk and from an open buffer, formatting held to the fmt goldens, the outline of `skeleton/saga.geas`, `order_course_v2.geas`, and `ledger.geas` held to the goldens in `compiler/tests/lsp`, every error code, hostile frames and a seeded run of mutated messages each under a deadline, and every tracked source opened alone with as many diagnostics as `geas check` prints faults. The protocol and input parts run again over the ASan and UBSan build, and with neovim 0.11 or later on `PATH` a headless neovim with the config in `editors/nvim` opens a faulted file and must show the faults `geas check` prints. `BLESS=1` rewrites the symbol goldens.
+`make test-lsp` runs `compiler/tests/run_lsp.sh`, which drives `geas lsp` from Python clients built on the standard library: the handshake in both encodings, diagnostics on a clean file, a faulted one, and one whose faults follow `é` and `😀`, held to `geas check` fault for fault, line, column, and message, an import read from disk and from an open buffer, formatting held to the fmt goldens, the outline of `skeleton/saga.geas`, `order_course_v2.geas`, and `ledger.geas` held to the goldens in `compiler/tests/lsp`, every error code, the navigation cases, definition, hover, and references on every kind of name in both encodings, across an import, through buffers that were never saved, on builtin words, whitespace, and comments, and on buffers that fault in the parser, the resolver, and the checker, the hovers over every name of `compiler/tests/lsp/nav/shop.geas`, `parts.geas`, `skeleton/saga.geas`, and `order_course_v2.geas` held to the `*.hover.json` goldens, a seeded run of ranged edits in both encodings held to the client's own copy through formatting, hostile frames and a seeded run of mutated messages each under a deadline, and every tracked source opened alone with as many diagnostics as `geas check` prints faults, and every tracked source that checks asked for the definition and the hover of every name token in it, each answer in time and its range inside its file, with the share of names that land somewhere printed on the last line. The protocol, navigation, ranged, and input parts run again over the ASan and UBSan build, and with neovim 0.11 or later on `PATH` a headless neovim with the config in `editors/nvim` opens a faulted file and must show the faults `geas check` prints. `BLESS=1` rewrites the symbol and hover goldens.

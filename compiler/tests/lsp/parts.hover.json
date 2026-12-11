@@ -1,0 +1,16 @@
+{
+  "4:8 Card": "```geas\nrecord Card { number: String, expiry: String }\n```\n\nA card as the buyer hands it over",
+  "6:5 number": "```geas\nnumber: String\n```\n\nfield of `Card`\n\nThe number as printed on the card",
+  "6:13 String": "```geas\ntype String\n```\n\nUTF-8 text; '+' concatenates.",
+  "7:5 expiry": "```geas\nexpiry: String\n```\n\nfield of `Card`",
+  "7:13 String": "```geas\ntype String\n```\n\nUTF-8 text; '+' concatenates.",
+  "12:1 PayError": "```geas\nPayError is either Declined(reason: String) or Timeout\n```\n\nWhy a charge did not go through,\ndeclined by the bank or timed out",
+  "12:20 Declined": "```geas\nDeclined(reason: String)\n```\n\nvariant of `PayError`",
+  "12:29 reason": "```geas\nreason: String\n```\n\nfield of `Declined`",
+  "12:37 String": "```geas\ntype String\n```\n\nUTF-8 text; '+' concatenates.",
+  "12:48 Timeout": "```geas\nTimeout\n```\n\nvariant of `PayError`",
+  "14:1 attribute": "```geas\nattribute name: Type on target\n```\n\nDeclares a host setting.",
+  "14:11 region": "```geas\nattribute region: Int on pledge\n```",
+  "14:19 Int": "```geas\ntype Int\n```\n\nA signed 64 bit integer; an overflow stops the body.",
+  "14:23 on": "```geas\non Variant, ...\n```\n\nThe error variants a retry retries."
+}

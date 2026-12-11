@@ -4,6 +4,21 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.13.0] the followed name
+
+Geas now follows a name in an editor. `geas lsp` goes to the definition of any name, across imports and through buffers you have not saved, hovers it with its declaration line, the type the checker gave a local, and the comment above it, and finds every use of it in the open buffers and what they import, and it takes edits as ranges. A name index built from the loaded tree and the checker's side tables answers all three, and only the language server builds it, so `geas check`, build, and every emit run the front end exactly as before. The frozen surface does not move: no runtime call, header, row byte, hash, or mangled name changed, and every token dump, tree dump, check, module C, header, proto, IR dump, and format 1.12.0 printed is byte for byte what it prints now.
+
+- answer `textDocument/definition` with the name token of the declaration a name lands on: records, fields, sums, variants, contracts, provisionals, attributes, schemas, columns, vows, pledges, clauses, signals, remedies, subcontracts, parameters, and locals, an import path on its file, a builtin word `null`
+- answer `textDocument/hover` with markdown, a `geas` block holding the declaration's line, the line saying where it sits, and the comment right above it, a local's type from the checker when it declares none, a builtin word's line and sentence from `compiler/src/vocabularydocs.hpp`
+- answer `textDocument/references` across the document asked about, every open document, and every file their imports reach, `context.includeDeclaration` read
+- build the name index in `compiler/src/navindex.hpp` and the nav*.cpp files beside it: the declarations by their name tokens, the bodies walked with the checker's scopes, member reads landed by the type the checker gave their base, and every name token left over read by what it spells where it sits
+- add `checkProgramPartial` in `check.hpp`, the front end as far as a program gets, which the language server reads and nothing else calls
+- answer a buffer that does not check from whatever its parse and resolution reach, the checker's tables when it got that far, never an older check
+- advertise `textDocumentSync.change` 2 and apply ranged changes in order in the agreed encoding, a position past a line's end or the last line clamped and one inside a character rounded back to its start
+- answer `serverInfo` version 1.13.0, the VS Code extension at 1.13.0
+- grow the `test-lsp` gate with navigation cases in both encodings, hover goldens over four sources, a seeded run of ranged edits held to the client's copy through formatting, a sweep asking the definition and hover of every name token in every tracked source that checks with the share that lands printed, and the new cases again under ASan
+- write navigation down in docs/lsp.md, editors/README.md with the neovim keys, and the README
+
 ## [v1.12.0] the standing reader
 
 Geas now answers an editor while you write. `geas lsp` is a language server on standard input and output that checks every open buffer through the very front end `geas check` runs, the open buffers standing in for their files, and publishes the faults at the lines and columns `geas check` prints them, formats a buffer through `geas fmt`, and outlines its declarations. A neovim config under `editors/nvim` starts it. The frozen surface does not move: no runtime call, header, row byte, hash, or mangled name changed, and every token dump, tree dump, check, module C, header, proto, IR dump, and format 1.11.0 printed is byte for byte what it prints now, the usage text alone gaining its `lsp` line.

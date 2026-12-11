@@ -112,6 +112,42 @@ Position positionAt(std::string_view text, std::int64_t offset, Encoding encodin
     return Position{static_cast<std::int64_t>(line), character};
 }
 
+std::int64_t offsetAt(std::string_view text, Position position, Encoding encoding) {
+    const auto size = static_cast<std::int64_t>(text.size());
+    std::int64_t cursor = 0;
+    for (std::int64_t line = 0; line < position.line; ++line) {
+        const std::size_t lineBreak = text.find('\n', static_cast<std::size_t>(cursor));
+        if (lineBreak == std::string_view::npos) {
+            return size;
+        }
+        cursor = static_cast<std::int64_t>(lineBreak) + 1;
+    }
+    std::int64_t units = 0;
+    while (cursor < size && byteAt(text, cursor) != '\n') {
+        const int lead = byteAt(text, cursor);
+        const std::int64_t length = std::max<std::int64_t>(utf8SequenceLength(lead), 1);
+        const std::int64_t width = encoding == Encoding::UTF8 ? length : lead >= astralLead ? 2 : 1;
+        if (units + width > position.character) {
+            break;
+        }
+        units += width;
+        cursor = std::min(cursor + length, size);
+    }
+    return cursor;
+}
+
+std::optional<Position> positionOf(const json::Value* value) {
+    if (value == nullptr) {
+        return std::nullopt;
+    }
+    const auto line = json::integerAt(*value, {"line"});
+    const auto character = json::integerAt(*value, {"character"});
+    if (!line || !character) {
+        return std::nullopt;
+    }
+    return Position{*line, *character};
+}
+
 json::Value positionJSON(Position position) {
     return json::makeObject({
         {"line", json::makeNumber(static_cast<double>(position.line))},

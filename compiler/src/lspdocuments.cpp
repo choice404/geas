@@ -25,20 +25,6 @@ std::optional<std::string> filePathOf(std::string_view uri) {
     return absolutePath(*path);
 }
 
-// The text of the last whole document change, the only kind the server
-// asks for
-std::optional<std::string_view> changedText(const json::Value& params) {
-    const json::Value* changes = params.find("contentChanges");
-    if (changes == nullptr || changes->kind != json::Kind::Array || changes->items.empty()) {
-        return std::nullopt;
-    }
-    const json::Value& last = changes->items.back();
-    if (last.find("range") != nullptr) {
-        return std::nullopt;
-    }
-    return json::stringAt(last, {"text"});
-}
-
 }  // namespace
 
 void Server::didOpen(const json::Value& params) {
@@ -56,13 +42,16 @@ void Server::didOpen(const json::Value& params) {
 
 void Server::didChange(const json::Value& params) {
     const auto uri = uriOf(params);
-    const auto text = changedText(params);
+    const json::Value* changes = params.find("contentChanges");
     const auto found = uri ? documents_.find(std::string{*uri}) : documents_.end();
-    if (found == documents_.end() || !text) {
-        std::fputs("geas lsp: didChange for no open document or with no whole text\n", stderr);
+    if (found == documents_.end() || changes == nullptr || changes->kind != json::Kind::Array) {
+        std::fputs("geas lsp: didChange for no open document or with no changes\n", stderr);
         return;
     }
-    found->second.text = std::string{*text};
+    if (!applyChanges(found->second.text, *changes, encoding_)) {
+        std::fputs("geas lsp: didChange with a change it could not read, the rest dropped\n",
+                   stderr);
+    }
     found->second.version = json::integerAt(params, {"textDocument", "version"})
                                 .value_or(found->second.version + 1);
     publishAll();
@@ -92,6 +81,8 @@ void Server::didSave(const json::Value& params) {
 // Checks every open document and publishes each URI's diagnostics, an
 // empty list for a URI that had faults and has none now
 void Server::publishAll() {
+    // Every analysis read the buffers as they were
+    analyses_.clear();
     std::map<std::string, json::Value> fresh = diagnose(documents_, encoding_);
     for (const std::string& uri : published_) {
         if (!fresh.contains(uri)) {

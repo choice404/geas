@@ -54,6 +54,24 @@ std::string uriOfPath(std::string_view path);
 Position positionAt(std::string_view text, std::int64_t offset, Encoding encoding);
 
 /**
+ * The byte offset of a position, the inverse of positionAt. A line past the
+ * last is the end of the text, a character past its line's end is that
+ * end, and a character inside a scalar, the second half of a surrogate pair
+ * or the middle of a multibyte sequence, rounds back to the scalar's start.
+ * @params text - the text, position - the line and character, encoding - the agreed unit
+ * @returns {std::int64_t} - the byte offset, always on a scalar boundary
+ */
+std::int64_t offsetAt(std::string_view text, Position position, Encoding encoding);
+
+/**
+ * A position as the JSON object a client reads, or nothing when the value
+ * holds no integer line and character.
+ * @params value - the JSON position
+ * @returns {std::optional<Position>} - the position
+ */
+std::optional<Position> positionOf(const json::Value* value);
+
+/**
  * A position as the JSON object a client reads.
  * @params position - the position
  * @returns {json::Value} - the object with line and character

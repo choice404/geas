@@ -61,6 +61,28 @@ std::expected<CheckedProgram, std::vector<FileFault>> checkProgramFaults(
     return checked;
 }
 
+PartialProgram checkProgramPartial(std::string_view rootPath, const SourceOverlay* overlay) {
+    PartialProgram partial;
+    CheckedProgram& checked = partial.checked;
+    checked.program = loadProgram(rootPath, overlay);
+    if (!checked.program.isOk) {
+        return partial;
+    }
+    checked.resolved = resolveProgram(checked.program);
+    partial.isResolved = true;
+    if (!checked.resolved.diagnostics.empty()) {
+        return partial;
+    }
+    std::vector<Diagnostic> diagnostics;
+    TypeLowering lowering{checked.program.ast, checked.resolved, checked.types, diagnostics};
+    checked.sigs = buildSigs(checked.program, checked.types, lowering, diagnostics);
+    checked.tables = Checker{checked.program, checked.resolved, checked.sigs,
+                             checked.types,   lowering,         diagnostics}
+                         .run();
+    partial.isTyped = true;
+    return partial;
+}
+
 std::expected<CheckedProgram, std::vector<std::string>> checkProgram(std::string_view rootPath) {
     auto checked = checkProgramFaults(rootPath, nullptr);
     if (checked) {

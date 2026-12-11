@@ -45,6 +45,16 @@ add_executable(geas
     src/lspdocuments.cpp
     src/lspdiagnose.cpp
     src/lspsymbols.cpp
+    src/lspchange.cpp
+    src/lspnavigate.cpp
+    src/lspreferences.cpp
+    src/navtokens.cpp
+    src/navdecls.cpp
+    src/navmembers.cpp
+    src/navwalk.cpp
+    src/navexpr.cpp
+    src/navarms.cpp
+    src/navindex.cpp
     src/ast.cpp
     src/parser.cpp
     src/parseitem.cpp

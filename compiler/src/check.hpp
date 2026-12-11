@@ -59,6 +59,25 @@ std::expected<CheckedProgram, std::vector<std::string>> checkProgram(std::string
 std::expected<CheckedProgram, std::vector<FileFault>> checkProgramFaults(
     std::string_view rootPath, const SourceOverlay* overlay);
 
+// The front end as far as a program gets, for a tool that reads programs
+// that may not check: the loaded tree always, the resolver's tables when the
+// load was clean, and the checker's side tables when the resolver found
+// nothing wrong. Faults are not kept, the check proper reports them
+struct PartialProgram {
+    CheckedProgram checked;
+    bool isResolved = false;
+    bool isTyped = false;
+};
+
+/**
+ * Runs the front end over the program rooted at a file as far as it gets,
+ * the language server's entry. It never solves requirements or lowers a
+ * course, and geas check, build, and emit never call it.
+ * @params rootPath - the root .geas file, overlay - text standing in for files on disk, or null
+ * @returns {PartialProgram} - the program, and how far the front end got
+ */
+PartialProgram checkProgramPartial(std::string_view rootPath, const SourceOverlay* overlay);
+
 /**
  * Holds every amends block's restart course to the two courses it bridges,
  * run once the courses have lowered and their hashes are known.

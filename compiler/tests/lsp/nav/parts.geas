@@ -1,0 +1,14 @@
+// Parts the shop and its buyers share
+
+// A card as the buyer hands it over
+record Card {
+    // The number as printed on the card
+    number: String
+    expiry: String
+}
+
+/* Why a charge did not go through,
+ * declined by the bank or timed out */
+PayError is either Declined(reason: String) or Timeout
+
+attribute region: Int on pledge

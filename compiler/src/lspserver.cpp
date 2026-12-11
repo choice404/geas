@@ -11,7 +11,7 @@ namespace {
 
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
-constexpr int syncFull = 1;
+constexpr int syncIncremental = 2;
 
 void logLine(std::string_view text) {
     std::fprintf(stderr, "geas lsp: %.*s\n", static_cast<int>(text.size()), text.data());
@@ -39,7 +39,7 @@ bool offersUTF8(const json::Value& params) {
 json::Value capabilities(Encoding encoding) {
     const json::Value sync = json::makeObject({
         {"openClose", json::makeBool(true)},
-        {"change", json::makeNumber(syncFull)},
+        {"change", json::makeNumber(syncIncremental)},
         {"save", json::makeObject({{"includeText", json::makeBool(true)}})},
     });
     return json::makeObject({
@@ -47,6 +47,9 @@ json::Value capabilities(Encoding encoding) {
         {"textDocumentSync", sync},
         {"documentFormattingProvider", json::makeBool(true)},
         {"documentSymbolProvider", json::makeBool(true)},
+        {"definitionProvider", json::makeBool(true)},
+        {"hoverProvider", json::makeBool(true)},
+        {"referencesProvider", json::makeBool(true)},
     });
 }
 
@@ -144,6 +147,15 @@ Reply Server::answer(std::string_view method, const json::Value& params) {
     }
     if (method == "textDocument/documentSymbol") {
         return documentSymbol(params);
+    }
+    if (method == "textDocument/definition") {
+        return definition(params);
+    }
+    if (method == "textDocument/hover") {
+        return hover(params);
+    }
+    if (method == "textDocument/references") {
+        return references(params);
     }
     return std::unexpected(
         RequestError{errorMethodNotFound, "unknown method " + std::string{method}});
