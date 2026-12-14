@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "source": "skeleton/jobattrs.geas",
+  "intro": "Settings a job runner reads before sign",
+  "imports": [],
+  "records": [],
+  "sums": [],
+  "attributes": [
+    {
+      "name": "queue",
+      "line": 2,
+      "doc": "",
+      "type": "String",
+      "on": "contract",
+      "internal": false
+    },
+    {
+      "name": "priority",
+      "line": 3,
+      "doc": "",
+      "type": "Int",
+      "on": "contract",
+      "internal": false
+    },
+    {
+      "name": "weight",
+      "line": 4,
+      "doc": "",
+      "type": "Float",
+      "on": "contract",
+      "internal": false
+    },
+    {
+      "name": "enabled",
+      "line": 5,
+      "doc": "",
+      "type": "Bool",
+      "on": "contract",
+      "internal": false
+    },
+    {
+      "name": "delay",
+      "line": 6,
+      "doc": "",
+      "type": "Duration",
+      "on": "contract",
+      "internal": false
+    },
+    {
+      "name": "program",
+      "line": 7,
+      "doc": "",
+      "type": "String",
+      "on": "pledge",
+      "internal": false
+    },
+    {
+      "name": "region",
+      "line": 8,
+      "doc": "",
+      "type": "Int",
+      "on": "pledge",
+      "internal": false
+    },
+    {
+      "name": "region_max",
+      "line": 9,
+      "doc": "",
+      "type": "Int",
+      "on": "pledge",
+      "internal": false
+    },
+    {
+      "name": "threads",
+      "line": 10,
+      "doc": "",
+      "type": "Int",
+      "on": "pledge",
+      "internal": true
+    },
+    {
+      "name": "pool",
+      "line": 11,
+      "doc": "",
+      "type": "String",
+      "on": "subcontract",
+      "internal": false
+    },
+    {
+      "name": "channel",
+      "line": 12,
+      "doc": "",
+      "type": "String",
+      "on": "signal",
+      "internal": false
+    },
+    {
+      "name": "program",
+      "line": 13,
+      "doc": "",
+      "type": "String",
+      "on": "remedy",
+      "internal": false
+    }
+  ],
+  "provisionals": [],
+  "contracts": []
+}

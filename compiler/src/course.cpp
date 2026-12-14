@@ -166,6 +166,11 @@ std::uint32_t CourseBuilder::newStep(CourseStepKind kind, bool hasQuestion) {
     return course_.steps.back().number;
 }
 
+void CourseBuilder::spanStep(std::uint32_t number, ExprId expression) {
+    step(number).lo = source_.expr(expression).lo;
+    step(number).hi = source_.expr(expression).hi;
+}
+
 CourseStep& CourseBuilder::step(std::uint32_t number) {
     return course_.steps[static_cast<std::size_t>(number - 1)];
 }

@@ -5,7 +5,8 @@
 // publishes the faults as diagnostics. It formats a document through geas
 // fmt, lists its declarations as document symbols, follows a name to its
 // declaration, its hover, and its references through the name index of
-// navindex.hpp, offers the words that fit where the cursor sits, and renames
+// navindex.hpp, offers the words that fit where the cursor sits, shows the
+// signature of the call the cursor is inside, and renames
 // a declaration everywhere it is used, the files under the workspace root
 // that import it included. Requests are
 // answered one at a time in the order they come, so a reply never races
@@ -39,7 +40,7 @@ inline constexpr int errorMethodNotFound = -32601;
 inline constexpr int errorInvalidParams = -32602;
 inline constexpr int errorNotInitialized = -32002;
 
-inline constexpr std::string_view serverVersion = "1.14.0";
+inline constexpr std::string_view serverVersion = "1.15.0";
 
 // One open document, its local path when its URI is a file one
 struct Document {
@@ -147,6 +148,9 @@ private:
     Items expressionItems(const CompletionRead& read);
     Items memberItems(CompletionRead& read);
     std::optional<Items> typedItems(CompletionRead& read, int base, const Analysis& current);
+
+    // Signature help, lspsignature.cpp
+    Reply signatureHelp(const json::Value& params);
 
     // Rename, lsprename.cpp and lsprenamecheck.cpp
     Reply prepareRename(const json::Value& params);

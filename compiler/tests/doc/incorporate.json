@@ -1,0 +1,160 @@
+{
+  "format": 1,
+  "source": "tests/check/incorporate.geas",
+  "intro": "Two provisional clauses incorporated side by side: every signature has a\nsame named clause in the contract, and the contributed names never collide.",
+  "imports": [],
+  "records": [],
+  "sums": [
+    {
+      "name": "LogError",
+      "line": 4,
+      "doc": "",
+      "variants": [
+        {
+          "name": "LogFailed",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "AuditError",
+      "line": 5,
+      "doc": "",
+      "variants": [
+        {
+          "name": "AuditFailed",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "LedgerError",
+      "line": 6,
+      "doc": "",
+      "variants": [
+        {
+          "name": "Unbalanced",
+          "fields": []
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [
+    {
+      "name": "Loggable",
+      "line": 8,
+      "doc": "",
+      "internal": false,
+      "clauses": [
+        "clause log(message: String) -> Result<Unit, LogError>"
+      ]
+    },
+    {
+      "name": "Audited",
+      "line": 12,
+      "doc": "",
+      "internal": true,
+      "clauses": [
+        "clause audit(event: String) -> Result<Unit, AuditError>",
+        "clause audit_count() -> Int"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "Ledger",
+      "line": 17,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [
+        "Loggable",
+        "Audited"
+      ],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "post",
+          "line": 21,
+          "doc": "",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Unit, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_4post_058542dc96e282a8_v1"
+        }
+      ],
+      "subcontracts": [],
+      "signals": [],
+      "remedies": [],
+      "clauses": [
+        {
+          "name": "log",
+          "line": 23,
+          "doc": "",
+          "params": [
+            {
+              "name": "message",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Unit, LogError>"
+        },
+        {
+          "name": "audit",
+          "line": 28,
+          "doc": "",
+          "params": [
+            {
+              "name": "event",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Unit, AuditError>"
+        },
+        {
+          "name": "audit_count",
+          "line": 33,
+          "doc": "",
+          "params": [],
+          "returns": "Int"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [],
+        "defaultItems": [
+          "post"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0x41583108b5afcebe",
+        "courseHash": null,
+        "descriptor": "__geas_ash_6Ledger_0_41583108b5afcebe_v1"
+      }
+    }
+  ]
+}

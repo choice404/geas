@@ -1,0 +1,273 @@
+{
+  "format": 1,
+  "source": "tests/runtime/foreign.geas",
+  "intro": "The contracts of test_foreign.c. Every abstract pledge and remedy names a\nfunction through abi: \"c\" and symbol: \"NAME\", and the test exports some\nof the names and leaves the others out. Exported's ship has a body and\nstays open, so a contract whose charge landed is still live at the break\nand its refund runs",
+  "imports": [],
+  "records": [],
+  "sums": [],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "Exported",
+      "line": 6,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "charge",
+          "line": 7,
+          "doc": "",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "foreign",
+          "symbol": "host_foreign_test_charge",
+          "mangled": "__geas_ash_8Exported_6charge_a7c9229487606e8b_v1"
+        },
+        {
+          "name": "ship",
+          "line": 8,
+          "doc": "",
+          "params": [],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_8Exported_4ship_a6bca9ba6197572c_v1"
+        }
+      ],
+      "subcontracts": [],
+      "signals": [],
+      "remedies": [
+        {
+          "name": "refund",
+          "line": 11,
+          "doc": "",
+          "params": [
+            {
+              "name": "receipt",
+              "type": "Int"
+            }
+          ],
+          "returns": "Unit",
+          "for": "charge",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "body": "foreign",
+          "symbol": "host_foreign_test_refund",
+          "mangled": "__geas_ash_8Exported_6refund_38a3aab7fdf5db00_v1"
+        }
+      ],
+      "clauses": [],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [],
+        "defaultItems": [
+          "charge",
+          "ship"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0x0c2c2af3fa4ae702",
+        "courseHash": null,
+        "descriptor": "__geas_ash_8Exported_0_0c2c2af3fa4ae702_v1"
+      }
+    },
+    {
+      "name": "Missing",
+      "line": 14,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "charge",
+          "line": 15,
+          "doc": "",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "foreign",
+          "symbol": "host_foreign_test_charge",
+          "mangled": "__geas_ash_7Missing_6charge_a7c9229487606e8b_v1"
+        },
+        {
+          "name": "absent",
+          "line": 16,
+          "doc": "",
+          "params": [],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "foreign",
+          "symbol": "host_foreign_test_absent",
+          "mangled": "__geas_ash_7Missing_6absent_a6bca9ba6197572c_v1"
+        }
+      ],
+      "subcontracts": [],
+      "signals": [],
+      "remedies": [],
+      "clauses": [],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [],
+        "defaultItems": [
+          "charge",
+          "absent"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0x07cbfbe12fd2d898",
+        "courseHash": null,
+        "descriptor": "__geas_ash_7Missing_0_07cbfbe12fd2d898_v1"
+      }
+    },
+    {
+      "name": "RemedyMissing",
+      "line": 19,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "charge",
+          "line": 20,
+          "doc": "",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "foreign",
+          "symbol": "host_foreign_test_charge",
+          "mangled": "__geas_ash_13RemedyMissing_6charge_a7c9229487606e8b_v1"
+        }
+      ],
+      "subcontracts": [],
+      "signals": [],
+      "remedies": [
+        {
+          "name": "refund",
+          "line": 21,
+          "doc": "",
+          "params": [
+            {
+              "name": "receipt",
+              "type": "Int"
+            }
+          ],
+          "returns": "Unit",
+          "for": "charge",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "body": "foreign",
+          "symbol": "host_foreign_test_absent_refund",
+          "mangled": "__geas_ash_13RemedyMissing_6refund_38a3aab7fdf5db00_v1"
+        }
+      ],
+      "clauses": [],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [],
+        "defaultItems": [
+          "charge"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0xfec0145b68cf713e",
+        "courseHash": null,
+        "descriptor": "__geas_ash_13RemedyMissing_0_fec0145b68cf713e_v1"
+      }
+    }
+  ]
+}

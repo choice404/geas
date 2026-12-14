@@ -83,7 +83,36 @@ void writeValue(std::string& out, const Value& value) {
     }
 }
 
+// A container laid out one member a line, each level two spaces deeper;
+// an empty one stays on its line
+void writeIndentedValue(std::string& out, const Value& value, int depth) {
+    const bool isContainer = value.kind == Kind::Array || value.kind == Kind::Object;
+    if (!isContainer || value.items.empty()) {
+        writeValue(out, value);
+        return;
+    }
+    const bool isObject = value.kind == Kind::Object;
+    const std::string inner(static_cast<std::size_t>(depth + 1) * 2, ' ');
+    out.push_back(isObject ? '{' : '[');
+    for (std::size_t i = 0; i < value.items.size(); ++i) {
+        out.append(i > 0 ? ",\n" : "\n").append(inner);
+        if (isObject) {
+            writeString(out, value.keys[i]);
+            out.append(": ");
+        }
+        writeIndentedValue(out, value.items[i], depth + 1);
+    }
+    out.append("\n").append(static_cast<std::size_t>(depth) * 2, ' ');
+    out.push_back(isObject ? '}' : ']');
+}
+
 }  // namespace
+
+std::string writeIndented(const Value& value) {
+    std::string out;
+    writeIndentedValue(out, value, 0);
+    return out;
+}
 
 const Value* Value::find(std::string_view key) const {
     if (kind != Kind::Object) {

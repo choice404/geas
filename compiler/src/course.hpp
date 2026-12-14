@@ -36,6 +36,9 @@ struct CourseCall {
     std::vector<ExprId> arguments;
     CourseSlotId result;
     bool hasQuestion = false;
+    // The source span of the call, read by geas doc and never hashed
+    std::int64_t lo = -1;
+    std::int64_t hi = -1;
 };
 
 // Signal indices include the descriptor's pledge count as their offset
@@ -56,6 +59,9 @@ struct CourseStep {
     std::optional<std::int64_t> withinMilliseconds;
     std::vector<CourseWaitArm> arms;
     std::vector<CourseCall> calls;
+    // The source span of the operation, read by geas doc and never hashed
+    std::int64_t lo = -1;
+    std::int64_t hi = -1;
 };
 
 // A missing value writes Unit, otherwise Store copies the expression value

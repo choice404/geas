@@ -35,6 +35,7 @@ private:
     CourseLabelId newLabel();
     std::uint32_t newStep(CourseStepKind kind, bool hasQuestion = false);
     CourseStep& step(std::uint32_t number);
+    void spanStep(std::uint32_t number, ExprId expression);
     void emit(CourseInstruction instruction);
     std::uint32_t memberIndex(const std::string& name, bool isSignal);
     TyId signalPayload(std::uint32_t signal);

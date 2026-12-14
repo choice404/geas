@@ -46,14 +46,15 @@ struct Binding {
 
 // One open frame: its kind, its opening token, the first token of the
 // statement it is in the middle of, the name it goes by, a contract's, a
-// callable's, a record literal's, or an amends block's version, and the
-// names bound in it so far
+// callable's, a record literal's, or an amends block's version, the
+// names bound in it so far, and the commas met right inside it
 struct Frame {
     FrameKind kind;
     int open = -1;
     int statement = -1;
     std::string name;
     std::vector<Binding> binds;
+    int commas = 0;
 };
 
 // The buffer at the cursor. The word is the name being typed, from its

@@ -1,7 +1,8 @@
 // The geas command line: version, the front end commands lex, parse, and
 // check, the artifact commands build, emit-header, and emit-proto,
 // record, which writes the recorded shapes an amends block is checked
-// against, fmt, which rewrites sources in the canonical layout, and lsp,
+// against, fmt, which rewrites sources in the canonical layout, doc, which
+// writes the reference of a checked program, and lsp,
 // the language server an editor runs over standard input and output. The
 // exit codes and the messages are part of the surface, the golden suites
 // pin both
@@ -16,6 +17,7 @@
 #include "build.hpp"
 #include "check.hpp"
 #include "diagnostics.hpp"
+#include "doc.hpp"
 #include "fmt.hpp"
 #include "irbuild.hpp"
 #include "irdump.hpp"
@@ -31,7 +33,7 @@
 
 namespace {
 
-constexpr std::string_view versionString = "geas 1.14.0";
+constexpr std::string_view versionString = "geas 1.15.0";
 constexpr int exitSuccess = 0;
 constexpr int exitFailure = 1;
 
@@ -61,6 +63,9 @@ void printUsage() {
         "  record <file> [--force]  write shapes/<Contract>.v<version>.shape beside the file");
     printError(
         "  fmt [--check | --stdout] <file or dir>... | -  rewrite sources in the canonical layout");
+    printError(
+        "  doc <file>... [--out DIR | --stdout] [--format md|json]  write the reference of a "
+        "checked program");
     printError("  lsp           serve the language server protocol over stdin and stdout");
 }
 
@@ -303,6 +308,9 @@ int main(int argc, char** argv) {
     }
     if (command == "fmt") {
         return geas::runFormat(args.subspan(2));
+    }
+    if (command == "doc") {
+        return geas::runDoc(args.subspan(2));
     }
     if (command == "lsp") {
         return geas::runLanguageServer();

@@ -105,6 +105,7 @@ void CourseBuilder::lowerFor(const ForStmt& loop) {
 
 void CourseBuilder::lowerSleep(const SleepStmt& sleep) {
     const std::uint32_t number = newStep(CourseStepKind::Sleep);
+    spanStep(number, sleep.duration);
     const ExprId duration = capture(lowerExpression(sleep.duration));
     step(number).arguments.push_back(duration);
     emit(CourseResume{number});
@@ -126,7 +127,8 @@ void CourseBuilder::lowerTogether(const TogetherStmt& together) {
         const auto& call = std::get<CallExpr>(kind);
         const auto& name = std::get<Identifier>(course_.ast.expr(call.callee).kind).name;
         const CourseSlotId result = addSlot(typeOf(called), CourseSlotKind::Temporary);
-        CourseCall operation{memberIndex(name, false), {}, result, question != nullptr};
+        CourseCall operation{memberIndex(name, false), {}, result, question != nullptr,
+                             source_.expr(value).lo, source_.expr(value).hi};
         for (const Argument& argument : call.args) {
             operation.arguments.push_back(argument.value);
         }

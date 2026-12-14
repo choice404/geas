@@ -54,6 +54,10 @@ json::Value capabilities(Encoding encoding) {
                                    {"triggerCharacters", json::makeArray({json::makeString(".")})},
                                    {"resolveProvider", json::makeBool(false)},
                                })},
+        {"signatureHelpProvider",
+         json::makeObject({
+             {"triggerCharacters", json::makeArray({json::makeString("("), json::makeString(",")})},
+         })},
         {"renameProvider", json::makeObject({{"prepareProvider", json::makeBool(true)}})},
     });
 }
@@ -164,6 +168,9 @@ Reply Server::answer(std::string_view method, const json::Value& params) {
     }
     if (method == "textDocument/completion") {
         return completion(params);
+    }
+    if (method == "textDocument/signatureHelp") {
+        return signatureHelp(params);
     }
     if (method == "textDocument/prepareRename") {
         return prepareRename(params);

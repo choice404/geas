@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "source": "skeleton/payment.geas",
+  "intro": "The M7 partial fulfillment skeleton: the README PaymentService reshaped to\nwhat the M3 code generator lowers today. Parameters are scalars and\nstrings, the error slot is Int, and no records appear. Two named\nsubcontracts group the validation and processing pledges, notify_user\nstays loose, and the requirements block is the README policy verbatim, so\nthe compiled descriptor carries a real source policy for the runtime\nevaluator and the partial result gate to chew on. charge is abstract on\npurpose: the C host binds it and steers it between Ok and Err to walk the\npartial, broken, fulfilled, and automatic break paths.",
+  "imports": [],
+  "records": [],
+  "sums": [],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "PaymentService",
+      "line": 11,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [
+        {
+          "name": "currency",
+          "line": 12,
+          "doc": "",
+          "type": "String",
+          "default": "\"USD\""
+        }
+      ],
+      "pledges": [
+        {
+          "name": "validate_card",
+          "line": 15,
+          "doc": "",
+          "params": [
+            {
+              "name": "card",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Bool, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Validation",
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_14PaymentService_13validate_card_f87e6e53e535b87a_v1"
+        },
+        {
+          "name": "validate_amount",
+          "line": 18,
+          "doc": "",
+          "params": [
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Bool, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Validation",
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_14PaymentService_15validate_amount_da0dd6bb5b07e61b_v1"
+        },
+        {
+          "name": "charge",
+          "line": 27,
+          "doc": "",
+          "params": [
+            {
+              "name": "card",
+              "type": "String"
+            },
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Bool, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Processing",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_14PaymentService_6charge_b11c26ed126b5f30_v1"
+        },
+        {
+          "name": "notify_user",
+          "line": 30,
+          "doc": "",
+          "params": [
+            {
+              "name": "ok",
+              "type": "Bool"
+            }
+          ],
+          "returns": "Result<Bool, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_14PaymentService_11notify_user_68beb7ec91457117_v1"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Validation",
+          "line": 14,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "validate_card",
+            "validate_amount"
+          ]
+        },
+        {
+          "name": "Processing",
+          "line": 26,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "charge"
+          ]
+        }
+      ],
+      "signals": [],
+      "remedies": [],
+      "clauses": [],
+      "schemas": [],
+      "requirements": {
+        "written": true,
+        "line": 34,
+        "fulfill": "Validation && Processing && notify_user",
+        "partial": "Validation || Processing",
+        "break": "!Validation && !Processing && !notify_user",
+        "defaultSubcontracts": [],
+        "defaultItems": []
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0x7cfb9eb304e41193",
+        "courseHash": null,
+        "descriptor": "__geas_ash_14PaymentService_0_7cfb9eb304e41193_v1"
+      }
+    }
+  ]
+}

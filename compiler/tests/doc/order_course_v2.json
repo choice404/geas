@@ -1,0 +1,575 @@
+{
+  "format": 1,
+  "source": "skeleton/order_course_v2.geas",
+  "intro": "The order saga, version 2. This is the same OrderCourse contract as\nskeleton/order_course.geas, the next version of it, and a saga signed\nunder version 1 and parked somewhere in its course resumes as this one.\nThe two files declare one contract at two versions, so a runtime loads one\nof them, never both.\n\nVersion 2 moves the saga along the way a real one moves. The warehouse\ncalls the step that hands the parcel over dispatch now, so ship is renamed\nand every saga that already shipped keeps its latch and its tracking under\nthe new name. The customer is told the tracking code the moment the parcel\nleaves, through notify, a step version 1 never had. The carrier chases its\nown quiet parcels now, so chase is gone, and the course waits on delivered\nalone, its three day window still the one deciding whether it lands. The\norder is counted in cents, so the amount vow is gone and cents takes its\nplace with no default: a host signing version 2 names what it charges. A\nparcel already out when the saga breaks is recalled through a remedy of its\nown.\n\nThe amends 1 block is how a version 1 saga becomes a version 2 one, and\nevery difference between the two versions is covered by exactly one item:\n\nvow cents       version 1 had no cents, and with no default the block\nworks it out from the amount version 1 was signed with\nrename          ship's latch, its error, its tracking, and its eligibility\ncarry over to dispatch, so the recall remedy undoes a\nparcel version 1 shipped\nretire chase    the latch of a step version 2 no longer has is dropped\nlatch notify    a saga that shipped under version 1 never told the\ncustomer anything, so notify starts pending and the\ncourse gets to it\nrestart course  the course changed, so a resumed saga enters it at step\n0 with a fresh frame; every step that already latched\nruns again at least once and keeps the latch it had\n\nThe terms, the requirements, and the contract's week change freely and\nneed no item. The shape of version 1 the block is checked against lives in\nskeleton/shapes, written by geas record from version 1's source.",
+  "imports": [],
+  "records": [
+    {
+      "name": "Card",
+      "line": 39,
+      "doc": "",
+      "fields": [
+        {
+          "name": "number",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "name": "AuthId",
+      "line": 43,
+      "doc": "",
+      "fields": [
+        {
+          "name": "token",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "name": "Receipt",
+      "line": 47,
+      "doc": "",
+      "fields": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "amount",
+          "type": "Int"
+        }
+      ]
+    },
+    {
+      "name": "Reservation",
+      "line": 52,
+      "doc": "",
+      "fields": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "sku",
+          "type": "String"
+        },
+        {
+          "name": "hold",
+          "type": "Duration"
+        }
+      ]
+    },
+    {
+      "name": "Tracking",
+      "line": 58,
+      "doc": "",
+      "fields": [
+        {
+          "name": "carrier",
+          "type": "String"
+        },
+        {
+          "name": "code",
+          "type": "String"
+        }
+      ]
+    }
+  ],
+  "sums": [
+    {
+      "name": "PayError",
+      "line": 63,
+      "doc": "",
+      "variants": [
+        {
+          "name": "Declined",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "String"
+            }
+          ]
+        },
+        {
+          "name": "Timeout",
+          "fields": []
+        },
+        {
+          "name": "Gateway",
+          "fields": [
+            {
+              "name": "code",
+              "type": "Int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StockError",
+      "line": 65,
+      "doc": "",
+      "variants": [
+        {
+          "name": "OutOfStock",
+          "fields": [
+            {
+              "name": "sku",
+              "type": "String"
+            }
+          ]
+        },
+        {
+          "name": "Unavailable",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "ShipError",
+      "line": 67,
+      "doc": "",
+      "variants": [
+        {
+          "name": "NoCarrier",
+          "fields": []
+        },
+        {
+          "name": "Refused",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "String"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "OrderCourse",
+      "line": 69,
+      "doc": "",
+      "internal": false,
+      "version": 2,
+      "termMs": 604800000,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [
+        {
+          "name": "card",
+          "line": 70,
+          "doc": "",
+          "type": "String",
+          "default": "\"4111\""
+        },
+        {
+          "name": "cents",
+          "line": 71,
+          "doc": "",
+          "type": "Int",
+          "default": null
+        },
+        {
+          "name": "sku",
+          "line": 72,
+          "doc": "",
+          "type": "String",
+          "default": "\"sku-1\""
+        },
+        {
+          "name": "hold",
+          "line": 73,
+          "doc": "",
+          "type": "Duration",
+          "default": "1h"
+        },
+        {
+          "name": "grace",
+          "line": 74,
+          "doc": "",
+          "type": "Duration",
+          "default": "30m"
+        }
+      ],
+      "pledges": [
+        {
+          "name": "authorize",
+          "line": 77,
+          "doc": "",
+          "params": [
+            {
+              "name": "card",
+              "type": "Card"
+            }
+          ],
+          "returns": "Result<AuthId, PayError>",
+          "terms": {
+            "withinMs": 30000,
+            "after": [],
+            "retry": {
+              "count": 3,
+              "everyMs": 2000,
+              "backoff": "2.0",
+              "capMs": 30000,
+              "on": [
+                "Timeout",
+                "Gateway"
+              ]
+            }
+          },
+          "attributes": [],
+          "subcontract": "Payment",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_9authorize_3d078794604bf824_v2"
+        },
+        {
+          "name": "capture",
+          "line": 80,
+          "doc": "",
+          "params": [
+            {
+              "name": "auth",
+              "type": "AuthId"
+            }
+          ],
+          "returns": "Result<Receipt, PayError>",
+          "terms": {
+            "withinMs": 60000,
+            "after": [
+              "authorize"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Payment",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7capture_5f7fe51731b3dd09_v2"
+        },
+        {
+          "name": "plan",
+          "line": 87,
+          "doc": "The stock is held for what the vow asks plus the grace, and a hold\nlonger than a day is more than the warehouse gives",
+          "params": [
+            {
+              "name": "asked",
+              "type": "Duration"
+            }
+          ],
+          "returns": "Result<Duration, StockError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_4plan_30ee672754834e1e_v2"
+        },
+        {
+          "name": "reserve",
+          "line": 95,
+          "doc": "",
+          "params": [
+            {
+              "name": "sku",
+              "type": "String"
+            },
+            {
+              "name": "hold",
+              "type": "Duration"
+            }
+          ],
+          "returns": "Result<Reservation, StockError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7reserve_164137f834809cbf_v2"
+        },
+        {
+          "name": "dispatch",
+          "line": 97,
+          "doc": "",
+          "params": [
+            {
+              "name": "res",
+              "type": "Reservation"
+            }
+          ],
+          "returns": "Result<Tracking, ShipError>",
+          "terms": {
+            "withinMs": null,
+            "after": [
+              "Payment",
+              "reserve"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_8dispatch_ad537d643b4ebed9_v2"
+        },
+        {
+          "name": "notify",
+          "line": 101,
+          "doc": "Tells the customer the tracking code of the parcel that just left",
+          "params": [
+            {
+              "name": "tracking",
+              "type": "Tracking"
+            }
+          ],
+          "returns": "Result<Unit, ShipError>",
+          "terms": {
+            "withinMs": null,
+            "after": [
+              "dispatch"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_6notify_ff1ceb266be45f1f_v2"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Payment",
+          "line": 76,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "authorize",
+            "capture"
+          ]
+        }
+      ],
+      "signals": [
+        {
+          "name": "delivered",
+          "line": 104,
+          "doc": "",
+          "params": [
+            {
+              "name": "tracking",
+              "type": "Tracking"
+            }
+          ],
+          "terms": {
+            "withinMs": 259200000,
+            "after": [
+              "dispatch"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null
+        }
+      ],
+      "remedies": [
+        {
+          "name": "refund",
+          "line": 106,
+          "doc": "",
+          "params": [
+            {
+              "name": "receipt",
+              "type": "Receipt"
+            }
+          ],
+          "returns": "Result<Unit, PayError>",
+          "for": "capture",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": {
+              "count": 2,
+              "everyMs": 60000,
+              "backoff": null,
+              "capMs": null,
+              "on": []
+            }
+          },
+          "attributes": [],
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_6refund_2a5cbc30109a1eac_v2"
+        },
+        {
+          "name": "release",
+          "line": 111,
+          "doc": "A reservation that is not the one this saga asked for is not this\nsaga's to release",
+          "params": [
+            {
+              "name": "res",
+              "type": "Reservation"
+            }
+          ],
+          "returns": "Result<Unit, StockError>",
+          "for": "reserve",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7release_193ad2efdb97ef80_v2"
+        },
+        {
+          "name": "recall",
+          "line": 119,
+          "doc": "A parcel already out comes back to the warehouse",
+          "params": [
+            {
+              "name": "tracking",
+              "type": "Tracking"
+            }
+          ],
+          "returns": "Result<Unit, ShipError>",
+          "for": "dispatch",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_6recall_ff1ceb266be45f1f_v2"
+        }
+      ],
+      "clauses": [
+        {
+          "name": "released",
+          "line": 121,
+          "doc": "",
+          "params": [],
+          "returns": "Unit"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": true,
+        "line": 125,
+        "fulfill": "Payment && reserve && dispatch && notify && delivered",
+        "partial": "Payment || reserve",
+        "break": "!Payment || !reserve || !dispatch || !notify || !delivered",
+        "defaultSubcontracts": [],
+        "defaultItems": []
+      },
+      "course": {
+        "line": 142,
+        "doc": "Every step below is a durable step: a parked saga resumes at the one\nit stopped on, with every binding it had made",
+        "steps": [
+          {
+            "step": 1,
+            "kind": "call",
+            "text": "plan(hold)?",
+            "line": 147,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 2,
+            "kind": "call",
+            "text": "authorize(Card { number: card })?",
+            "line": 148,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 3,
+            "kind": "together",
+            "text": "together",
+            "line": 151,
+            "withinMs": null,
+            "arms": [],
+            "calls": [
+              "capture(auth)?",
+              "reserve(sku, window)?"
+            ]
+          },
+          {
+            "step": 4,
+            "kind": "call",
+            "text": "dispatch(held)?",
+            "line": 154,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 5,
+            "kind": "call",
+            "text": "notify(tracking)?",
+            "line": 155,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 6,
+            "kind": "await",
+            "text": "await delivered",
+            "line": 158,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          }
+        ]
+      },
+      "amends": [
+        {
+          "version": 1,
+          "line": 131,
+          "items": [
+            "vow cents = prior.amount * 100",
+            "rename ship -> dispatch",
+            "retire chase",
+            "latch notify as pending",
+            "restart course"
+          ]
+        }
+      ],
+      "host": {
+        "shapeHash": "0x3b674157a3ce36f3",
+        "courseHash": "0x56e41a5d5d0a55f9",
+        "descriptor": "__geas_ash_11OrderCourse_0_3b674157a3ce36f3_v2"
+      }
+    }
+  ]
+}

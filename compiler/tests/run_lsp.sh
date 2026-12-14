@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The language server runner, in twelve parts, each driven by a client in
+# The language server runner, in fourteen parts, each driven by a client in
 # compiler/tests/lsp written against the standard library alone. The cases
 # run side by side, and the sweeps one after another beside them, each
 # dealing its sources over JOBS worker processes with a server of its own,
@@ -30,6 +30,13 @@
 # result checked by geas check and held byte for byte, the refusals, and
 # the workspace scan's root, limits, and table, see rename.py.
 #
+# The signature help: an own pledge, a clause, a signal, a variant, an
+# instance's pledge, Contract.sign over its vows, a pledge value, the
+# builtins and the Store and Process operations, generic constructors, and
+# record literals, calls nested in calls, commas in strings, brackets, and
+# type argument lists, buffers cut short inside a call, both encodings, and
+# the places that answer null, see sigcases.py.
+#
 # The ranged changes: a seeded run of edits applied by the server and by
 # the client, held to each other through formatting, in both encodings,
 # see ranged.py.
@@ -53,12 +60,18 @@
 # with the clean source known to the server and cold with only the cut
 # text, the shares printed, see compsweep.py.
 #
+# The signature sweep: every tracked source that checks, asked right after
+# the paren of every call and after every comma of its own, whole and cut
+# short right there, each answer in time, naming the callee, and on the
+# parameter the commas count, the shares answered printed, see sigsweep.py.
+#
 # The rename sweep: a seeded sample of declarations of every tracked source
 # that checks renamed and back in a mirror of the checkout, see
 # renamesweep.py.
 #
-# The sanitizers: the protocol, navigation, completion, rename, ranged, and
-# input parts again over the ASan and UBSan build in target/bin-asan.
+# The sanitizers: the protocol, navigation, completion, signature, rename,
+# ranged, and input parts again over the ASan and UBSan build in
+# target/bin-asan.
 #
 # The editor: with neovim 0.11 or later on PATH, a headless neovim with
 # editors/vim and editors/nvim on its runtimepath opens a faulted file and
@@ -138,6 +151,7 @@ fi
 start_part protocol "$HERE/protocol.py" "$GEAS" "$ROOT" "$WORK/protocol.d"
 start_part navigate "$HERE/navigate.py" "$GEAS" "$ROOT"
 start_part compcases "$HERE/compcases.py" "$GEAS" "$ROOT"
+start_part sigcases "$HERE/sigcases.py" "$GEAS" "$ROOT"
 start_part rename "$HERE/rename.py" "$GEAS" "$ROOT" "$WORK/rename.d"
 start_part ranged "$HERE/ranged.py" "$GEAS" "$ROOT"
 start_part robust "$HERE/robust.py" "$GEAS"
@@ -150,6 +164,7 @@ if [ "$hasASan" = 1 ]; then
     start_part asan-protocol "$HERE/protocol.py" "$GEAS_ASAN" "$ROOT" "$WORK/asan-protocol.d"
     start_part asan-navigate "$HERE/navigate.py" "$GEAS_ASAN" "$ROOT"
     start_part asan-compcases "$HERE/compcases.py" "$GEAS_ASAN" "$ROOT"
+    start_part asan-sigcases "$HERE/sigcases.py" "$GEAS_ASAN" "$ROOT"
     LSP_CHECKER="$GEAS" start_part asan-rename "$HERE/rename.py" "$GEAS_ASAN" "$ROOT" \
         "$WORK/asan-rename.d"
     start_part asan-ranged "$HERE/ranged.py" "$GEAS_ASAN" "$ROOT"
@@ -162,6 +177,7 @@ sweep_part sweep "$HERE/sweep.py" "$GEAS" "$ROOT" "$JOBS"
 sweep_part navsweep "$HERE/navsweep.py" "$GEAS" "$ROOT" "$JOBS"
 sweep_part compsweep "$HERE/compsweep.py" "$GEAS" "$ROOT" "$JOBS"
 sweep_part compcold "$HERE/compsweep.py" "$GEAS" "$ROOT" "$JOBS" cold
+sweep_part sigsweep "$HERE/sigsweep.py" "$GEAS" "$ROOT" "$JOBS"
 sweep_part renamesweep "$HERE/renamesweep.py" "$GEAS" "$ROOT" "$WORK/renamesweep.d" "$JOBS"
 
 # ---- the editor ----
@@ -203,6 +219,8 @@ read -r robust _ <"$WORK/robust.tail"
 read -r sources faulted _ <"$WORK/sweep.tail"
 read -r names resolved checked _ <"$WORK/navsweep.tail"
 read -r compcases _ <"$WORK/compcases.tail"
+read -r sigcases _ <"$WORK/sigcases.tail"
+read -r positions answered cut_answered _ <"$WORK/sigsweep.tail"
 read -r renames _ <"$WORK/rename.tail"
 read -r members offered uses named _ <"$WORK/compsweep.tail"
 read -r _ cold_offered _ cold_named _ <"$WORK/compcold.tail"
@@ -215,11 +233,12 @@ if [ "$hasASan" = 1 ]; then
     read -r asan_protocol _ <"$WORK/asan-protocol.tail"
     read -r asan_navigate _ <"$WORK/asan-navigate.tail"
     read -r asan_compcases _ <"$WORK/asan-compcases.tail"
+    read -r asan_sigcases _ <"$WORK/asan-sigcases.tail"
     read -r asan_rename _ <"$WORK/asan-rename.tail"
     read -r asan_ranged _ <"$WORK/asan-ranged.tail"
     read -r asan_robust _ <"$WORK/asan-robust.tail"
-    asan_total=$((asan_protocol + asan_navigate + asan_compcases + asan_rename + asan_ranged +
-        asan_robust))
+    asan_total=$((asan_protocol + asan_navigate + asan_compcases + asan_sigcases + asan_rename +
+        asan_ranged + asan_robust))
     asan="$asan_total checks under ASan and UBSan"
 else
     echo "[lsp] skip: no ASan build of this version at $GEAS_ASAN, make compiler SANITIZE=ON builds it"
@@ -227,10 +246,13 @@ else
 fi
 
 echo "[lsp] $protocol protocol checks, $navigate navigation checks, $compcases completion" \
-    "checks, $renames rename checks, $ranged ranged change checks, $robust input checks," \
+    "checks, $sigcases signature checks, $renames rename checks, $ranged ranged change checks, $robust input checks," \
     "$sources sources swept ($faulted faulted) against geas check, $resolved of $names names in" \
     "$checked sources resolved ($rate%), completion offered $offered of $members members" \
     "($(share "$offered" "$members")%) and $named of $uses names ($(share "$named" "$uses")%)," \
     "cold $cold_offered members and $cold_named names ($(share "$cold_named" "$uses")%)," \
+    "signature help answered $answered of $positions call positions" \
+    "($(share "$answered" "$positions")%) and $cut_answered cut short there" \
+    "($(share "$cut_answered" "$positions")%)," \
     "$trips of $tried sampled renames round tripped ($refused refused), $asan, $editor"
 [ "$fail" -eq 0 ]

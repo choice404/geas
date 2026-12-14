@@ -1,0 +1,218 @@
+{
+  "format": 1,
+  "source": "skeleton/jobstep.geas",
+  "intro": "",
+  "imports": [
+    {
+      "path": "jobattrs",
+      "file": "skeleton/jobattrs.geas"
+    }
+  ],
+  "records": [],
+  "sums": [
+    {
+      "name": "CopyError",
+      "line": 3,
+      "doc": "",
+      "variants": [
+        {
+          "name": "CopyFailed",
+          "fields": []
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "Job",
+      "line": 5,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [
+        {
+          "key": "queue",
+          "value": "\"batch\""
+        },
+        {
+          "key": "priority",
+          "value": "-2"
+        },
+        {
+          "key": "weight",
+          "value": "-1.5"
+        },
+        {
+          "key": "enabled",
+          "value": "true"
+        },
+        {
+          "key": "delay",
+          "value": "-250ms"
+        }
+      ],
+      "incorporates": [],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "copy",
+          "line": 7,
+          "doc": "",
+          "params": [
+            {
+              "name": "target",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Unit, CopyError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [
+            {
+              "key": "program",
+              "value": "\"/bin/copy\""
+            },
+            {
+              "key": "region",
+              "value": "64M"
+            },
+            {
+              "key": "region_max",
+              "value": "512M"
+            },
+            {
+              "key": "threads",
+              "value": "1"
+            }
+          ],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_3Job_4copy_acb18827992a1a53_v1"
+        },
+        {
+          "name": "flush",
+          "line": 11,
+          "doc": "",
+          "params": [],
+          "returns": "Unit",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Finish",
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_3Job_5flush_0e2ba22315b89a85_v1"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Finish",
+          "line": 10,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [
+            {
+              "key": "pool",
+              "value": "\"local\""
+            }
+          ],
+          "members": [
+            "flush",
+            "ready"
+          ]
+        }
+      ],
+      "signals": [
+        {
+          "name": "ready",
+          "line": 12,
+          "doc": "",
+          "params": [],
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [
+            {
+              "key": "channel",
+              "value": "\"job.ready\""
+            }
+          ],
+          "subcontract": "Finish"
+        }
+      ],
+      "remedies": [
+        {
+          "name": "undo",
+          "line": 14,
+          "doc": "",
+          "params": [],
+          "returns": "Unit",
+          "for": "copy",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [
+            {
+              "key": "program",
+              "value": "\"/bin/remove\""
+            }
+          ],
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_3Job_4undo_0e2ba22315b89a85_v1"
+        }
+      ],
+      "clauses": [
+        {
+          "name": "complete",
+          "line": 6,
+          "doc": "",
+          "params": [],
+          "returns": "Unit"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [
+          "Finish"
+        ],
+        "defaultItems": [
+          "copy"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0xbbd73e1e06b95eff",
+        "courseHash": null,
+        "descriptor": "__geas_ash_3Job_0_bbd73e1e06b95eff_v1"
+      }
+    }
+  ]
+}

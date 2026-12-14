@@ -112,6 +112,7 @@ ExprId CourseBuilder::lowerOperation(ExprId expression, bool hasQuestion) {
     const bool isAwait = std::holds_alternative<AwaitExpr>(kind);
     const std::uint32_t number = newStep(isAwait ? CourseStepKind::Await : CourseStepKind::Call,
                                          hasQuestion);
+    spanStep(number, expression);
     lowerOperands(kind, true);
     const CourseSlotId result = addSlot(typeOf(expression), CourseSlotKind::Temporary);
     CourseStep& operation = step(number);
@@ -203,6 +204,7 @@ CourseWaitArm CourseBuilder::waitArm(const SelectArm& arm) {
 
 ExprId CourseBuilder::lowerSelect(ExprId expression, const SelectExpr& select, bool hasQuestion) {
     const std::uint32_t number = newStep(CourseStepKind::Select, hasQuestion);
+    spanStep(number, expression);
     const CourseSlotId choice = addSlot(checked_.types.scalar(TyKind::Int), CourseSlotKind::Choice);
     step(number).result = choice;
     for (const SelectArm& arm : select.arms) {

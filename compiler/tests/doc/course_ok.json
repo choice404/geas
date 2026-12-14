@@ -1,0 +1,369 @@
+{
+  "format": 1,
+  "source": "tests/check/course_ok.geas",
+  "intro": "The course: own pledges by bare name, a pledge inside a subcontract included,\ntogether bindings visible after the block, sleep, await in each payload shape,\nselect, a bare return, and ? on a Result and an Option alike",
+  "imports": [],
+  "records": [
+    {
+      "name": "Item",
+      "line": 4,
+      "doc": "",
+      "fields": [
+        {
+          "name": "sku",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "name": "Receipt",
+      "line": 8,
+      "doc": "",
+      "fields": [
+        {
+          "name": "id",
+          "type": "String"
+        }
+      ]
+    }
+  ],
+  "sums": [
+    {
+      "name": "PayError",
+      "line": 12,
+      "doc": "",
+      "variants": [
+        {
+          "name": "Declined",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "String"
+            }
+          ]
+        },
+        {
+          "name": "Timeout",
+          "fields": []
+        },
+        {
+          "name": "Gateway",
+          "fields": [
+            {
+              "name": "code",
+              "type": "Int"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "Flow",
+      "line": 14,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [
+        {
+          "name": "limit",
+          "line": 15,
+          "doc": "",
+          "type": "Duration",
+          "default": "1h"
+        }
+      ],
+      "pledges": [
+        {
+          "name": "first",
+          "line": 18,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, PayError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Steps",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_5first_e91432aef8c897b2_v1"
+        },
+        {
+          "name": "second",
+          "line": 20,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_6second_1da73ef4d721fbeb_v1"
+        },
+        {
+          "name": "third",
+          "line": 21,
+          "doc": "",
+          "params": [],
+          "returns": "Unit",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_5third_0e2ba22315b89a85_v1"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Steps",
+          "line": 17,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "first"
+          ]
+        }
+      ],
+      "signals": [
+        {
+          "name": "approved",
+          "line": 22,
+          "doc": "",
+          "params": [
+            {
+              "name": "by",
+              "type": "String"
+            }
+          ],
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null
+        },
+        {
+          "name": "rejected",
+          "line": 23,
+          "doc": "",
+          "params": [],
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null
+        },
+        {
+          "name": "moved",
+          "line": 24,
+          "doc": "",
+          "params": [
+            {
+              "name": "sku",
+              "type": "String"
+            },
+            {
+              "name": "count",
+              "type": "Int"
+            }
+          ],
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null
+        }
+      ],
+      "remedies": [],
+      "clauses": [
+        {
+          "name": "grace",
+          "line": 26,
+          "doc": "",
+          "params": [],
+          "returns": "Duration"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [
+          "Steps"
+        ],
+        "defaultItems": [
+          "second",
+          "third",
+          "approved",
+          "rejected",
+          "moved"
+        ]
+      },
+      "course": {
+        "line": 30,
+        "doc": "",
+        "steps": [
+          {
+            "step": 1,
+            "kind": "call",
+            "text": "first(1)?",
+            "line": 31,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 2,
+            "kind": "together",
+            "text": "together",
+            "line": 33,
+            "withinMs": null,
+            "arms": [],
+            "calls": [
+              "first(2)?",
+              "second(3)?"
+            ]
+          },
+          {
+            "step": 3,
+            "kind": "sleep",
+            "text": "sleep 1h",
+            "line": 36,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 4,
+            "kind": "sleep",
+            "text": "sleep grace() * 2",
+            "line": 37,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 5,
+            "kind": "call",
+            "text": "third()",
+            "line": 38,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 6,
+            "kind": "await",
+            "text": "await approved",
+            "line": 39,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 7,
+            "kind": "await",
+            "text": "await rejected",
+            "line": 40,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 8,
+            "kind": "await",
+            "text": "await moved",
+            "line": 41,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 9,
+            "kind": "await",
+            "text": "await approved within 24h",
+            "line": 42,
+            "withinMs": 86400000,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 10,
+            "kind": "select",
+            "text": "select",
+            "line": 43,
+            "withinMs": null,
+            "arms": [
+              "await approved",
+              "await rejected",
+              "await moved",
+              "timeout 3d"
+            ],
+            "calls": []
+          },
+          {
+            "step": 11,
+            "kind": "call",
+            "text": "first(total)?",
+            "line": 57,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          }
+        ]
+      },
+      "amends": [],
+      "host": {
+        "shapeHash": "0x8fe20527ac68b37e",
+        "courseHash": "0x48f69cebb4d691de",
+        "descriptor": "__geas_ash_4Flow_0_8fe20527ac68b37e_v1"
+      }
+    }
+  ]
+}

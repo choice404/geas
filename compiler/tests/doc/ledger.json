@@ -1,0 +1,625 @@
+{
+  "format": 1,
+  "source": "skeleton/ledger.geas",
+  "intro": "The store walking skeleton: a store-backed Ledger signed against a SQLite\nfile, one schema reconciled at sign, and loose pledges that read and write\nrows through the store surface. The dsn is a vow, so a host points the ledger\nat a temp database with a sign-time override and nothing more; the Accounts\nschema stands up its table on a fresh file and validates it on an existing\none, so the skeleton needs no setup step. balance reads a row and answers\nwith its balance or NoSuchAccount, and open writes a row, each returning a\nResult whose Err is the ledger's own business, never a store status. A\nbackend failure rides GEAS_ERR_STORE through the host's wait; a missing\naccount is Err(NoSuchAccount), the contract working. tests/runtime is the C\nhost that signs, opens rows, reads them back, and breaks.",
+  "imports": [
+    {
+      "path": "std.store",
+      "file": "lib/std/store.geas"
+    }
+  ],
+  "records": [],
+  "sums": [
+    {
+      "name": "LedgerError",
+      "line": 19,
+      "doc": "The ledger's own errors, the business the store never sees. NoSuchAccount is\na read that found no row; StoreFailed is the surface refusing a value, folded\nhere so a pledge answers in one error type; Insufficient is a debit against a\nbalance too small, the transfer's own rule that rolls its transaction back.",
+      "variants": [
+        {
+          "name": "NoSuchAccount",
+          "fields": []
+        },
+        {
+          "name": "StoreFailed",
+          "fields": []
+        },
+        {
+          "name": "Insufficient",
+          "fields": []
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "Ledger",
+      "line": 21,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [
+        {
+          "name": "dsn",
+          "line": 22,
+          "doc": "",
+          "type": "String",
+          "default": "\"file:ledger.db\""
+        }
+      ],
+      "pledges": [
+        {
+          "name": "balance",
+          "line": 34,
+          "doc": "The balance of an account by id: the row's balance when it exists,\nNoSuchAccount when it does not. The store read is a value, so a hit and a\nmiss are both Ok answers and only a backend failure leaves this Result\nfor the status channel.",
+          "params": [
+            {
+              "name": "id",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Float, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_7balance_93da4ddb7e1fb12f_v1"
+        },
+        {
+          "name": "open",
+          "line": 44,
+          "doc": "Opens an account by inserting its row. The row is the Accounts record, its\nfields the schema's columns, and a successful insert answers Ok(true).",
+          "params": [
+            {
+              "name": "id",
+              "type": "Int"
+            },
+            {
+              "name": "owner",
+              "type": "String"
+            },
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Bool, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_4open_0dec7644ef072374_v1"
+        },
+        {
+          "name": "set_balance",
+          "line": 55,
+          "doc": "Sets an account's balance by rewriting its row, the write half of the\nround trip the gate drives. The whole row is written, its id unchanged, so\nupdate is a full-row replace keyed by the primary key.",
+          "params": [
+            {
+              "name": "id",
+              "type": "Int"
+            },
+            {
+              "name": "owner",
+              "type": "String"
+            },
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Bool, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_11set_balance_0dec7644ef072374_v1"
+        },
+        {
+          "name": "owned_total",
+          "line": 69,
+          "doc": "The total an owner holds across every account: Store.sum totals the\nbalance column over the rows whose owner matches the given name and\nanswers that one Float, the store's own answer with the rows never\nmaterialized into the process. An owner with no accounts is a clean\nOk(0.0), the empty set summing to the column's own zero, and only a backend\nfailure leaves this Result as Err(StoreFailed) for the status channel.",
+          "params": [
+            {
+              "name": "owner",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Float, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_11owned_total_fc22786fdc9ce27d_v1"
+        },
+        {
+          "name": "rich",
+          "line": 83,
+          "doc": "The number of accounts holding at least a given balance: Store.count\nclears the balance column against the floor with '>=' and answers how many\nrows pass, the count the store's own answer with the rows never\nmaterialized into the process. A floor no account clears is a clean Ok(0),\nand only a backend failure leaves this Result as Err(StoreFailed) for the\nstatus channel.",
+          "params": [
+            {
+              "name": "min",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Int, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_4rich_6507ff46de4c993b_v1"
+        },
+        {
+          "name": "owned_above",
+          "line": 99,
+          "doc": "The total one owner holds in accounts at or above a floor: Store.query\nreads a two term predicate, the owner column bound to the owner parameter\nand the balance column cleared against the floor, and folds the matching\nbalances into one sum. The owner on the left of '==' is the column and the\nowner on the right is the parameter; sharing the name is deliberate, since\nthe left of a comparison is always a column resolved against the schema\nand never a value. An owner with no matching row is a clean Ok(0.0), and\nonly a backend failure leaves this Result as Err(StoreFailed).",
+          "params": [
+            {
+              "name": "owner",
+              "type": "String"
+            },
+            {
+              "name": "min",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Float, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_11owned_above_f26bab85d3551c17_v1"
+        },
+        {
+          "name": "owners_asc",
+          "line": 120,
+          "doc": "The owners of every account at or above a floor, listed by ascending\nbalance: Store.query reads the ordered form, the balance column cleared\nagainst the floor with '>=' and asc(balance) fixing the order, and the\npledge folds the owners of the returned rows into one string in that\norder. asc names the balance column as a bare name resolved against the\nschema, never a value, the way every column in a query is. A floor no\naccount clears is a clean Ok(\"\"), the empty list a fold that never runs,\nand only a backend failure leaves this Result as Err(StoreFailed).",
+          "params": [
+            {
+              "name": "min",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_10owners_asc_06567d7f0ebb153d_v1"
+        },
+        {
+          "name": "owners_desc",
+          "line": 137,
+          "doc": "The same owners listed by descending balance: Store.query reads the\nordered form with desc(balance), so the rows arrive largest balance first\nand the pledge folds their owners into one string in that order. The only\nchange from owners_asc is the direction the third argument names.",
+          "params": [
+            {
+              "name": "min",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_11owners_desc_06567d7f0ebb153d_v1"
+        },
+        {
+          "name": "top_owner",
+          "line": 158,
+          "doc": "The single owner of the account with the largest balance at or above a\nfloor: Store.query reads the bounded form, desc(balance) ordering the\nmatching rows largest first and limit(1) keeping only the head, and the\npledge folds that lone owner into the answer. limit names its count behind\nthe order, since a bound with no order ahead of it would cut an undefined\nrow. A floor no account clears is a clean Ok(\"\"), the empty page a fold\nthat never runs, and only a backend failure leaves this Result as\nErr(StoreFailed).",
+          "params": [
+            {
+              "name": "min",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_9top_owner_06567d7f0ebb153d_v1"
+        },
+        {
+          "name": "top_owners",
+          "line": 179,
+          "doc": "The owners of the top k accounts by balance at or above a floor: the same\nbounded form with limit(k), the count a runtime parameter rather than a\nliteral, so the bound is a value the caller supplies and never a constant\nthe compiler read. desc(balance) orders the matching rows largest first\nand limit(k) keeps the leading k, and the pledge folds their owners into\none string in that order. A count of zero is a clean Ok(\"\"), a count past\nthe matching rows folds every one, and only a backend failure leaves this\nResult as Err(StoreFailed).",
+          "params": [
+            {
+              "name": "min",
+              "type": "Float"
+            },
+            {
+              "name": "k",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_10top_owners_f756139bad41cc86_v1"
+        },
+        {
+          "name": "extremes",
+          "line": 203,
+          "doc": "The owners of the accounts at the two ends of the balance range, listed by\nascending balance: Store.query reads a predicate that joins two\ncomparisons with '||', the balance at or below a low water mark or at or\nabove a high one, so a row passes when it sits in either tail. asc(balance)\nfixes the order over the whole matching set, low balances first, and the\npledge folds the owners of the returned rows into one string in that order.\n'||' widens the predicate the way '&&' narrows it, and query answers every\nrow either side of the disjunction accepts, the two tails merged into one\nordered list. A range that no account falls outside is a clean Ok(\"\"), the\nempty list a fold that never runs, and only a backend failure leaves this\nResult as Err(StoreFailed).",
+          "params": [
+            {
+              "name": "lo",
+              "type": "Float"
+            },
+            {
+              "name": "hi",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_8extremes_7eb1797e0b691827_v1"
+        },
+        {
+          "name": "notable",
+          "line": 226,
+          "doc": "How many accounts are notable, either one owner's own holdings at or above\na floor or anyone's holdings at or above a higher mark: Store.count reads a\npredicate that ors a two comparison group, the owner bound to a name and\nthe balance cleared against the floor, with a lone balance comparison\nagainst the vip mark, so '&&' binds the owner group tighter than the '||'\nthat widens it. count reads the same predicate grammar query does, so it\nanswers the disjunction directly, the store counting the rows behind the\nboundary with none materialized into the process. A predicate no account\nsatisfies is a clean Ok(0), and only a backend failure leaves this Result\nas Err(StoreFailed).",
+          "params": [
+            {
+              "name": "who",
+              "type": "String"
+            },
+            {
+              "name": "floor",
+              "type": "Float"
+            },
+            {
+              "name": "vip",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Int, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_7notable_65eae7c204633dd4_v1"
+        },
+        {
+          "name": "tail_total",
+          "line": 241,
+          "doc": "The total held in the two tails of a balance range: Store.sum totals the\nbalance column over the rows at or below a low water mark or at or above a\nhigh one, the '||' widening the predicate to either tail, and answers that\none Float with the rows never materialized into the process. It is the sum\ntwin of extremes, the same disjunction summed rather than listed. A range\nthat no account falls outside sums the empty set to the column's own zero, a\nclean Ok(0.0), and only a backend failure leaves this Result as\nErr(StoreFailed).",
+          "params": [
+            {
+              "name": "lo",
+              "type": "Float"
+            },
+            {
+              "name": "hi",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Float, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_10tail_total_ffe7fca0a4d8b340_v1"
+        },
+        {
+          "name": "mid_owners",
+          "line": 260,
+          "doc": "The owners of the accounts in the middle of a balance range, listed by\nascending balance: the complement of extremes. Store.query reads a negated\npredicate, !(balance <= lo || balance >= hi), so a row passes when it sits\nin neither tail. The ! is eliminated at compile time: De Morgan turns the\nnegated '||' into an '&&' of two negated comparisons, and each comparison\nflips at the leaf, so the store sees the pure '&&' predicate balance > lo\n&& balance < hi, the ordered where form with no '||' in sight. asc(balance)\nfixes the order over the matching band, low balances first, and the pledge\nfolds the owners of the returned rows into one string in that order. A\nrange no account falls inside is a clean Ok(\"\"), the empty list a fold that\nnever runs, and only a backend failure leaves this Result as\nErr(StoreFailed).",
+          "params": [
+            {
+              "name": "lo",
+              "type": "Float"
+            },
+            {
+              "name": "hi",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<String, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_10mid_owners_7eb1797e0b691827_v1"
+        },
+        {
+          "name": "others",
+          "line": 281,
+          "doc": "How many accounts belong to anyone but a given owner: Store.count reads a\nnegated equality, !(owner == who), so a row passes when its owner is not\nthe named one. The ! is eliminated at compile time by flipping the leaf,\nso the store sees the pure '==' twin's opposite, owner != who, the where\ncount form with no '||' to widen it. count answers the number behind the\nboundary with the rows never materialized into the process. An owner no row\nholds negates to the whole table, a clean Ok of every row, and only a\nbackend failure leaves this Result as Err(StoreFailed).",
+          "params": [
+            {
+              "name": "who",
+              "type": "String"
+            }
+          ],
+          "returns": "Result<Int, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_6others_137b584aef67e2cc_v1"
+        },
+        {
+          "name": "spread",
+          "line": 298,
+          "doc": "The width of the balance band across the accounts at or above a floor:\nStore.min and Store.max read the least and the greatest balance the floor\nadmits, each the store's own answer with the rows never materialized into\nthe process, and the pledge answers their difference. The two reads are\nOptions, Some on a matching row and None on the empty set, so the match\nnests: both Some folds to Ok(max - min), and either None is a clean\nOk(0.0). The width of an empty band is zero, no least and no greatest to\nsubtract, so the pledge answers zero rather than inventing a bound; only a\nbackend failure leaves this Result as Err(StoreFailed) for the status\nchannel.",
+          "params": [
+            {
+              "name": "lo",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Float, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_6spread_e9149bb61dede676_v1"
+        },
+        {
+          "name": "midpoint",
+          "line": 318,
+          "doc": "The mean balance across the accounts at or above a floor: Store.avg reads\nthe average balance the floor admits, the store's own answer with the rows\nnever materialized into the process, and the pledge passes it straight\nthrough. avg answers an Option, Some the mean on a matching row and None on\nthe empty set, since the mean of no rows is absent rather than zero, so the\nOption rides all the way out through this pledge's own return type, an\nOk(o) that keeps whichever the store handed back. Only a backend failure\nleaves this Result as Err(StoreFailed) for the status channel.",
+          "params": [
+            {
+              "name": "lo",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Option<Float>, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_8midpoint_1fa763904c865bbc_v1"
+        },
+        {
+          "name": "debit",
+          "line": 337,
+          "doc": "Debits an account, refusing an overdraft. The balance check is the\ncontract's own rule, so a shortfall is Err(Insufficient), never a\nstore status; the write that lands buffers in the open transaction and\nis durable only once the transfer commits.",
+          "params": [
+            {
+              "name": "id",
+              "type": "Int"
+            },
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Unit, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Transfer",
+          "transactional": true,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_5debit_a5445a61d72109ed_v1"
+        },
+        {
+          "name": "credit",
+          "line": 356,
+          "doc": "Credits an account, the second half of the episode. A missing target\nis Err(NoSuchAccount), which rolls the whole transfer back so the debit\nthat already ran leaves nothing durable behind.",
+          "params": [
+            {
+              "name": "id",
+              "type": "Int"
+            },
+            {
+              "name": "amount",
+              "type": "Float"
+            }
+          ],
+          "returns": "Result<Unit, LedgerError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Transfer",
+          "transactional": true,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_6Ledger_6credit_a5445a61d72109ed_v1"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Transfer",
+          "line": 332,
+          "doc": "The transfer: two writes that must both land or both vanish. The\ntransactional modifier makes the subcontract one all-or-nothing episode,\nso the runtime opens a transaction on debit, buffers credit's write in the\nsame one, and commits only when both latch Ok. A debit past the balance is\nErr(Insufficient) and a credit against a missing account is\nErr(NoSuchAccount), each the ledger's own business rolling the whole\nepisode back so neither write survives.",
+          "transactional": true,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "debit",
+            "credit"
+          ]
+        }
+      ],
+      "signals": [],
+      "remedies": [],
+      "clauses": [],
+      "schemas": [
+        {
+          "name": "Accounts",
+          "line": 0,
+          "doc": "",
+          "columns": [
+            {
+              "name": "id",
+              "type": "Int"
+            },
+            {
+              "name": "balance",
+              "type": "Float"
+            },
+            {
+              "name": "owner",
+              "type": "String"
+            }
+          ]
+        }
+      ],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [
+          "Transfer"
+        ],
+        "defaultItems": [
+          "balance",
+          "open",
+          "set_balance",
+          "owned_total",
+          "rich",
+          "owned_above",
+          "owners_asc",
+          "owners_desc",
+          "top_owner",
+          "top_owners",
+          "extremes",
+          "notable",
+          "tail_total",
+          "mid_owners",
+          "others",
+          "spread",
+          "midpoint"
+        ]
+      },
+      "course": null,
+      "amends": [],
+      "host": {
+        "shapeHash": "0xd4d7e971ff99f4e8",
+        "courseHash": null,
+        "descriptor": "__geas_ash_6Ledger_0_d4d7e971ff99f4e8_v1"
+      }
+    }
+  ]
+}

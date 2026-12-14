@@ -28,7 +28,7 @@ The indent file walks the buffer the way the formatter does, the brackets open a
 `editors/vscode` is the extension itself. Link it into the extensions directory and restart:
 
 ```sh
-ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.14.0
+ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.15.0
 ```
 
 It gives `.geas` files the TextMate grammar in `syntaxes/geas.tmLanguage.json`, the comment toggles, bracket matching, auto closing pairs, and four space indents. The grammar is a plain TextMate grammar under the scope `source.geas`, so any other editor that reads TextMate grammars can load the same file.
@@ -37,7 +37,7 @@ The extension colors, and that is all it does. A language client in VS Code is a
 
 ## The language server
 
-`geas lsp` is a language server on standard input and output, see [docs/lsp.md](../docs/lsp.md) for every request it answers. It checks each open buffer through the very front end `geas check` runs, with the buffers you have open standing in for their files and every other import read from disk, so the faults it publishes are the ones `:make` would list, at the same lines and columns. It formats a buffer through `geas fmt`, one edit over the whole text, lists the declarations of a file, the contracts and their vows, pledges, clauses, signals, remedies, subcontracts, and course, as an outline, and follows a name: go to definition lands on where it is declared, across imports too, hover shows its declaration line, the type the checker gave a local, and the comment above it, and find references lists every use of it in the open buffers and the files they import. Edits reach it as ranges, so a keystroke sends the few characters it changed, not the whole file. `geas` has to be on `PATH`, and a file that imports `std` needs `GEAS_HOME` set in the editor's environment, the way `geas check` does.
+`geas lsp` is a language server on standard input and output, see [docs/lsp.md](../docs/lsp.md) for every request it answers. It checks each open buffer through the very front end `geas check` runs, with the buffers you have open standing in for their files and every other import read from disk, so the faults it publishes are the ones `:make` would list, at the same lines and columns. It formats a buffer through `geas fmt`, one edit over the whole text, lists the declarations of a file, the contracts and their vows, pledges, clauses, signals, remedies, subcontracts, and course, as an outline, and follows a name: go to definition lands on where it is declared, across imports too, hover shows its declaration line, the type the checker gave a local, and the comment above it, and find references lists every use of it in the open buffers and the files they import. Inside a call it shows the callee's signature with the parameter you are on, from the `(` and every `,` on. Edits reach it as ranges, so a keystroke sends the few characters it changed, not the whole file. `geas` has to be on `PATH`, and a file that imports `std` needs `GEAS_HOME` set in the editor's environment, the way `geas check` does.
 
 `editors/nvim/lsp/geas.lua` is the config for neovim 0.11 and later. Put `editors/nvim` on the runtimepath beside `editors/vim`, which gives the buffer its `geas` filetype, and enable it:
 
@@ -59,7 +59,7 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-Then `vim.lsp.buf.format()` runs the buffer through `geas fmt`, the outline pickers read the symbols, and the faults land in `vim.diagnostic` as you type. Neovim 0.11 maps `K` to hover, `grr` to references, `grn` to rename, and `gO` to the outline on its own, `CTRL-]` goes to the definition through the server's tagfunc, and `CTRL-X CTRL-O` in insert mode completes through the server's omnifunc; `gd` stays vim's own search, so map it if you want it on the server, and turn on completion as you type, which opens the menu after every `.`:
+Then `vim.lsp.buf.format()` runs the buffer through `geas fmt`, the outline pickers read the symbols, and the faults land in `vim.diagnostic` as you type. Neovim 0.11 maps `K` to hover, `grr` to references, `grn` to rename, and `gO` to the outline on its own, `CTRL-]` goes to the definition through the server's tagfunc, and `CTRL-X CTRL-O` in insert mode completes through the server's omnifunc, `CTRL-S` in insert mode shows the signature of the call; `gd` stays vim's own search, so map it if you want it on the server, and turn on completion as you type, which opens the menu after every `.`:
 
 ```lua
 vim.api.nvim_create_autocmd("LspAttach", {

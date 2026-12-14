@@ -1,0 +1,557 @@
+{
+  "format": 1,
+  "source": "skeleton/order_course.geas",
+  "intro": "The order saga, engine driven. The host never calls a step here: the\ncontract carries a course, and the runtime runs it from the moment the\nsaga signs. It plans the hold, authorizes the card, captures the payment\nand reserves the stock at the same time, ships, and then waits on the\ndelivered signal. A parcel quiet for two days gets chased with the time it\nhas been out, and the course keeps waiting after that. The host only binds\nthe bodies a gateway, a warehouse, and a carrier own, and hands the\ndelivered signal in when the carrier reports it.\n\nThe terms are the ones the host driven saga keeps, and they hold for the\ncourse the same way: authorize has thirty seconds and three retries on a\nTimeout or a Gateway hiccup, capture waits on authorize, ship waits on the\nwhole Payment subcontract and on reserve, the delivered signal has three\ndays from the moment ship landed, and the saga as a whole has a week. When\na step answers Err the course ends on its `?`, the break line fires, and\nevery step that already landed is undone through its remedy, newest\nfirst, each remedy handed the Ok value its step produced.\n\nplan and release are written in Geas, the hold is the requested one plus\nthe grace vow, and release checks the reservation it was handed before it\nlets the stock go. authorize, capture, reserve, ship, chase, and refund\nare the host's.",
+  "imports": [],
+  "records": [
+    {
+      "name": "Card",
+      "line": 24,
+      "doc": "",
+      "fields": [
+        {
+          "name": "number",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "name": "AuthId",
+      "line": 28,
+      "doc": "",
+      "fields": [
+        {
+          "name": "token",
+          "type": "String"
+        }
+      ]
+    },
+    {
+      "name": "Receipt",
+      "line": 32,
+      "doc": "",
+      "fields": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "amount",
+          "type": "Int"
+        }
+      ]
+    },
+    {
+      "name": "Reservation",
+      "line": 37,
+      "doc": "",
+      "fields": [
+        {
+          "name": "id",
+          "type": "String"
+        },
+        {
+          "name": "sku",
+          "type": "String"
+        },
+        {
+          "name": "hold",
+          "type": "Duration"
+        }
+      ]
+    },
+    {
+      "name": "Tracking",
+      "line": 43,
+      "doc": "",
+      "fields": [
+        {
+          "name": "carrier",
+          "type": "String"
+        },
+        {
+          "name": "code",
+          "type": "String"
+        }
+      ]
+    }
+  ],
+  "sums": [
+    {
+      "name": "PayError",
+      "line": 48,
+      "doc": "",
+      "variants": [
+        {
+          "name": "Declined",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "String"
+            }
+          ]
+        },
+        {
+          "name": "Timeout",
+          "fields": []
+        },
+        {
+          "name": "Gateway",
+          "fields": [
+            {
+              "name": "code",
+              "type": "Int"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StockError",
+      "line": 50,
+      "doc": "",
+      "variants": [
+        {
+          "name": "OutOfStock",
+          "fields": [
+            {
+              "name": "sku",
+              "type": "String"
+            }
+          ]
+        },
+        {
+          "name": "Unavailable",
+          "fields": []
+        }
+      ]
+    },
+    {
+      "name": "ShipError",
+      "line": 52,
+      "doc": "",
+      "variants": [
+        {
+          "name": "NoCarrier",
+          "fields": []
+        },
+        {
+          "name": "Refused",
+          "fields": [
+            {
+              "name": "reason",
+              "type": "String"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "OrderCourse",
+      "line": 54,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": 604800000,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [
+        {
+          "name": "card",
+          "line": 55,
+          "doc": "",
+          "type": "String",
+          "default": "\"4111\""
+        },
+        {
+          "name": "amount",
+          "line": 56,
+          "doc": "",
+          "type": "Int",
+          "default": "100"
+        },
+        {
+          "name": "sku",
+          "line": 57,
+          "doc": "",
+          "type": "String",
+          "default": "\"sku-1\""
+        },
+        {
+          "name": "hold",
+          "line": 58,
+          "doc": "",
+          "type": "Duration",
+          "default": "1h"
+        },
+        {
+          "name": "grace",
+          "line": 59,
+          "doc": "",
+          "type": "Duration",
+          "default": "30m"
+        }
+      ],
+      "pledges": [
+        {
+          "name": "authorize",
+          "line": 62,
+          "doc": "",
+          "params": [
+            {
+              "name": "card",
+              "type": "Card"
+            }
+          ],
+          "returns": "Result<AuthId, PayError>",
+          "terms": {
+            "withinMs": 30000,
+            "after": [],
+            "retry": {
+              "count": 3,
+              "everyMs": 2000,
+              "backoff": "2.0",
+              "capMs": 30000,
+              "on": [
+                "Timeout",
+                "Gateway"
+              ]
+            }
+          },
+          "attributes": [],
+          "subcontract": "Payment",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_9authorize_3d078794604bf824_v1"
+        },
+        {
+          "name": "capture",
+          "line": 65,
+          "doc": "",
+          "params": [
+            {
+              "name": "auth",
+              "type": "AuthId"
+            }
+          ],
+          "returns": "Result<Receipt, PayError>",
+          "terms": {
+            "withinMs": 60000,
+            "after": [
+              "authorize"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": "Payment",
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7capture_5f7fe51731b3dd09_v1"
+        },
+        {
+          "name": "plan",
+          "line": 72,
+          "doc": "The stock is held for what the vow asks plus the grace, and a hold\nlonger than a day is more than the warehouse gives",
+          "params": [
+            {
+              "name": "asked",
+              "type": "Duration"
+            }
+          ],
+          "returns": "Result<Duration, StockError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_4plan_30ee672754834e1e_v1"
+        },
+        {
+          "name": "reserve",
+          "line": 80,
+          "doc": "",
+          "params": [
+            {
+              "name": "sku",
+              "type": "String"
+            },
+            {
+              "name": "hold",
+              "type": "Duration"
+            }
+          ],
+          "returns": "Result<Reservation, StockError>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7reserve_164137f834809cbf_v1"
+        },
+        {
+          "name": "ship",
+          "line": 82,
+          "doc": "",
+          "params": [
+            {
+              "name": "res",
+              "type": "Reservation"
+            }
+          ],
+          "returns": "Result<Tracking, ShipError>",
+          "terms": {
+            "withinMs": null,
+            "after": [
+              "Payment",
+              "reserve"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_4ship_ad537d643b4ebed9_v1"
+        },
+        {
+          "name": "chase",
+          "line": 86,
+          "doc": "Asks the carrier where a quiet parcel is, told how long it has been out",
+          "params": [
+            {
+              "name": "tracking",
+              "type": "Tracking"
+            },
+            {
+              "name": "waited",
+              "type": "Duration"
+            }
+          ],
+          "returns": "Result<Unit, ShipError>",
+          "terms": {
+            "withinMs": null,
+            "after": [
+              "ship"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_5chase_e0012bf58579e307_v1"
+        }
+      ],
+      "subcontracts": [
+        {
+          "name": "Payment",
+          "line": 61,
+          "doc": "",
+          "transactional": false,
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "members": [
+            "authorize",
+            "capture"
+          ]
+        }
+      ],
+      "signals": [
+        {
+          "name": "delivered",
+          "line": 89,
+          "doc": "",
+          "params": [
+            {
+              "name": "tracking",
+              "type": "Tracking"
+            }
+          ],
+          "terms": {
+            "withinMs": 259200000,
+            "after": [
+              "ship"
+            ],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null
+        }
+      ],
+      "remedies": [
+        {
+          "name": "refund",
+          "line": 91,
+          "doc": "",
+          "params": [
+            {
+              "name": "receipt",
+              "type": "Receipt"
+            }
+          ],
+          "returns": "Result<Unit, PayError>",
+          "for": "capture",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": {
+              "count": 2,
+              "everyMs": 60000,
+              "backoff": null,
+              "capMs": null,
+              "on": []
+            }
+          },
+          "attributes": [],
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_6refund_2a5cbc30109a1eac_v1"
+        },
+        {
+          "name": "release",
+          "line": 96,
+          "doc": "A reservation that is not the one this saga asked for is not this\nsaga's to release",
+          "params": [
+            {
+              "name": "res",
+              "type": "Reservation"
+            }
+          ],
+          "returns": "Result<Unit, StockError>",
+          "for": "reserve",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "body": "geas",
+          "symbol": null,
+          "mangled": "__geas_ash_11OrderCourse_7release_193ad2efdb97ef80_v1"
+        }
+      ],
+      "clauses": [
+        {
+          "name": "released",
+          "line": 103,
+          "doc": "",
+          "params": [],
+          "returns": "Unit"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": true,
+        "line": 107,
+        "fulfill": "Payment && reserve && ship && delivered",
+        "partial": "Payment || reserve",
+        "break": "!Payment || !reserve || !ship || !delivered",
+        "defaultSubcontracts": [],
+        "defaultItems": []
+      },
+      "course": {
+        "line": 115,
+        "doc": "Every step below is a durable step: a parked saga resumes at the one\nit stopped on, with every binding it had made",
+        "steps": [
+          {
+            "step": 1,
+            "kind": "call",
+            "text": "plan(hold)?",
+            "line": 120,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 2,
+            "kind": "call",
+            "text": "authorize(Card { number: card })?",
+            "line": 121,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 3,
+            "kind": "together",
+            "text": "together",
+            "line": 124,
+            "withinMs": null,
+            "arms": [],
+            "calls": [
+              "capture(auth)?",
+              "reserve(sku, window)?"
+            ]
+          },
+          {
+            "step": 4,
+            "kind": "call",
+            "text": "ship(held)?",
+            "line": 127,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 5,
+            "kind": "select",
+            "text": "select",
+            "line": 131,
+            "withinMs": null,
+            "arms": [
+              "await delivered",
+              "timeout 2d"
+            ],
+            "calls": []
+          },
+          {
+            "step": 6,
+            "kind": "call",
+            "text": "chase(tracking, now() - shipped)?",
+            "line": 134,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          },
+          {
+            "step": 7,
+            "kind": "await",
+            "text": "await delivered",
+            "line": 135,
+            "withinMs": null,
+            "arms": [],
+            "calls": []
+          }
+        ]
+      },
+      "amends": [],
+      "host": {
+        "shapeHash": "0xa5fa4f6bf483ba55",
+        "courseHash": "0x9fb3ca94771a30a3",
+        "descriptor": "__geas_ash_11OrderCourse_0_a5fa4f6bf483ba55_v1"
+      }
+    }
+  ]
+}

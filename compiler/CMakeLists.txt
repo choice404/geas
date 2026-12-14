@@ -37,6 +37,14 @@ add_executable(geas
     src/fmtfold.cpp
     src/fmt.cpp
     src/fmtcommand.cpp
+    src/docfacts.cpp
+    src/doccontract.cpp
+    src/docprogram.cpp
+    src/docmarkdown.cpp
+    src/docmarkdowncontract.cpp
+    src/docmarkdownhost.cpp
+    src/docjson.cpp
+    src/doccommand.cpp
     src/json.cpp
     src/jsonwrite.cpp
     src/lsptransport.cpp
@@ -57,6 +65,9 @@ add_executable(geas
     src/lspcompletescope.cpp
     src/lspcompletemember.cpp
     src/lspcompleteimport.cpp
+    src/lspsignature.cpp
+    src/lspsignatureof.cpp
+    src/lspsignaturejson.cpp
     src/lsprename.cpp
     src/lsprenamecheck.cpp
     src/lspworkspace.cpp

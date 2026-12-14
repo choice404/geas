@@ -67,15 +67,16 @@ void Walker::step(int i) {
     switch (tokenKind(scan_, i)) {
         case TokenKind::LBrace: return openBrace(i);
         case TokenKind::RBrace: return closeBrace();
-        case TokenKind::LParen: return scan_.frames.push_back(Frame{FrameKind::Paren, i, -1, {}, {}});
-        case TokenKind::LBracket: return scan_.frames.push_back(Frame{FrameKind::Bracket, i, -1, {}, {}});
+        case TokenKind::LParen: return scan_.frames.push_back(Frame{FrameKind::Paren, i, -1, {}, {}, 0});
+        case TokenKind::LBracket: return scan_.frames.push_back(Frame{FrameKind::Bracket, i, -1, {}, {}, 0});
         case TokenKind::RParen: return closeTo(FrameKind::Paren);
         case TokenKind::RBracket: return closeTo(FrameKind::Bracket);
         case TokenKind::KwLet: return bindLet(i);
+        case TokenKind::Comma: ++scan_.frames.back().commas; return;
         case TokenKind::Lt:
             if (std::ranges::find(builtinComposites, tokenText(scan_, i - 1)) !=
                 builtinComposites.end()) {
-                scan_.frames.push_back(Frame{FrameKind::Angle, i, -1, {}, {}});
+                scan_.frames.push_back(Frame{FrameKind::Angle, i, -1, {}, {}, 0});
             }
             return;
         case TokenKind::Gt:
@@ -113,7 +114,7 @@ void Walker::openBrace(int i) {
     pending_.clear();
     std::string name;
     const FrameKind kind = braceKind(i, name);
-    scan_.frames.push_back(Frame{kind, i, -1, std::move(name), std::move(pending_)});
+    scan_.frames.push_back(Frame{kind, i, -1, std::move(name), std::move(pending_), 0});
     pending_.clear();
 }
 
@@ -293,7 +294,7 @@ void Walker::bindArm(int arrow) {
 }  // namespace
 
 void walkFrames(Scan& scan) {
-    scan.frames.assign(1, Frame{FrameKind::Top, -1, -1, {}, {}});
+    scan.frames.assign(1, Frame{FrameKind::Top, -1, -1, {}, {}, 0});
     Walker{scan}.run(scan.before);
 }
 

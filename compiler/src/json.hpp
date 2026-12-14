@@ -70,6 +70,14 @@ std::expected<Value, std::string> parse(std::string_view text);
 std::string write(const Value& value);
 
 /**
+ * Writes a value as JSON laid out for reading, one member a line and two
+ * spaces a level, non ASCII text as raw UTF-8.
+ * @params value - the value to write
+ * @returns {std::string} - the JSON text, no trailing newline
+ */
+std::string writeIndented(const Value& value);
+
+/**
  * The string under a chain of object keys.
  * @params value - the root, path - the keys to walk
  * @returns {std::optional<std::string_view>} - the string, or nothing when a step is missing

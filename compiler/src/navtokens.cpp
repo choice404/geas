@@ -52,7 +52,16 @@ bool hasSpaceBefore(TokenKind previous, TokenKind kind) {
     return !isTight && !opensCall && !followsOpener;
 }
 
-// The lines of one comment without its markers
+std::vector<FileRange> rangesOf(const Program& program) {
+    std::vector<FileRange> ranges;
+    for (const LoadedFile& file : program.files) {
+        ranges.push_back(FileRange{file.base, file.length});
+    }
+    return ranges;
+}
+
+}  // namespace
+
 std::vector<std::string> commentLines(std::string_view body, bool isBlock) {
     std::vector<std::string> lines;
     if (!isBlock) {
@@ -82,10 +91,10 @@ std::vector<std::string> commentLines(std::string_view body, bool isBlock) {
     return lines;
 }
 
-}  // namespace
+TokenView::TokenView(const Program& program) : TokenView{program.text, rangesOf(program)} {}
 
-TokenView::TokenView(const Program& program) : text_{program.text} {
-    for (const LoadedFile& file : program.files) {
+TokenView::TokenView(std::string_view text, const std::vector<FileRange>& files) : text_{text} {
+    for (const FileRange& file : files) {
         const std::string_view source = between(file.base, file.base + file.length);
         LexResult lexed = lex(source);
         for (Token token : lexed.tokens) {

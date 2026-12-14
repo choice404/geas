@@ -22,9 +22,16 @@
 
 namespace geas::nav {
 
+// One file's place in a program buffer, its base and its length
+struct FileRange {
+    std::int64_t base;
+    std::int64_t length;
+};
+
 class TokenView {
 public:
     explicit TokenView(const Program& program);
+    TokenView(std::string_view text, const std::vector<FileRange>& files);
 
     const std::vector<Token>& tokens() const { return tokens_; }
     std::string_view text(const Token& token) const;
@@ -41,15 +48,24 @@ public:
     std::string lineSignature(int start, bool keepsBrackets) const;
     std::string fieldSignature(int name) const;
     std::string docAbove(int anchor) const;
+    std::string_view between(std::int64_t lo, std::int64_t hi) const;
+    const std::vector<CommentSpan>& comments() const { return comments_; }
 
 private:
-    std::string_view between(std::int64_t lo, std::int64_t hi) const;
     bool isLineStart(std::int64_t offset) const;
 
     std::string_view text_;
     std::vector<Token> tokens_;
     std::vector<CommentSpan> comments_;
 };
+
+/**
+ * The lines of one comment with its markers taken off, a block comment's
+ * leading stars too and its blank edges dropped.
+ * @params body - the comment as written, isBlock - whether it is a block comment
+ * @returns {std::vector<std::string>} - its lines
+ */
+std::vector<std::string> commentLines(std::string_view body, bool isBlock);
 
 // The span a contract's body covers and the contract
 struct ContractExtent {
