@@ -87,6 +87,7 @@ private:
                        NameTable& members);
     void collectParams(int owner, int name, std::string_view ownerName);
     void collectImports();
+    void adoptTable(const std::string& table, int owner);
 
     // Bodies and scopes, navwalk.cpp
     void walkContract(const ContractDecl& contract);
@@ -141,6 +142,7 @@ private:
     std::unordered_map<std::int64_t, int> claimed_;
     std::vector<std::unordered_map<std::string, int>> scopes_;
     const ContractDecl* contract_ = nullptr;
+    int owner_ = -1;
     std::string storeSchema_;
     bool isInAmends_ = false;
 };

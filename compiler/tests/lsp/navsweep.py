@@ -18,6 +18,7 @@ from urllib.parse import unquote
 
 from lspclient import Client, position_of
 from navtokens import name_tokens
+from shards import run_sharded
 
 GEAS, ROOT, JOBS = sys.argv[1], sys.argv[2], int(sys.argv[3])
 DEADLINE = 5.0
@@ -105,7 +106,7 @@ def main():
                              text=True).stdout.split()
     with ThreadPoolExecutor(max_workers=JOBS) as pool:
         sources = [path for path, ok in zip(tracked, pool.map(checks, tracked)) if ok]
-        results = list(pool.map(sweep, [sources[i::JOBS] for i in range(JOBS)]))
+    results = run_sharded(sweep, sources, ROOT, JOBS)
     failures = [line for lines, _, _, _ in results for line in lines]
     total = sum(r[1] for r in results)
     resolved = sum(r[2] for r in results)

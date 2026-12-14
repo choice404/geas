@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# The language server runner, in eight parts, each driven by a client in
-# compiler/tests/lsp written against the standard library alone.
+# The language server runner, in twelve parts, each driven by a client in
+# compiler/tests/lsp written against the standard library alone. The cases
+# run side by side, and the sweeps one after another beside them, each
+# dealing its sources over JOBS worker processes with a server of its own,
+# see shards.py. LSP_TIMES=1
+# prints how long each part took.
 #
 # The protocol: the handshake and both position encodings, diagnostics held
 # to geas check fault for fault, line, column, and message, on a clean
@@ -15,6 +19,16 @@
 # buffers, on builtin words, whitespace, and comments, and on buffers that
 # do not check, hovers held to the *.hover.json goldens, see navigate.py.
 # BLESS=1 rewrites the hover goldens too.
+#
+# The completion: every place a cursor can sit and every kind of member
+# read, buffers cut short and inside an open paren, both encodings over
+# lines that are not ASCII, strings and comments, the label sets held to
+# completion.json, see compcases.py. BLESS=1 rewrites it.
+#
+# The rename: every kind of name renamed under a temporary workspace root
+# and back, the files that import it and were never opened included, each
+# result checked by geas check and held byte for byte, the refusals, and
+# the workspace scan's root, limits, and table, see rename.py.
 #
 # The ranged changes: a seeded run of edits applied by the server and by
 # the client, held to each other through formatting, in both encodings,
@@ -33,8 +47,18 @@
 # definition and the hover of every name token, each answer sound and in
 # time, and how many names land somewhere counted, see navsweep.py.
 #
-# The sanitizers: the protocol, navigation, ranged, and input parts again
-# over the ASan and UBSan build in target/bin-asan.
+# The completion sweeps: every tracked source that checks, cut right after
+# every member read's dot and right before every use of a name, each
+# completion in time and offering the name the source goes on with, warm
+# with the clean source known to the server and cold with only the cut
+# text, the shares printed, see compsweep.py.
+#
+# The rename sweep: a seeded sample of declarations of every tracked source
+# that checks renamed and back in a mirror of the checkout, see
+# renamesweep.py.
+#
+# The sanitizers: the protocol, navigation, completion, rename, ranged, and
+# input parts again over the ASan and UBSan build in target/bin-asan.
 #
 # The editor: with neovim 0.11 or later on PATH, a headless neovim with
 # editors/vim and editors/nvim on its runtimepath opens a faulted file and
@@ -62,51 +86,83 @@ trap 'rm -rf "$WORK"' EXIT
 
 fail=0
 
-# Runs one python part under the deadline, its FAIL lines echoed, its last
-# line kept in $WORK/NAME.tail
+# Runs one python part under the deadline, its output in $WORK/NAME.log and
+# its exit status in $WORK/NAME.status
 run_part() {
-    local name="$1"
+    local name="$1" started=$EPOCHREALTIME status=0
     shift
     mkdir -p "$WORK/$name.d"
-    if ! timeout "$DEADLINE" python3 "$@" >"$WORK/$name.log" 2>&1; then
-        grep '^FAIL' "$WORK/$name.log" || tail -n 5 "$WORK/$name.log"
-        fail=$((fail + 1))
+    timeout "$DEADLINE" python3 "$@" >"$WORK/$name.log" 2>&1 || status=$?
+    echo "$status" >"$WORK/$name.status"
+    if [ -n "${LSP_TIMES:-}" ]; then
+        awk -v n="$name" -v a="$started" -v b="$EPOCHREALTIME" \
+            'BEGIN { printf "[lsp] %s took %.1fs\n", n, b - a }' >&2
     fi
-    tail -n 1 "$WORK/$name.log" >"$WORK/$name.tail"
 }
 
-# ---- the protocol, the input, the sweep ----
+# Starts a part in the background. The cases run side by side, each a
+# process or a few; the sweeps run one after another, each spread over
+# JOBS workers, so the gate keeps about JOBS processes busy and no more
+start_part() {
+    parts+=("$1")
+    run_part "$@" &
+}
 
-run_part protocol "$HERE/protocol.py" "$GEAS" "$ROOT" "$WORK/protocol.d"
-run_part navigate "$HERE/navigate.py" "$GEAS" "$ROOT"
-run_part ranged "$HERE/ranged.py" "$GEAS" "$ROOT"
-run_part robust "$HERE/robust.py" "$GEAS"
-run_part sweep "$HERE/sweep.py" "$GEAS" "$ROOT" "$JOBS"
-run_part navsweep "$HERE/navsweep.py" "$GEAS" "$ROOT" "$JOBS"
-read -r protocol _ <"$WORK/protocol.tail"
-read -r navigate _ <"$WORK/navigate.tail"
-read -r ranged _ <"$WORK/ranged.tail"
-read -r robust _ <"$WORK/robust.tail"
-read -r sources faulted _ <"$WORK/sweep.tail"
-read -r names resolved checked _ <"$WORK/navsweep.tail"
-rate="$(awk -v r="${resolved:-0}" -v n="${names:-0}" 'BEGIN { printf "%.1f", n ? 100 * r / n : 0 }')"
+sweep_part() {
+    parts+=("$1")
+    run_part "$@"
+}
+
+# Waits for every part, echoes a failed part's FAIL lines, and keeps each
+# part's last line in $WORK/NAME.tail
+finish_parts() {
+    wait
+    local name
+    for name in "${parts[@]}"; do
+        if [ "$(cat "$WORK/$name.status" 2>/dev/null)" != 0 ]; then
+            grep '^FAIL' "$WORK/$name.log" || tail -n 5 "$WORK/$name.log"
+            fail=$((fail + 1))
+        fi
+        tail -n 1 "$WORK/$name.log" >"$WORK/$name.tail"
+    done
+}
+
+parts=()
+hasASan=0
+if [ -x "$GEAS_ASAN" ] && [ "$("$GEAS_ASAN" version)" = "$("$GEAS" version)" ]; then
+    hasASan=1
+fi
+
+# ---- the protocol, the input, the sweeps ----
+
+start_part protocol "$HERE/protocol.py" "$GEAS" "$ROOT" "$WORK/protocol.d"
+start_part navigate "$HERE/navigate.py" "$GEAS" "$ROOT"
+start_part compcases "$HERE/compcases.py" "$GEAS" "$ROOT"
+start_part rename "$HERE/rename.py" "$GEAS" "$ROOT" "$WORK/rename.d"
+start_part ranged "$HERE/ranged.py" "$GEAS" "$ROOT"
+start_part robust "$HERE/robust.py" "$GEAS"
 
 # ---- the sanitizers ----
 
-if [ -x "$GEAS_ASAN" ] && [ "$("$GEAS_ASAN" version)" = "$("$GEAS" version)" ]; then
-    run_part asan-protocol "$HERE/protocol.py" "$GEAS_ASAN" "$ROOT" "$WORK/asan-protocol.d"
-    run_part asan-navigate "$HERE/navigate.py" "$GEAS_ASAN" "$ROOT"
-    run_part asan-ranged "$HERE/ranged.py" "$GEAS_ASAN" "$ROOT"
-    run_part asan-robust "$HERE/robust.py" "$GEAS_ASAN"
-    read -r asan_protocol _ <"$WORK/asan-protocol.tail"
-    read -r asan_navigate _ <"$WORK/asan-navigate.tail"
-    read -r asan_ranged _ <"$WORK/asan-ranged.tail"
-    read -r asan_robust _ <"$WORK/asan-robust.tail"
-    asan="$((asan_protocol + asan_navigate + asan_ranged + asan_robust)) checks under ASan and UBSan"
-else
-    echo "[lsp] skip: no ASan build of this version at $GEAS_ASAN, make compiler SANITIZE=ON builds it"
-    asan="no ASan build"
+# Under ASan the rename part holds its edits with the plain build's check,
+# the same front end, so the sanitized binary is the server alone
+if [ "$hasASan" = 1 ]; then
+    start_part asan-protocol "$HERE/protocol.py" "$GEAS_ASAN" "$ROOT" "$WORK/asan-protocol.d"
+    start_part asan-navigate "$HERE/navigate.py" "$GEAS_ASAN" "$ROOT"
+    start_part asan-compcases "$HERE/compcases.py" "$GEAS_ASAN" "$ROOT"
+    LSP_CHECKER="$GEAS" start_part asan-rename "$HERE/rename.py" "$GEAS_ASAN" "$ROOT" \
+        "$WORK/asan-rename.d"
+    start_part asan-ranged "$HERE/ranged.py" "$GEAS_ASAN" "$ROOT"
+    start_part asan-robust "$HERE/robust.py" "$GEAS_ASAN"
 fi
+
+# ---- the sweeps, one after another beside the cases ----
+
+sweep_part sweep "$HERE/sweep.py" "$GEAS" "$ROOT" "$JOBS"
+sweep_part navsweep "$HERE/navsweep.py" "$GEAS" "$ROOT" "$JOBS"
+sweep_part compsweep "$HERE/compsweep.py" "$GEAS" "$ROOT" "$JOBS"
+sweep_part compcold "$HERE/compsweep.py" "$GEAS" "$ROOT" "$JOBS" cold
+sweep_part renamesweep "$HERE/renamesweep.py" "$GEAS" "$ROOT" "$WORK/renamesweep.d" "$JOBS"
 
 # ---- the editor ----
 
@@ -139,7 +195,42 @@ else
     echo "[lsp] skip: no neovim 0.11 or later on PATH, the editor check did not run"
 fi
 
-echo "[lsp] $protocol protocol checks, $navigate navigation checks, $ranged ranged change" \
-    "checks, $robust input checks, $sources sources swept ($faulted faulted) against geas check," \
-    "$resolved of $names names in $checked sources resolved ($rate%), $asan, $editor"
+finish_parts
+read -r protocol _ <"$WORK/protocol.tail"
+read -r navigate _ <"$WORK/navigate.tail"
+read -r ranged _ <"$WORK/ranged.tail"
+read -r robust _ <"$WORK/robust.tail"
+read -r sources faulted _ <"$WORK/sweep.tail"
+read -r names resolved checked _ <"$WORK/navsweep.tail"
+read -r compcases _ <"$WORK/compcases.tail"
+read -r renames _ <"$WORK/rename.tail"
+read -r members offered uses named _ <"$WORK/compsweep.tail"
+read -r _ cold_offered _ cold_named _ <"$WORK/compcold.tail"
+read -r tried trips refused _ <"$WORK/renamesweep.tail"
+share() {
+    awk -v r="${1:-0}" -v n="${2:-0}" 'BEGIN { printf "%.1f", n ? 100 * r / n : 0 }'
+}
+rate="$(share "$resolved" "$names")"
+if [ "$hasASan" = 1 ]; then
+    read -r asan_protocol _ <"$WORK/asan-protocol.tail"
+    read -r asan_navigate _ <"$WORK/asan-navigate.tail"
+    read -r asan_compcases _ <"$WORK/asan-compcases.tail"
+    read -r asan_rename _ <"$WORK/asan-rename.tail"
+    read -r asan_ranged _ <"$WORK/asan-ranged.tail"
+    read -r asan_robust _ <"$WORK/asan-robust.tail"
+    asan_total=$((asan_protocol + asan_navigate + asan_compcases + asan_rename + asan_ranged +
+        asan_robust))
+    asan="$asan_total checks under ASan and UBSan"
+else
+    echo "[lsp] skip: no ASan build of this version at $GEAS_ASAN, make compiler SANITIZE=ON builds it"
+    asan="no ASan build"
+fi
+
+echo "[lsp] $protocol protocol checks, $navigate navigation checks, $compcases completion" \
+    "checks, $renames rename checks, $ranged ranged change checks, $robust input checks," \
+    "$sources sources swept ($faulted faulted) against geas check, $resolved of $names names in" \
+    "$checked sources resolved ($rate%), completion offered $offered of $members members" \
+    "($(share "$offered" "$members")%) and $named of $uses names ($(share "$named" "$uses")%)," \
+    "cold $cold_offered members and $cold_named names ($(share "$cold_named" "$uses")%)," \
+    "$trips of $tried sampled renames round tripped ($refused refused), $asan, $editor"
 [ "$fail" -eq 0 ]

@@ -48,6 +48,18 @@ add_executable(geas
     src/lspchange.cpp
     src/lspnavigate.cpp
     src/lspreferences.cpp
+    src/lspscan.cpp
+    src/lspscanquery.cpp
+    src/lsppatch.cpp
+    src/lspcomplete.cpp
+    src/lspcompleteitems.cpp
+    src/lspcompleteplace.cpp
+    src/lspcompletescope.cpp
+    src/lspcompletemember.cpp
+    src/lspcompleteimport.cpp
+    src/lsprename.cpp
+    src/lsprenamecheck.cpp
+    src/lspworkspace.cpp
     src/navtokens.cpp
     src/navdecls.cpp
     src/navmembers.cpp

@@ -59,6 +59,11 @@ void Server::didChange(const json::Value& params) {
 
 void Server::didClose(const json::Value& params) {
     const auto uri = uriOf(params);
+    const auto found = uri ? documents_.find(std::string{*uri}) : documents_.end();
+    if (found != documents_.end() && found->second.path) {
+        goodTexts_.erase(*found->second.path);
+        goodAnalyses_.erase(*found->second.path);
+    }
     if (!uri || documents_.erase(std::string{*uri}) == 0) {
         std::fputs("geas lsp: didClose for no open document\n", stderr);
         return;
@@ -81,9 +86,17 @@ void Server::didSave(const json::Value& params) {
 // Checks every open document and publishes each URI's diagnostics, an
 // empty list for a URI that had faults and has none now
 void Server::publishAll() {
-    // Every analysis read the buffers as they were
+    // Every analysis and the workspace read the buffers as they were
     analyses_.clear();
+    workspace_.reset();
     std::map<std::string, json::Value> fresh = diagnose(documents_, encoding_);
+    // A buffer whose check found nothing is the clean text completion reads beside it
+    for (const auto& [uri, document] : documents_) {
+        const auto found = fresh.find(uri);
+        if (document.path && found != fresh.end() && found->second.items.empty()) {
+            goodTexts_[*document.path] = document.text;
+        }
+    }
     for (const std::string& uri : published_) {
         if (!fresh.contains(uri)) {
             fresh.emplace(uri, json::makeArray());

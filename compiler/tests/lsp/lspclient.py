@@ -44,7 +44,8 @@ class Client:
         self.encodings = encodings
         self.stderr = b""
         threading.Thread(target=self._read, daemon=True).start()
-        threading.Thread(target=self._drain, daemon=True).start()
+        self.drainer = threading.Thread(target=self._drain, daemon=True)
+        self.drainer.start()
 
     def _drain(self):
         self.stderr = self.proc.stderr.read()
@@ -179,7 +180,10 @@ class Client:
         except BrokenPipeError:
             pass
         try:
-            return self.proc.wait(timeout=timeout)
+            code = self.proc.wait(timeout=timeout)
+            # The standard error a caller reads next is all of it
+            self.drainer.join(timeout)
+            return code
         except subprocess.TimeoutExpired:
             self.proc.kill()
             self.proc.wait()

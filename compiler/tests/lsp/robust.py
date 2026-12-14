@@ -105,6 +105,15 @@ def case_mutations():
          "params": {"textDocument": {"uri": "file:///nowhere/m.geas"}}},
         {"jsonrpc": "2.0", "id": 6, "method": "textDocument/formatting",
          "params": {"textDocument": {"uri": "file:///nowhere/m.geas"}, "options": {}}},
+        {"jsonrpc": "2.0", "id": 7, "method": "textDocument/completion",
+         "params": {"textDocument": {"uri": "file:///nowhere/m.geas"},
+                    "position": {"line": 2, "character": 15}}},
+        {"jsonrpc": "2.0", "id": 8, "method": "textDocument/rename",
+         "params": {"textDocument": {"uri": "file:///nowhere/m.geas"},
+                    "position": {"line": 1, "character": 12}, "newName": "run"}},
+        {"jsonrpc": "2.0", "id": 9, "method": "textDocument/prepareRename",
+         "params": {"textDocument": {"uri": "file:///nowhere/m.geas"},
+                    "position": {"line": 1, "character": 12}}},
     ]]
     client = Client(GEAS)
     client.initialize()

@@ -29,7 +29,7 @@ int Builder::addDecl(DeclKind kind, std::string_view name, int token, std::strin
     }
     const Token& at = view_.tokens()[static_cast<std::size_t>(token)];
     index_.decls.push_back(Decl{kind, std::string{name}, at.lo, at.hi, std::move(signature),
-                                std::move(detail), view_.docAbove(anchor), {}});
+                                std::move(detail), view_.docAbove(anchor), {}, owner_});
     const int id = static_cast<int>(index_.decls.size()) - 1;
     claimToken(token, id);
     return id;
@@ -47,6 +47,8 @@ void Builder::collectParams(int owner, int name, std::string_view detail) {
         return;
     }
     const int close = view_.closerOf(open);
+    const int saved = owner_;
+    owner_ = owner;
     int depth = 0;
     for (int i = open; i < close; ++i) {
         const TokenKind kind = view_.kind(i);
@@ -57,6 +59,21 @@ void Builder::collectParams(int owner, int name, std::string_view detail) {
         const int param = addDecl(DeclKind::Param, view_.text(i), i, view_.fieldSignature(i),
                                   std::string{detail}, i);
         index_.decls[static_cast<std::size_t>(owner)].params.push_back(param);
+    }
+    owner_ = saved;
+}
+
+// Files every declaration a fields table holds under the declaration it
+// was collected for, the record or schema declared after its fields
+void Builder::adoptTable(const std::string& table, int owner) {
+    const auto found = fields_.find(table);
+    if (owner < 0 || found == fields_.end()) {
+        return;
+    }
+    for (const auto& [name, id] : found->second) {
+        if (id >= 0) {
+            index_.decls[static_cast<std::size_t>(id)].owner = owner;
+        }
     }
 }
 
@@ -98,8 +115,9 @@ void Builder::collectRecord(const RecordDecl& record) {
         collectFields(name, record.fields, DeclKind::Field, record.name);
     const std::string signature = "record " + record.name + " { " + joined(fields, ", ") + " }";
     const int start = view_.firstAtOrAfter(record.lo);
-    globals_.emplace(record.name,
-                     addDecl(DeclKind::Record, record.name, name, signature, {}, start));
+    const int id = addDecl(DeclKind::Record, record.name, name, signature, {}, start);
+    globals_.emplace(record.name, id);
+    adoptTable(record.name, id);
 }
 
 void Builder::collectSum(const SumDecl& sum) {
@@ -126,7 +144,9 @@ void Builder::collectSum(const SumDecl& sum) {
         cursor = end;
     }
     const std::string signature = sum.name + " is either " + joined(shown, " or ");
-    globals_.emplace(sum.name, addDecl(DeclKind::Sum, sum.name, name, signature, {}, name));
+    const int owner = addDecl(DeclKind::Sum, sum.name, name, signature, {}, name);
+    globals_.emplace(sum.name, owner);
+    owner_ = owner;
     for (std::size_t i = 0; i < tokens.size(); ++i) {
         const std::string& variant = sum.variants[i].name;
         const int id = addDecl(DeclKind::Variant, variant, tokens[i], shown[i],
@@ -134,6 +154,7 @@ void Builder::collectSum(const SumDecl& sum) {
         globals_.emplace(variant, id);
         collectParams(id, tokens[i], "field of " + quotedName(variant));
     }
+    owner_ = -1;
 }
 
 void Builder::collectProvisional(const ProvisionalDecl& provisional) {
@@ -142,9 +163,10 @@ void Builder::collectProvisional(const ProvisionalDecl& provisional) {
         return;
     }
     const int start = view_.firstAtOrAfter(provisional.lo);
-    globals_.emplace(provisional.name,
-                     addDecl(DeclKind::Provisional, provisional.name, name,
-                             view_.lineSignature(start, false), {}, start));
+    const int owner = addDecl(DeclKind::Provisional, provisional.name, name,
+                              view_.lineSignature(start, false), {}, start);
+    globals_.emplace(provisional.name, owner);
+    owner_ = owner;
     int cursor = name + 1;
     for (const ClauseSig& sig : provisional.sigs) {
         while (cursor < view_.count() && view_.kind(cursor) != TokenKind::KwClause) {
@@ -157,6 +179,7 @@ void Builder::collectProvisional(const ProvisionalDecl& provisional) {
         collectParams(id, at, "parameter of " + quotedName(sig.name));
         cursor += 1;
     }
+    owner_ = -1;
 }
 
 void Builder::collectAttribute(const AttributeDecl& attribute) {

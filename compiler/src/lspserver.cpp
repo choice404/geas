@@ -50,6 +50,11 @@ json::Value capabilities(Encoding encoding) {
         {"definitionProvider", json::makeBool(true)},
         {"hoverProvider", json::makeBool(true)},
         {"referencesProvider", json::makeBool(true)},
+        {"completionProvider", json::makeObject({
+                                   {"triggerCharacters", json::makeArray({json::makeString(".")})},
+                                   {"resolveProvider", json::makeBool(false)},
+                               })},
+        {"renameProvider", json::makeObject({{"prepareProvider", json::makeBool(true)}})},
     });
 }
 
@@ -157,6 +162,15 @@ Reply Server::answer(std::string_view method, const json::Value& params) {
     if (method == "textDocument/references") {
         return references(params);
     }
+    if (method == "textDocument/completion") {
+        return completion(params);
+    }
+    if (method == "textDocument/prepareRename") {
+        return prepareRename(params);
+    }
+    if (method == "textDocument/rename") {
+        return rename(params);
+    }
     return std::unexpected(
         RequestError{errorMethodNotFound, "unknown method " + std::string{method}});
 }
@@ -178,12 +192,15 @@ void Server::notification(std::string_view method, const json::Value& params) {
         didClose(params);
     } else if (method == "textDocument/didSave") {
         didSave(params);
+    } else if (method == "workspace/didChangeWatchedFiles") {
+        didChangeWatchedFiles(params);
     }
 }
 
 json::Value Server::initialize(const json::Value& params) {
     isInitialized_ = true;
     encoding_ = offersUTF8(params) ? Encoding::UTF8 : Encoding::UTF16;
+    readRoot(params);
     return json::makeObject({
         {"capabilities", capabilities(encoding_)},
         {"serverInfo", json::makeObject({
@@ -213,6 +230,57 @@ void Server::notify(std::string_view method, json::Value params) {
         {"method", json::makeString(method)},
         {"params", std::move(params)},
     }));
+}
+
+// The workspace root, the first folder or else rootUri, and the scan's
+// limits from initializationOptions
+void Server::readRoot(const json::Value& params) {
+    const json::Value* folders = params.find("workspaceFolders");
+    std::optional<std::string_view> uri = json::stringAt(params, {"rootUri"});
+    if (folders != nullptr && folders->kind == json::Kind::Array && !folders->items.empty()) {
+        uri = json::stringAt(folders->items.front(), {"uri"});
+    }
+    const auto path = uri ? pathOfURI(*uri) : std::nullopt;
+    root_ = path ? std::optional{absolutePath(*path)} : std::nullopt;
+    const auto files = json::integerAt(params, {"initializationOptions", "workspaceMaxFiles"});
+    const auto bytes = json::integerAt(params, {"initializationOptions", "workspaceMaxFileBytes"});
+    limits_.maxFiles = files && *files >= 0 ? static_cast<std::size_t>(*files) : limits_.maxFiles;
+    limits_.maxFileBytes = bytes && *bytes >= 0 ? *bytes : limits_.maxFileBytes;
+}
+
+// The workspace table, scanned the first time a request needs it
+Workspace& Server::workspace() {
+    if (workspace_ == nullptr) {
+        std::map<std::string, std::string> open;
+        for (const auto& [uri, document] : documents_) {
+            if (document.path) {
+                open.emplace(*document.path, document.text);
+            }
+        }
+        workspace_ = std::make_unique<Workspace>(root_.value_or("."), limits_, open, importCache_);
+    }
+    return *workspace_;
+}
+
+// A file under the root came, went, or changed on disk; its cached imports
+// go with the table, and a change naming no file drops them all
+void Server::didChangeWatchedFiles(const json::Value& params) {
+    workspace_.reset();
+    analyses_.clear();
+    const json::Value* changes = json::valueAt(params, {"changes"});
+    if (changes == nullptr || changes->kind != json::Kind::Array) {
+        importCache_.clear();
+        return;
+    }
+    for (const json::Value& change : changes->items) {
+        const auto uri = json::stringAt(change, {"uri"});
+        const auto path = uri ? pathOfURI(*uri) : std::nullopt;
+        if (!path) {
+            importCache_.clear();
+            return;
+        }
+        importCache_.erase(absolutePath(*path));
+    }
 }
 
 }  // namespace geas::lsp

@@ -25,19 +25,6 @@ std::string codeBlock(std::string_view signature) {
     return "```geas\n" + std::string{signature} + "\n```";
 }
 
-// The markdown a hover shows for a declaration: its line, then where it
-// sits, then the comment above it
-std::string declMarkdown(const nav::Decl& decl) {
-    std::string out = codeBlock(decl.signature);
-    if (!decl.detail.empty()) {
-        out.append("\n\n").append(decl.detail);
-    }
-    if (!decl.doc.empty()) {
-        out.append("\n\n").append(decl.doc);
-    }
-    return out;
-}
-
 }  // namespace
 
 const LoadedFile* fileAt(const Program& program, std::int64_t offset) {
@@ -49,25 +36,37 @@ const LoadedFile* fileAt(const Program& program, std::int64_t offset) {
     return nullptr;
 }
 
-const Analysis& Server::analysisOf(const std::string& path) {
-    const auto cached = analyses_.find(path);
-    if (cached != analyses_.end()) {
-        return *cached->second;
-    }
+std::unique_ptr<Analysis> analyze(const Documents& documents, const std::string& path,
+                                  const std::string* text) {
     SourceOverlay overlay;
-    for (const auto& [uri, document] : documents_) {
+    for (const auto& [uri, document] : documents) {
         if (document.path) {
             overlay.emplace(*document.path, document.text);
         }
     }
+    if (text != nullptr) {
+        overlay.insert_or_assign(path, *text);
+    }
+    return analyzeOverlay(overlay, path);
+}
+
+std::unique_ptr<Analysis> analyzeOverlay(const SourceOverlay& overlay, const std::string& root) {
     auto analysis = std::make_unique<Analysis>();
-    analysis->partial = checkProgramPartial(path, &overlay);
+    analysis->partial = checkProgramPartial(root, &overlay);
     const CheckedProgram& checked = analysis->partial.checked;
     const nav::Typing typing = analysis->partial.isTyped
                                    ? nav::Typing{&checked.tables, &checked.types}
                                    : nav::Typing{};
     analysis->index = nav::buildIndex(checked.program, typing);
-    return *analyses_.emplace(path, std::move(analysis)).first->second;
+    return analysis;
+}
+
+const Analysis& Server::analysisOf(const std::string& path) {
+    const auto cached = analyses_.find(path);
+    if (cached != analyses_.end()) {
+        return *cached->second;
+    }
+    return *analyses_.emplace(path, analyze(documents_, path, nullptr)).first->second;
 }
 
 // The URI a file goes by: the open buffer's own when one holds it

@@ -22,8 +22,9 @@ void Builder::collectContract(const ContractDecl& contract) {
         return;
     }
     const int start = view_.firstAtOrAfter(contract.lo);
-    globals_.emplace(contract.name, addDecl(DeclKind::Contract, contract.name, name,
-                                            view_.lineSignature(start, true), {}, start));
+    const int id = addDecl(DeclKind::Contract, contract.name, name,
+                           view_.lineSignature(start, true), {}, start);
+    globals_.emplace(contract.name, id);
     contracts_.emplace(contract.name, &contract);
     int open = name + 1;
     while (open < view_.count() && view_.kind(open) != TokenKind::LBrace) {
@@ -36,9 +37,11 @@ void Builder::collectContract(const ContractDecl& contract) {
                            &contract});
     }
     NameTable& members = members_[&contract];
+    owner_ = id;
     for (const Member& member : contract.members) {
         collectMember(contract, member, members);
     }
+    owner_ = -1;
 }
 
 // A pledge, clause, signal, or remedy: its line, and its parameters
@@ -81,6 +84,7 @@ void Builder::collectMember(const ContractDecl& contract, const Member& member,
 void Builder::collectSubcontract(const ContractDecl& contract, const SubcontractDecl& sub,
                                  NameTable& members) {
     std::string owner = inContract(contract.name);
+    const int contractOwner = owner_;
     if (sub.name) {
         const int start = view_.firstAtOrAfter(sub.lo);
         const int id = addDecl(DeclKind::Subcontract, *sub.name,
@@ -88,6 +92,7 @@ void Builder::collectSubcontract(const ContractDecl& contract, const Subcontract
                                view_.lineSignature(start, false), owner, start);
         members.emplace(*sub.name, id);
         owner = "in subcontract `" + *sub.name + "` of `" + contract.name + "`";
+        owner_ = id >= 0 ? id : owner_;
     }
     for (const SubMember& member : sub.members) {
         std::visit(
@@ -101,6 +106,7 @@ void Builder::collectSubcontract(const ContractDecl& contract, const Subcontract
             },
             member);
     }
+    owner_ = contractOwner;
 }
 
 // A schema is a member of its contract and the row type every Store call
@@ -121,6 +127,7 @@ void Builder::collectSchema(const ContractDecl& contract, const SchemaDecl& sche
     const int start = view_.firstAtOrAfter(schema.lo);
     const int id = addDecl(DeclKind::Schema, schema.name, name, signature,
                            inContract(contract.name), start);
+    adoptTable(schema.name, id);
     members.emplace(schema.name, id);
     globals_.emplace(schema.name, id);
 }

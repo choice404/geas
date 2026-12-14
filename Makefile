@@ -420,9 +420,12 @@ test-editors: $(GEAS)
 # diagnostics held to geas check fault for fault in both position
 # encodings, imports from open buffers and disk, formatting held to the fmt
 # goldens, document symbols held to compiler/tests/lsp, the error codes,
-# hostile frames under deadlines, every tracked source swept, the protocol
-# again over the ASan build, and with neovim 0.11 on PATH a headless
-# neovim showing the faults, see compiler/tests/run_lsp.sh
+# hostile frames under deadlines, navigation, completion, and rename cases,
+# every tracked source swept for diagnostics, definitions, completions, and
+# a seeded sample of renames, the cases again over the ASan build, and with
+# neovim 0.11 on PATH a headless neovim showing the faults, the cases side
+# by side and the sweeps spread over worker processes, see
+# compiler/tests/run_lsp.sh
 test-lsp: $(GEAS) $(GEAS_ASAN)
 	GEAS=$(GEAS_ABS) GEAS_ASAN=$(abspath $(GEAS_ASAN)) compiler/tests/run_lsp.sh
 

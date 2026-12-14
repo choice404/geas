@@ -45,7 +45,10 @@ enum class DeclKind {
 };
 
 // One declaration: the span of its name, the line its hover shows, a line
-// placing it in its owner, and the comment written right above it
+// placing it in its owner, the comment written right above it, and the
+// declaration it sits in: a field's record or schema, a variant's sum, a
+// member's contract or subcontract, a subcontract's contract, a parameter's
+// callable, -1 for a top level declaration or a local
 struct Decl {
     DeclKind kind;
     std::string name;
@@ -55,6 +58,7 @@ struct Decl {
     std::string detail;
     std::string doc;
     std::vector<int> params;
+    int owner = -1;
 };
 
 // One use of a name over the span of its token, landing on a declaration of

@@ -28,7 +28,7 @@ The indent file walks the buffer the way the formatter does, the brackets open a
 `editors/vscode` is the extension itself. Link it into the extensions directory and restart:
 
 ```sh
-ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.13.0
+ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.14.0
 ```
 
 It gives `.geas` files the TextMate grammar in `syntaxes/geas.tmLanguage.json`, the comment toggles, bracket matching, auto closing pairs, and four space indents. The grammar is a plain TextMate grammar under the scope `source.geas`, so any other editor that reads TextMate grammars can load the same file.
@@ -59,12 +59,17 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-Then `vim.lsp.buf.format()` runs the buffer through `geas fmt`, the outline pickers read the symbols, and the faults land in `vim.diagnostic` as you type. Neovim 0.11 maps `K` to hover, `grr` to references, and `gO` to the outline on its own, and `CTRL-]` goes to the definition through the server's tagfunc; `gd` stays vim's own search, so map it if you want it on the server:
+Then `vim.lsp.buf.format()` runs the buffer through `geas fmt`, the outline pickers read the symbols, and the faults land in `vim.diagnostic` as you type. Neovim 0.11 maps `K` to hover, `grr` to references, `grn` to rename, and `gO` to the outline on its own, `CTRL-]` goes to the definition through the server's tagfunc, and `CTRL-X CTRL-O` in insert mode completes through the server's omnifunc; `gd` stays vim's own search, so map it if you want it on the server, and turn on completion as you type, which opens the menu after every `.`:
 
 ```lua
 vim.api.nvim_create_autocmd("LspAttach", {
     callback = function(args)
+        local client = vim.lsp.get_client_by_id(args.data.client_id)
         vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = args.buf })
+        vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { buffer = args.buf })
+        vim.lsp.completion.enable(true, client.id, args.buf, { autotrigger = true })
     end,
 })
-``` `make test-lsp` starts a headless neovim with this setup on a faulted file and holds what it shows to `geas check`.
+```
+
+A rename opened under a root, a `.git` directory above the file in the config above, also edits the files under that root that import the declaration and are not open, and neovim opens them in hidden buffers to apply it, so `:wa` writes them all. `make test-lsp` starts a headless neovim with this setup on a faulted file and holds what it shows to `geas check`.
