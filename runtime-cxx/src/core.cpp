@@ -79,12 +79,12 @@ void setState(GeasContract* c, GeasContractState state) {
     // Remedying or Broken
 }
 
-// A schema, a course, and a clock bind from the moment of signing, so an
-// instance carrying one is refused until the core runs them. A signal only
-// waits on geas_signal, and a remedy is held at the fulfillment it would
-// compensate, see fulfillGate. TODO: each refusal goes as its part lands
+// A course and a clock bind from the moment of signing, so an instance
+// carrying one is refused until the core runs them. A signal only waits on
+// geas_signal, and a remedy is held at the fulfillment it would compensate,
+// see fulfillGate. TODO: each refusal goes as its part lands
 Status signGate(const GeasContractDesc& d) {
-    if (d.nschemas > 0 || d.course_fn) return Status::State;
+    if (d.course_fn) return Status::State;
     if (hasTerms(d)) return Status::State;
     return Status::Ok;
 }

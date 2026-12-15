@@ -3,13 +3,13 @@
 // fulfillment passes through, the break, the reclaim, and the remedy pass.
 // Everything here runs under the instance lock unless it says otherwise.
 //
-// A host driven instance with no terms, remedies, signals, course, or schema
-// is what the core runs today. The places the later parts hang off are here
-// already and do nothing yet: termsGate and termsTick for the clock,
-// retryAfter for the retry term, nextRemedy and runRemedy for the pass, and
-// episodeBefore and episodeAfter for a transactional subcontract. A sign of
-// a contract that needs any of them is refused by signGate, so nothing ever
-// signs a promise the engine cannot keep
+// A host driven instance with no terms, remedies, signals, or course is what
+// the core runs today, a store behind it or not, its transactional
+// subcontracts each one all or nothing episode. The places the later parts
+// hang off are here already and do nothing yet: termsGate and termsTick for
+// the clock, retryAfter for the retry term, and nextRemedy and runRemedy for
+// the pass. A sign of a contract that needs any of them is refused by
+// signGate, so nothing ever signs a promise the engine cannot keep
 #pragma once
 
 #include <geas/geas.h>
@@ -62,8 +62,8 @@ void setState(GeasContract* c, GeasContractState state);
 
 // ---- the sign, core.cpp ----
 
-// The phase one refusal: a contract whose terms, remedies, signals, course,
-// or schema the engine does not keep yet answers GEAS_ERR_STATE at sign
+// The phase one refusal: a contract whose terms or course the engine does
+// not keep yet answers GEAS_ERR_STATE at sign
 Status signGate(const GeasContractDesc& d);
 
 // The latch, Ok value, lapse, and remedy arrays, the condition variables,
@@ -120,7 +120,27 @@ Status runAttempts(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* f
 bool retryAfter(GeasContract* c, uint32_t pidx, uint32_t attempt, Status st,
                 GeasValue* out);
 
-// TODO: a transactional subcontract opens and settles its episode here
+// ---- the store and the episode, episode.cpp ----
+
+// The per subcontract fate, the C runtime's TXN_*
+enum : uint8_t {
+    TxnNone = 0,
+    TxnOpen = 1,
+    TxnDone = 2,
+    TxnRolledBack = 3,
+};
+
+// The store half of sign on a fresh instance: the fate slots, then the
+// connection its dsn vow names with every schema reconciled
+Status storeAttach(GeasContract* c);
+
+// Rolls back every open episode, closing the connection when a rollback
+// fails, and the reclaim's close of the connection after it
+void rollbackOpen(GeasContract* c);
+void storeDetach(GeasContract* c);
+
+// A transactional subcontract opens its episode lazily before the body and
+// commits or rolls it back once the outcome latched
 Status episodeBefore(GeasContract* c, uint32_t pidx);
 Status episodeAfter(GeasContract* c, uint32_t pidx, Status st, const GeasValue* out);
 

@@ -17,23 +17,34 @@ make -j24 check-cxx            # link and export check, the engine differential,
 
 `ENGINE` defaults to `c`, and `make check` runs the C engine as it always
 has. With `ENGINE=cxx` every gate binary links the C++ engine's flavour
-archive (`target/geas-out/rt-cxx/<flavour>/`) and every Python host opens the
-C++ library through `GEAS_RUNTIME_LIB`. A gate joins `CXX_GATES` in the
-Makefile once it passes on this engine.
+archive (`target/geas-out/rt-cxx/<flavour>/`), every process finds
+`libgeasrt.so.0` in `target/geas-out/cxx` first through `LD_LIBRARY_PATH`,
+so a module or a `--bin` program binds there too, every host linked against
+the shared library links it from that directory, and every Python host
+opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the soname gate, the
+standalone program, and the Python gates run with
+`tests/engine/engine_probe.c` preloaded, which fails the process at exit
+unless every `libgeasrt` it mapped came from `target/geas-out/cxx`. A gate
+joins `CXX_GATES` in the Makefile once it passes on this engine, 21 of 77
+today. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
 
 `test-engine-diff` runs one host, `tests/engine/diff_values`, against both
 engines and compares the text byte for byte: thousands of seeded random value
 trees through the builders, the wire codec, the deep copy, equality, and the
 renderer, then hundreds of contracts with random type tables signed with
 conforming and faulty vows, and slot tables the registrar holds to the
-smallest value rules. `tests/engine/diff_store` walks the store surface the
+smallest value rules. `tests/engine/diff_core` walks random host driven
+contracts and prints every event, then, with `diff_coretxn.c`, store backed
+ones whose transactional episodes commit, roll back midway, and roll back at
+a break, with the rows the instance sees and the rows its file keeps.
+`tests/engine/diff_store` walks the store surface the
 same way: keyed rows, raw queries, transactions, and refusals over random
 schemas, park rows written, read, and taken, an older park table brought
 forward, the 1.0.0 fixture read, the scheme rules, and a recording backend
 that prints every statement it is handed, then every file dumped through
-SQLite itself with the park generation aside. Its `instance` argument adds
-the Store calls an instance makes. The same run links the C++ engine whole
-under ASan with UBSan and under TSan.
+SQLite itself with the park generation aside, and with its `instance`
+argument, which the gate passes, the Store calls an instance makes. The
+same run links the C++ engine whole under ASan with UBSan and under TSan.
 
 ## Rules of the code
 
@@ -86,24 +97,33 @@ of order.
 | `conform.*` `typetable.cpp` `courseslot.cpp` | the checked boundary, slot types | done |
 | `desc.hpp` `registrar.cpp` `attrs.*` `iname.*` `amendcheck.cpp` `foreign.cpp` `termscheck.cpp` | the registry and descriptor checks | done |
 | `abi_values.cpp` `abi_wire.cpp` `abi_runtime.cpp` `abi_contract.cpp` | shims for the above | done |
-| `runtime.hpp` `runtime.cpp` | `GeasRuntime`: registry done, pool, ticker, bindings, event hook to add below its marked line | core |
-| `contract.hpp` `contract.cpp` | `GeasContract`: arena sign, break, free done; latches, flow, futures, events, course to add below its marked line | core |
+| `runtime.hpp` `runtime.cpp` | `GeasRuntime`: registry, pool, bindings, event hook, and store schemes done; the ticker to add below its marked line | core |
+| `contract.hpp` `contract.cpp` | `GeasContract`: sign, break, free, latches, futures, events, and the store connection done; the course to add below its marked line | core |
+| `core.*` `coregate.cpp` `corebreak.cpp` `req.cpp` `fulfill*` `pool*` `events.*` `bind.cpp` `partial*` | the host driven core | core |
+| `episode.cpp` | the store side of sign and reclaim, and the transactional episode | core |
 | `future.hpp` | `GeasFuture` skeleton | core |
-| `store.hpp` `storeinst.hpp` `storeseam.cpp` `storecalls.cpp` `storecore.cpp` `storeschema.cpp` `storesqlite.cpp` `storepark.cpp` `storesql.cpp` `storeops.cpp` `storeagg.cpp` `abi_store.cpp` | `GeasStore`, the seam and the scheme table, SQLite, the park row, the SQL text, and the store half of every Store call an instance makes | store |
+| `store.hpp` `storeinst.hpp` `storeseam.cpp` `storecalls.cpp` `storecore.cpp` `storeschema.cpp` `storesqlite.cpp` `storepark.cpp` `storesql.cpp` `storeops.cpp` `storeagg.cpp` `abi_store.cpp` `abi_storeinst.cpp` | `GeasStore`, the seam and the scheme table, SQLite, the park row, the SQL text, and every Store call an instance makes | store |
 | `abi_pending.cpp` | every public symbol not yet carried, answering `GEAS_ERR_STATE` or a zero value | whoever lands one deletes it there |
 
 The core and the store each add fields only below the marked line of the
 structs they own and add files of their own; a new `.cpp` under `src/`
 joins the build with no Makefile change. A store connection belongs to one
 instance and is touched under its lock; the scheme table is a field of
-`GeasRuntime` under the runtime lock.
+`GeasRuntime` under a leaf lock of its own, a registration ordered against
+the freeze by the runtime lock.
 
-## What the arena lifecycle answers today
+## What the engine answers today
 
-Sign resolves dispatch (a compiled body, then a foreign symbol; host
-bindings arrive with `geas_pledge_bind`), binds and checks the vows, and
-publishes a Signed instance. A contract with a schema or a course answers
-`GEAS_ERR_STATE` after its vows bind, until the store and the core open the
-connection and start the course. Break moves Signed straight to Broken, since
-nothing can have latched yet, and reclaims the heap; free hands a reclaimed
-handle back. State reads do not tick.
+Sign resolves dispatch (a host binding, a compiled body, then a foreign
+symbol), binds and checks the vows, opens the store a schema bearing
+contract's `dsn` vow names and reconciles every schema, and publishes a
+Signed instance. Fulfill runs the gate, the body, the checked return, the
+latch, the requirements, and the episode of a transactional subcontract,
+which opens at its first pledge, commits when the last latches Ok, and
+rolls back at the first Err, a failure, or a break before the commit. Break
+rolls back an open episode, closes the store, and reclaims the heap. A
+contract with a course, a contract `term`, or any `within`, `after`, or
+`retry` answers `GEAS_ERR_STATE` at sign before the store opens, a
+fulfillment a remedy stands behind answers it before the body runs, and
+everything `abi_pending.cpp` lists answers it as well: the tick and the
+ticker, signals, the course, park and the handoff, and program steps.

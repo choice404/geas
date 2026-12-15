@@ -31,6 +31,10 @@ int64_t runtimeNow(GeasRuntime& rt) {
     return fn ? fn(user) : realtimeMs();
 }
 
+StoreSchemes* runtimeSchemes(GeasRuntime& rt) {
+    return &rt.schemes;
+}
+
 void setEventHook(GeasRuntime& rt, GeasEventFn fn, void* user) {
     Guard guard(rt.lock);
     rt.eventUser = user;
@@ -45,8 +49,14 @@ Result<GeasRuntime*> runtimeCreate(uint32_t nworkers) {
         return Fail(Status::OOM);
     }
     rt->nworkers = nworkers;
+    if (storeSchemesInit(rt->schemes) != Status::Ok) {
+        rt->lock.destroy();
+        free(rt);
+        return Fail(Status::OOM);
+    }
     Status st = poolStart(*rt);
     if (st != Status::Ok) {
+        storeSchemesFree(rt->schemes);
         rt->lock.destroy();
         free(rt);
         return Fail(st);
@@ -65,6 +75,7 @@ void runtimeFree(GeasRuntime* rt) {
     for (void* handle : rt->modules) dlclose(handle);
     rt->modules.freeAll();
     rt->bindings.freeAll();
+    storeSchemesFree(rt->schemes);
     rt->qcv.destroy();
     rt->qmu.destroy();
     rt->lock.destroy();

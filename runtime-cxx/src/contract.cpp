@@ -14,6 +14,7 @@
 #include "future.hpp"
 #include "owned.hpp"
 #include "runtime.hpp"
+#include "store.hpp"
 #include "values.hpp"
 
 namespace geas::rt {
@@ -111,8 +112,10 @@ Status buildInstance(GeasContract* c, const GeasPledgeFn* fns, const GeasVowBind
     }
     Status st = bindVows(c, vows, nvows);
     if (st != Status::Ok) return st;
-    // TODO: the store opens its connection and reconciles the schemas here
+    // Refused before the store opens, so a refused sign leaves no table behind
     st = signGate(d);
+    if (st != Status::Ok) return st;
+    st = storeAttach(c);
     if (st != Status::Ok) return st;
     return flowInit(c);
 }
@@ -246,7 +249,10 @@ void instanceFree(GeasContract* c) {
         f = next;
     }
     c->futures = nullptr;
+    storeClose(c->store);
+    c->store = nullptr;
     c->heap.freeAll();
+    free(c->subTxn);
     free(c->bindings);
     free(c->remedyFns);
     flowFree(c);

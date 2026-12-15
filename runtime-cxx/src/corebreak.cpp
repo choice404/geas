@@ -74,8 +74,9 @@ GeasContractState breakState(const GeasContract* c) {
 
 void remedyDrive(GeasContract* c) {
     if (c->isRemedyActive || c->inThunk > 0 || c->isReclaimed) return;
-    // TODO: a published release hands the pass to whoever claims the row,
-    // and an open transactional episode rolls back before the pass
+    // TODO: a published release hands the pass to whoever claims the row
+    // An open episode rolls back before the pass chooses what is due
+    if (c->state == GEAS_REMEDYING || c->state == GEAS_BROKEN) rollbackOpen(c);
     if (c->state != GEAS_REMEDYING) {
         // A break made inside a body on a contract with no pass to run left
         // only its reclaim behind
@@ -118,7 +119,8 @@ Status breakExplicit(GeasContract* c) {
 void reclaimHeap(GeasContract* c) {
     for (GeasFuture* f = c->futures; f; f = f->next) futureForfeit(f);
     zeroStored(c);
-    // TODO: roll back an open episode and close the store connection here
+    // The rows the episode wrote go before the heap they were read onto
+    storeDetach(c);
     c->heap.freeAll();
     c->vowVals = nullptr;
     c->fns = nullptr;

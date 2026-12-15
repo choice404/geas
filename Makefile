@@ -40,9 +40,11 @@ OUT     := target/geas-out
 # cxx, the C++ engine under runtime-cxx/src, both behind the one C ABI. The
 # C engine's binaries live in target/geas-out as they always have; the C++
 # engine's live in target/geas-out/cxx with its shared library, so the two
-# sets sit side by side. The modules and the C shared library they link
-# against are the same for both. make check runs the C engine; make
-# ENGINE=cxx check runs the gates the C++ engine passes so far, CXX_GATES
+# sets sit side by side. The modules are the same for both: each names
+# libgeasrt.so.0, and under ENGINE=cxx every process finds that name in
+# target/geas-out/cxx first, see ENGINE_RUN. make check runs the C engine;
+# make ENGINE=cxx check runs the gates the C++ engine passes so far,
+# CXX_GATES
 ENGINE ?= c
 ifeq ($(ENGINE),cxx)
 BIN := $(OUT)/cxx
@@ -104,7 +106,7 @@ MODULE_STD := $(OUT)/libstd_user.geas.so
 MODULE_LEDGER := $(OUT)/libledger.geas.so
 MODULE_LIFE := $(OUT)/liblifecycle.geas.so
 MODULE_SVC := $(OUT)/libservice.geas.so
-HOST       := $(OUT)/host
+HOST       := $(BIN)/host
 BIN_DEMO   := $(OUT)/main_demo
 
 # The compiler as a path that still names it from another directory, for the
@@ -212,11 +214,33 @@ $(CXX_SO): $(CXX_VERSIONED)
 	ln -sfn $(RT_SONAME) $@
 
 # The shared library of the engine ENGINE names, the one a Python gate
-# loads through GEAS_RUNTIME_LIB
+# loads through GEAS_RUNTIME_LIB, and the directory it sits in, the one a
+# host links against with -L and finds again through its $$ORIGIN RUNPATH
 ENGINE_SO := $(if $(filter cxx,$(ENGINE)),$(CXX_SO),$(RT_SO))
+ENGINE_LIB := $(if $(filter cxx,$(ENGINE)),$(OUT)/cxx,$(OUT))
+
+# Under ENGINE=cxx every process a gate starts finds libgeasrt.so.0 in
+# target/geas-out/cxx first: a compiled module and a --bin program name the
+# library by its SONAME with a RUNPATH of $$ORIGIN, which LD_LIBRARY_PATH
+# outranks, so a module dlopened by a gate binary and a standalone program
+# both bind to the C++ engine. ENGINE_RUN preloads tests/engine/engine_probe.c,
+# which fails a process at exit unless every libgeasrt it mapped came from
+# that directory; a gate that runs a host or Python over the shared library
+# puts it in front of the command. Under ENGINE=c both are empty
+ENGINE_PROBE_SO := $(OUT)/engine/engine_probe.so
 ifeq ($(ENGINE),cxx)
 export GEAS_RUNTIME_LIB := $(abspath $(CXX_SO))
+export LD_LIBRARY_PATH := $(abspath $(OUT)/cxx)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
+ENGINE_PROBE := $(ENGINE_PROBE_SO)
+ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(OUT)/cxx)
+else
+ENGINE_PROBE :=
+ENGINE_RUN :=
 endif
+
+$(ENGINE_PROBE_SO): tests/engine/engine_probe.c
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -shared tests/engine/engine_probe.c -o $@
 
 runtime: $(RT_SO) $(ENGINE_SO)
 
@@ -419,8 +443,9 @@ module: $(MODULE)
 
 host: $(HOST)
 
-$(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
-	$(CC) $(CFLAGS) -pthread -I runtime/include -I $(OUT) skeleton/host.c -L $(OUT) -lgeasrt \
+$(HOST): skeleton/host.c $(ENGINE_SO) $(HELLO_HEADER)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -pthread -I runtime/include -I $(OUT) skeleton/host.c -L $(ENGINE_LIB) -lgeasrt \
 	    -Wl,-rpath,'$$ORIGIN' -o $(HOST)
 
 # ---- make check, every test once ----
@@ -451,7 +476,14 @@ CXX_GATES := test-wire test-desc-sizes test-attrs
 CXX_GATES += test-runtime test-thread test-iname test-partial test-lang test-std test-header \
     test-requirements test-python smoke test-soname
 CXX_GATES += test-store-unit
+CXX_GATES += test-store test-store-txn test-store-fail test-store-crash test-store-python test-bin
 CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
+
+# The gates whose Python opens the shared library, each run under ENGINE_RUN
+PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
+    test-events-python test-bytes-python test-attrs test-saga-python test-handoff-python \
+    test-course-python test-amend-python test-cart-python test-dispatch-python
+$(PYTHON_ENGINE_GATES): $(ENGINE_PROBE)
 
 ifeq ($(ENGINE),cxx)
 $(CXX_RUN_GATES): $(CXX_SO)
@@ -472,6 +504,9 @@ ENGINE_DIR := $(OUT)/engine
 ENGINE_DIFF_SRC := tests/engine/diff_values.c tests/engine/diff_types.c
 ENGINE_DIFF_DEPS := $(ENGINE_DIFF_SRC) tests/engine/diff.h $(RT_HEADERS)
 ENGINE_DIFF_CASES ?= 3000
+ENGINE_CORE_SRC := tests/engine/diff_core.c tests/engine/diff_coretxn.c
+ENGINE_CORE_ARGS := 600 0
+ENGINE_STORE_ARGS := 2000 instance
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
 check-cxx: test-cxx-link test-engine-diff test-engine-runtime-lib
@@ -507,11 +542,11 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.asan-ub.txt
 	./$(ENGINE_DIR)/diff_values_tsan $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.tsan.txt
 	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.tsan.txt
-	$(CC) $(CFLAGS) -I runtime/include tests/engine/diff_core.c -L $(OUT) -l:$(RT_SONAME) \
+	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_CORE_SRC) -L $(OUT) -l:$(RT_SONAME) \
 	    -pthread -o $(ENGINE_DIR)/diff_core
 	for flavour in asan-ub tsan; do \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/diff_core.c \
+	        -pthread -I runtime/include $(ENGINE_CORE_SRC) \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_core_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
@@ -519,12 +554,17 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_core_$$flavour || exit 1; \
 	done
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core > $(ENGINE_DIR)/core.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_core > $(ENGINE_DIR)/core.cxx.txt
+	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
+	    $(ENGINE_DIR)/core.c > $(ENGINE_DIR)/core.c.txt
+	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
+	    $(ENGINE_DIR)/core.cxx > $(ENGINE_DIR)/core.cxx.txt
 	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.cxx.txt
-	./$(ENGINE_DIR)/diff_core_asan-ub > $(ENGINE_DIR)/core.asan-ub.txt
+	./$(ENGINE_DIR)/diff_core_asan-ub $(ENGINE_CORE_ARGS) $(ENGINE_DIR)/core.asan-ub \
+	    > $(ENGINE_DIR)/core.asan-ub.txt
 	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.asan-ub.txt
-	./$(ENGINE_DIR)/diff_core_tsan > $(ENGINE_DIR)/core.tsan.txt
+	./$(ENGINE_DIR)/diff_core_tsan $(ENGINE_CORE_ARGS) $(ENGINE_DIR)/core.tsan \
+	    > $(ENGINE_DIR)/core.tsan.txt
 	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.tsan.txt
 	./$(ENGINE_DIR)/stress_core_asan-ub
 	./$(ENGINE_DIR)/stress_core_tsan
@@ -540,13 +580,15 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    -ldl -o $(ENGINE_DIR)/diff_store_tsan
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/store.$$run; mkdir -p $(ENGINE_DIR)/store.$$run; done
 	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.c \
-	    > $(ENGINE_DIR)/store.c.txt
+	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.c.txt
 	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.cxx \
-	    > $(ENGINE_DIR)/store.cxx.txt
+	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.cxx.txt
 	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.cxx.txt
-	./$(ENGINE_DIR)/diff_store_asan-ub $(ENGINE_DIR)/store.asan-ub > $(ENGINE_DIR)/store.asan-ub.txt
+	./$(ENGINE_DIR)/diff_store_asan-ub $(ENGINE_DIR)/store.asan-ub $(ENGINE_STORE_ARGS) \
+	    > $(ENGINE_DIR)/store.asan-ub.txt
 	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.asan-ub.txt
-	./$(ENGINE_DIR)/diff_store_tsan $(ENGINE_DIR)/store.tsan > $(ENGINE_DIR)/store.tsan.txt
+	./$(ENGINE_DIR)/diff_store_tsan $(ENGINE_DIR)/store.tsan $(ENGINE_STORE_ARGS) \
+	    > $(ENGINE_DIR)/store.tsan.txt
 	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.tsan.txt
 	@echo "[engine-diff] ok: $(ENGINE_DIFF_CASES) value cases," \
 	    "$$(grep -c '^conform' $(ENGINE_DIR)/diff.c.txt) type tables," \
@@ -555,6 +597,11 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	@echo "[engine-diff] core: $$(grep -c '^case' $(ENGINE_DIR)/core.c.txt) host walks," \
 	    "$$(grep -c '^ *ev' $(ENGINE_DIR)/core.c.txt) events," \
 	    "$$(grep -c '^fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments"
+	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
+	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
+	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \
+	    "$$(awk '/^shop sign/{on=1;next} /^shop break/{on=0} on && / -> /' $(ENGINE_DIR)/store.c.txt | wc -l)" \
+	    "Store calls on an instance"
 
 # A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
 # names, and with the variable unset opens the path as it always has
@@ -618,16 +665,17 @@ test-lsp: $(GEAS) $(GEAS_ASAN)
 test-doc: $(GEAS) $(GEAS_ASAN)
 	GEAS=$(GEAS_ABS) GEAS_ASAN=$(abspath $(GEAS_ASAN)) compiler/tests/run_doc.sh
 
-smoke: $(RT_SO) $(MODULE) $(HOST)
-	./$(HOST)
+smoke: $(ENGINE_SO) $(MODULE) $(HOST) $(ENGINE_PROBE)
+	$(ENGINE_RUN) ./$(HOST)
 
 # The module names its runtime and loads through a host linked against it
-test-soname: $(RT_SO) $(MODULE) $(T)/test_soname.c
-	readelf -d $(RT_VERSIONED) | grep -E '\(SONAME\).*\[libgeasrt\.so\.0\]'
+test-soname: $(ENGINE_SO) $(MODULE) $(T)/test_soname.c $(ENGINE_PROBE)
+	readelf -d $(ENGINE_LIB)/$(RT_SONAME) | grep -E '\(SONAME\).*\[libgeasrt\.so\.0\]'
 	readelf -d $(MODULE) | grep -E '\(NEEDED\).*\[libgeasrt\.so\.0\]'
+	@mkdir -p $(BIN)
 	$(CC) $(CFLAGS) -pthread -I runtime/include $(T)/test_soname.c \
-	    -L $(OUT) -lgeasrt -Wl,-rpath,'$$ORIGIN' -o $(OUT)/test_soname
-	./$(OUT)/test_soname
+	    -L $(ENGINE_LIB) -lgeasrt -Wl,-rpath,'$$ORIGIN' -o $(BIN)/test_soname
+	$(ENGINE_RUN) ./$(BIN)/test_soname
 
 # The leak gate. The runtime compiles straight into the host here so LSan sees
 # every allocation, and -rdynamic exports the geas_* symbols the dlopened
@@ -739,7 +787,7 @@ test-store-stress-tsan: $(BIN)/test_store_stress_tsan $(MODULE_LEDGER)
 # gates already watch its allocations; libgeasrt is the ordinary build.
 test-store-python: $(RT_SO) $(MODULE_LEDGER)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_ledger.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_ledger.py; \
 	else \
 	    echo "[test-store-python] python3 not found, skipping"; \
 	fi
@@ -862,7 +910,7 @@ test-events: $(BIN)/test_events
 	./$(BIN)/test_events
 
 test-events-python: $(RT_SO) $(MODULE_PAY)
-	python3 interop/python/test_events.py
+	$(ENGINE_RUN) python3 interop/python/test_events.py
 
 # The signal gate: delivery latches, the payload is the instance's own copy
 # and the first one wins, a signal is an atom and an after target, its own
@@ -923,7 +971,7 @@ test-saga: $(BIN)/test_saga $(MODULE_SAGA) $(MODULE_DESK)
 # clock, and walks the happy path and a break path with its remedies.
 test-saga-python: $(RT_SO) $(MODULE_SAGA)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_saga.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_saga.py; \
 	else \
 	    echo "[test-saga-python] python3 not found, skipping"; \
 	fi
@@ -933,7 +981,7 @@ test-saga-python: $(RT_SO) $(MODULE_SAGA)
 # saga Fulfilled while a second claim finds nothing
 test-handoff-python: $(RT_SO) $(MODULE_SAGA)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 -B interop/python/test_handoff.py; \
+	    $(ENGINE_RUN) python3 -B interop/python/test_handoff.py; \
 	else \
 	    echo "[test-handoff-python] python3 not found, skipping"; \
 	fi
@@ -998,7 +1046,7 @@ test-store-seam-fault: $(BIN)/test_store_seam_fault store-seam-modules
 # where python3 is not installed.
 test-store-backend-python: $(RT_SO) $(MODULE_COURSE_SAGA) $(MODULE_LEDGER)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 -B interop/python/test_store_backend.py; \
+	    $(ENGINE_RUN) python3 -B interop/python/test_store_backend.py; \
 	else \
 	    echo "[test-store-backend-python] python3 not found, skipping"; \
 	fi
@@ -1045,7 +1093,7 @@ test-cart: $(BIN)/test_cart $(CART_MODULES)
 # parks and claims the Cart, and runs Checkout through a park mid wait.
 test-cart-python: $(RT_SO) $(MODULE_CART)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_cart.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_cart.py; \
 	else \
 	    echo "[test-cart-python] python3 not found, skipping"; \
 	fi
@@ -1070,7 +1118,7 @@ test-dispatch: $(BIN)/test_dispatch $(MODULE_DISPATCH)
 # runs Relay's walks, and reads the latches the values made on the Dispatch.
 test-dispatch-python: $(RT_SO) $(MODULE_DISPATCH)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_dispatch.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_dispatch.py; \
 	else \
 	    echo "[test-dispatch-python] python3 not found, skipping"; \
 	fi
@@ -1135,7 +1183,7 @@ test-amend-saga: $(BIN)/test_amend_saga amend-saga-modules
 # runtime that resumes the course where it waited.
 test-course-python: $(RT_SO) $(MODULE_COURSE_SAGA)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_course.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_course.py; \
 	else \
 	    echo "[test-course-python] python3 not found, skipping"; \
 	fi
@@ -1145,7 +1193,7 @@ test-course-python: $(RT_SO) $(MODULE_COURSE_SAGA)
 # amends the row, restarts the course, and finishes the saga.
 test-amend-python: amend-saga-modules
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_amend.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_amend.py; \
 	else \
 	    echo "[test-amend-python] python3 not found, skipping"; \
 	fi
@@ -1253,8 +1301,8 @@ tsan-process: $(BIN)/test_process_tsan $(OUT)/libsteps.geas.so
 	./$(BIN)/test_process_tsan
 
 # The dusk demos over the modules built here, see the top of the script
-test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
-	GEAS_PREBUILT=1 interop/dusk/run_demo.sh
+test-dusk: $(GEAS) $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
+	GEAS_PREBUILT=1 GEAS_LIB_DIR=$(abspath $(ENGINE_LIB)) interop/dusk/run_demo.sh
 
 # The Python interop gate: the ctypes package in interop/python/geas/ drives
 # the payment walk and the by reference protocol with no C written and no
@@ -1265,9 +1313,9 @@ test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
 # by the C tsan gate.
 test-python: $(RT_SO) $(MODULE) $(MODULE_PAY)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 interop/python/demo_payment.py && \
-	    python3 interop/python/test_future.py && \
-	    python3 interop/python/test_cancel.py; \
+	    $(ENGINE_RUN) python3 interop/python/demo_payment.py && \
+	    $(ENGINE_RUN) python3 interop/python/test_future.py && \
+	    $(ENGINE_RUN) python3 interop/python/test_cancel.py; \
 	else \
 	    echo "[test-python] python3 not found, skipping"; \
 	fi
@@ -1276,10 +1324,10 @@ test-python: $(RT_SO) $(MODULE) $(MODULE_PAY)
 # both exits the grammar promises are asserted from the shell. Three args on
 # the Ok path exit 3, the word fail takes the Err path, which must exit 1
 # and carry the rendered payload on stderr while stdout stays silent.
-test-bin: $(BIN_DEMO)
-	./$(BIN_DEMO) a b c; test $$? -eq 3
-	./$(BIN_DEMO); test $$? -eq 0
-	./$(BIN_DEMO) x fail y >$(OUT)/main_demo.out 2>$(OUT)/main_demo.err; \
+test-bin: $(BIN_DEMO) $(ENGINE_SO) $(ENGINE_PROBE)
+	$(ENGINE_RUN) ./$(BIN_DEMO) a b c; test $$? -eq 3
+	$(ENGINE_RUN) ./$(BIN_DEMO); test $$? -eq 0
+	$(ENGINE_RUN) ./$(BIN_DEMO) x fail y >$(OUT)/main_demo.out 2>$(OUT)/main_demo.err; \
 	    code=$$?; test $$code -eq 1 \
 	    && grep -q 'asked to fail' $(OUT)/main_demo.err \
 	    && test ! -s $(OUT)/main_demo.out
@@ -1297,7 +1345,7 @@ test-bytes: $(BIN)/test_bytes $(OUT)/libblob.geas.so
 	./$(BIN)/test_bytes
 
 test-bytes-python: $(RT_SO) $(OUT)/libblob.geas.so
-	python3 interop/python/test_bytes.py
+	$(ENGINE_RUN) python3 interop/python/test_bytes.py
 
 # Declared settings before and after sign, with a second build of the same shape
 ATTRS_DIR := $(OUT)/attrs
@@ -1316,7 +1364,7 @@ $(OUT)/libjobstep_changed.geas.so: $(ATTRS_DIR)/jobstep_changed.geas $(ATTRS_DIR
 
 test-attrs: $(BIN)/test_attrs $(OUT)/libjobstep.geas.so $(OUT)/libjobstep_changed.geas.so
 	./$(BIN)/test_attrs
-	python3 interop/python/test_attrs.py
+	$(ENGINE_RUN) python3 interop/python/test_attrs.py
 
 # Written policies, a full byte index table, and the structural default
 # through 255 items, compiled and driven by a C host under ASan

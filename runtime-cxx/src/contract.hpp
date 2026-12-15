@@ -21,6 +21,8 @@
 #include "status.hpp"
 #include "sync.hpp"
 
+struct GeasStore;
+
 namespace geas::rt {
 struct Binding;
 struct EventNode;
@@ -127,6 +129,13 @@ struct GeasContract {
 
     // Ref write back callbacks running with the lock released
     uint32_t writeBacks;
+
+    // The store connection a schema bearing contract opens at sign and
+    // closes at reclaim, nullptr for one with no schema, and one TXN_* fate
+    // per descriptor subcontract, plain heap that outlives a reclaim. Both
+    // under the instance lock, so the connection stays single threaded
+    GeasStore* store;
+    uint8_t* subTxn;
 };
 
 namespace geas::rt {

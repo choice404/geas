@@ -55,9 +55,7 @@ struct StoreSchemes {
 Status storeSchemesInit(StoreSchemes& schemes);
 void storeSchemesFree(StoreSchemes& schemes);
 
-// The scheme table of rt. TODO: the core defines this as &rt.schemes once
-// the field lands; until then storeseam.cpp answers a weak definition over a
-// table of its own keyed by the runtime's address
+// The scheme table of rt, the field GeasRuntime carries, runtime.cpp
 StoreSchemes* runtimeSchemes(GeasRuntime& rt);
 
 // ---- the seam, storeseam.cpp ----

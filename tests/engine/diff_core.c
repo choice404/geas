@@ -6,10 +6,11 @@
  * the host and from a body, free, and every partial and state read. An event
  * hook prints every event and tries the calls a hook may not make. One host
  * thread and one worker, so the walk is fixed; run against each engine, the
- * two outputs must be identical.
+ * two outputs must be identical. Given a directory, the store backed walk
+ * of diff_coretxn.c follows, its files under that directory.
  *
- *   diff_core [cases] [seed] */
-#include <geas/geas.h>
+ *   diff_core [cases] [seed] [dir] */
+#include "diff_core.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -43,6 +44,10 @@ static volatile int g_mode;
 static int g_nested;
 static int64_t g_user_tags[MAX_CONTRACTS * MAX_PLEDGES];
 static const char* const k_sub_names[MAX_SUBS] = { "SubA", NULL, "SubC" };
+
+GeasRuntime* dc_runtime(void) {
+    return g_rt;
+}
 
 static uint64_t next_rand(void) {
     g_state ^= g_state >> 12;
@@ -487,7 +492,8 @@ static void null_probes(void) {
 
 int main(int argc, char** argv) {
     uint32_t cases = argc > 1 ? (uint32_t)strtoul(argv[1], NULL, 10) : 600;
-    if (argc > 2) g_state ^= strtoull(argv[2], NULL, 10);
+    uint64_t seed = argc > 2 ? strtoull(argv[2], NULL, 10) : 0;
+    g_state ^= seed;
     GeasRuntimeConfig cfg = { .max_threads = 1 };
     if (geas_runtime_init(&cfg, &g_rt) != GEAS_OK) return 2;
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
@@ -495,6 +501,7 @@ int main(int argc, char** argv) {
     g_nshapes = 4 + below(MAX_CONTRACTS - 3);
     for (uint32_t k = 0; k < g_nshapes; k++) gen_shape(k);
     bind_shapes();
+    if (argc > 3) dct_register(argv[3], seed);
     GeasStatus frozen = geas_runtime_freeze(g_rt);
     printf("freeze %d bind after %d\n", frozen, geas_pledge_bind(g_rt, "Core0.p0", core_body));
     null_probes();
@@ -509,6 +516,7 @@ int main(int argc, char** argv) {
             g_nlive = 0;
         }
     }
+    dct_run(cases / 3);
     geas_runtime_shutdown(g_rt);
     printf("done\n");
     return 0;

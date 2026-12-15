@@ -4,8 +4,6 @@
 // knows which backend holds its rows. A registration copies the table in
 // under the runtime lock while the runtime is not frozen, and an open reads
 // the scheme table under a leaf lock held only to copy one entry
-#include <pthread.h>
-
 #include <cstdlib>
 #include <cstring>
 
@@ -96,40 +94,7 @@ Status schemeAdd(StoreSchemes& schemes, const StoreScheme& entry) {
     return schemes.entries.push(entry);
 }
 
-// ---- the scheme tables until the runtime carries its own ----
-
-// TODO: drop with the weak runtimeSchemes once GeasRuntime holds the field.
-// One table per runtime address, never freed, so a runtime shut down and a
-// new one at the same address share a table
-struct SchemesSlot {
-    GeasRuntime* rt;
-    StoreSchemes* schemes;
-};
-
-pthread_mutex_t g_slotsMu = PTHREAD_MUTEX_INITIALIZER;
-Buf<SchemesSlot> g_slots;
-
-StoreSchemes* slotFor(GeasRuntime* rt) {
-    for (const SchemesSlot& slot : g_slots) {
-        if (slot.rt == rt) return slot.schemes;
-    }
-    auto* schemes = allocZeroed<StoreSchemes>();
-    if (!schemes) return nullptr;
-    if (storeSchemesInit(*schemes) != Status::Ok || g_slots.push({rt, schemes}) != Status::Ok) {
-        free(schemes);
-        return nullptr;
-    }
-    return schemes;
-}
-
 }  // namespace
-
-__attribute__((weak)) StoreSchemes* runtimeSchemes(GeasRuntime& rt) {
-    pthread_mutex_lock(&g_slotsMu);
-    StoreSchemes* schemes = slotFor(&rt);
-    pthread_mutex_unlock(&g_slotsMu);
-    return schemes;
-}
 
 // ---- the scheme table ----
 

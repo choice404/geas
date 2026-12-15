@@ -16,14 +16,8 @@
 // handoff (7):
 //   geas_contract_release geas_contract_set_autopark geas_instance_claim geas_instance_park
 //   geas_instance_park_v geas_instance_resume geas_instance_resume_v
-// store on an instance (14), each a shim over its store half in store.hpp:
-//   geas_store_agg_any geas_store_count_any geas_store_count_where geas_store_delete
-//   geas_store_find geas_store_insert geas_store_query_eq geas_store_query_ordered
-//   geas_store_query_page geas_store_query_where geas_store_select geas_store_sum_any
-//   geas_store_sum_where geas_store_update
 
 #include <geas/geas.h>
-#include <geas/geas_store.h>
 
 #include "status.hpp"
 
@@ -126,77 +120,5 @@ GEAS_EXPORT GeasStatus geas_instance_resume(GeasRuntime*, const char*, const cha
 }
 
 GEAS_EXPORT GeasStatus geas_instance_resume_v(GeasRuntime*, const GeasValue*, const GeasValue*, uint64_t, GeasContract**) {
-    return GEAS_ERR_STATE;
-}
-
-// ---- store ----
-
-// Store half ready: storeAggAny
-GEAS_EXPORT GeasStatus geas_store_agg_any(GeasContract*, const GeasSchemaDesc*, uint32_t, uint32_t, const GeasStoreTerm*, const uint32_t*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeCountAny
-GEAS_EXPORT GeasStatus geas_store_count_any(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, const uint32_t*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeCountWhere
-GEAS_EXPORT GeasStatus geas_store_count_where(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeDelete
-GEAS_EXPORT GeasStatus geas_store_delete(GeasContract*, const GeasSchemaDesc*, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeFind
-GEAS_EXPORT GeasStatus geas_store_find(GeasContract*, const GeasSchemaDesc*, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeInsert
-GEAS_EXPORT GeasStatus geas_store_insert(GeasContract*, const GeasSchemaDesc*, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeQueryEq
-GEAS_EXPORT GeasStatus geas_store_query_eq(GeasContract*, const GeasSchemaDesc*, uint32_t, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeQueryOrdered
-GEAS_EXPORT GeasStatus geas_store_query_ordered(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, uint32_t, uint32_t, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeQueryPage
-GEAS_EXPORT GeasStatus geas_store_query_page(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, uint32_t, uint32_t, uint32_t, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeQueryWhere
-GEAS_EXPORT GeasStatus geas_store_query_where(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeSumAny
-GEAS_EXPORT GeasStatus geas_store_sum_any(GeasContract*, const GeasSchemaDesc*, uint32_t, const GeasStoreTerm*, const uint32_t*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeSumWhere
-GEAS_EXPORT GeasStatus geas_store_sum_where(GeasContract*, const GeasSchemaDesc*, uint32_t, const GeasStoreTerm*, uint32_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeUpdate
-GEAS_EXPORT GeasStatus geas_store_update(GeasContract*, const GeasSchemaDesc*, const GeasValue*, const GeasValue*, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// Store half ready: storeSelect
-GEAS_EXPORT GeasStatus geas_store_select(GeasContract*, const GeasSchemaDesc*, const GeasStoreTerm*, const uint32_t*, uint32_t, uint32_t, uint32_t, const GeasValue*, GeasValue*) {
     return GEAS_ERR_STATE;
 }

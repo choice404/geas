@@ -18,6 +18,7 @@
 #include "buf.hpp"
 #include "iname.hpp"
 #include "status.hpp"
+#include "store.hpp"
 #include "sync.hpp"
 
 namespace geas::rt {
@@ -80,6 +81,9 @@ struct GeasRuntime {
     uint32_t isShuttingDown;
 
     // TODO: the ticker thread and its leaf pair arrive with the clock work
+
+    // The registered store schemes under a leaf lock of their own
+    geas::rt::StoreSchemes schemes;
 };
 
 namespace geas::rt {

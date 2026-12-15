@@ -40,7 +40,7 @@ inline constexpr int errorMethodNotFound = -32601;
 inline constexpr int errorInvalidParams = -32602;
 inline constexpr int errorNotInitialized = -32002;
 
-inline constexpr std::string_view serverVersion = "1.15.0";
+inline constexpr std::string_view serverVersion = "1.16.0";
 
 // One open document, its local path when its URI is a file one
 struct Document {

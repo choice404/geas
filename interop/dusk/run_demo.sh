@@ -31,9 +31,12 @@ if [ "${GEAS_PREBUILT:-0}" != "1" ]; then
 fi
 
 # The link resolves -l:libgeasrt.so.0 through LIBRARY_PATH and the loader
-# finds the same file through LD_LIBRARY_PATH
-export LIBRARY_PATH="$OUT${LIBRARY_PATH:+:$LIBRARY_PATH}"
-export LD_LIBRARY_PATH="$OUT${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# finds the same file through LD_LIBRARY_PATH. GEAS_LIB_DIR names the
+# directory of the engine to link, target/geas-out unless make test-dusk
+# sets it, target/geas-out/cxx under ENGINE=cxx
+LIB_DIR="${GEAS_LIB_DIR:-$OUT}"
+export LIBRARY_PATH="$LIB_DIR${LIBRARY_PATH:+:$LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export GEAS_OUT="$OUT"
 
 dusk build interop/dusk/demo_saga.dusk

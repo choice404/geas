@@ -86,12 +86,4 @@ Status runAttempts(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* f
     }
 }
 
-Status episodeBefore(GeasContract*, uint32_t) {
-    return Status::Ok;
-}
-
-Status episodeAfter(GeasContract*, uint32_t, Status st, const GeasValue*) {
-    return st;
-}
-
 }  // namespace geas::rt
