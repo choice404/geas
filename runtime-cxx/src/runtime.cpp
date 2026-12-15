@@ -1,14 +1,17 @@
-// The runtime's registry and its arena teardown. The pool, the ticker, and
-// shutdown's order of joins are the core's, see README.md
+// The runtime's registry, its bring up, and the ordered shutdown. The pool
+// lives in pool.cpp and the bindings in bind.cpp
 #include "runtime.hpp"
 
 #include <dlfcn.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
 #include "clock.hpp"
 #include "contract.hpp"
+#include "core.hpp"
+#include "events.hpp"
 #include "owned.hpp"
 
 namespace geas::rt {
@@ -20,17 +23,18 @@ const GeasContractDesc* findDesc(const GeasRuntime& rt, const char* name) {
     return nullptr;
 }
 
-// TODO: the bindings table arrives with geas_pledge_bind
-GeasPledgeFn findBinding(const GeasRuntime&, const void*) {
-    return nullptr;
-}
-
 int64_t runtimeNow(GeasRuntime& rt) {
     rt.lock.lock();
     GeasClockFn fn = rt.nowFn;
     void* user = rt.clockUser;
     rt.lock.unlock();
     return fn ? fn(user) : realtimeMs();
+}
+
+void setEventHook(GeasRuntime& rt, GeasEventFn fn, void* user) {
+    Guard guard(rt.lock);
+    rt.eventUser = user;
+    __atomic_store_n(&rt.eventFn, fn, __ATOMIC_RELEASE);
 }
 
 Result<GeasRuntime*> runtimeCreate(uint32_t nworkers) {
@@ -41,11 +45,17 @@ Result<GeasRuntime*> runtimeCreate(uint32_t nworkers) {
         return Fail(Status::OOM);
     }
     rt->nworkers = nworkers;
+    Status st = poolStart(*rt);
+    if (st != Status::Ok) {
+        rt->lock.destroy();
+        free(rt);
+        return Fail(st);
+    }
     return rt;
 }
 
 // Every instance with its heap, then the descriptor copies and the iname
-// table, then the modules in the order they loaded
+// table, then the modules in the order they loaded. The pool is joined
 void runtimeFree(GeasRuntime* rt) {
     for (GeasContract* c : rt->instances) instanceFree(c);
     rt->instances.freeAll();
@@ -54,8 +64,41 @@ void runtimeFree(GeasRuntime* rt) {
     rt->inames.freeAll();
     for (void* handle : rt->modules) dlclose(handle);
     rt->modules.freeAll();
+    rt->bindings.freeAll();
+    rt->qcv.destroy();
+    rt->qmu.destroy();
     rt->lock.destroy();
     free(rt);
+}
+
+namespace {
+
+// Every retry wait wakes to read the flag; cancelMu is a leaf, so it is
+// taken under the runtime lock
+void wakeRetryWaits(GeasRuntime& rt) {
+    Guard guard(rt.lock);
+    for (GeasContract* c : rt.instances) {
+        Guard cancel(c->cancelMu);
+        c->cancelCv.broadcast();
+    }
+}
+
+}  // namespace
+
+// The flag first, so a body polling it lets its instance go, then the
+// waits, the pool, and only then the single threaded teardown
+void runtimeShutdown(GeasRuntime* rt) {
+    if (threadBusy() || inWriteBack()) {
+        fprintf(stderr, "[libgeasrt] geas_runtime_shutdown refused: called from a body, a "
+                        "hook, a write back, the ticker, or a thread holding an instance "
+                        "lock\n");
+        return;
+    }
+    __atomic_store_n(&rt->isShuttingDown, 1, __ATOMIC_RELEASE);
+    wakeRetryWaits(*rt);
+    // TODO: stop and join the ticker here, before the pool
+    poolStop(*rt);
+    runtimeFree(rt);
 }
 
 }  // namespace geas::rt

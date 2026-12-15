@@ -26,8 +26,14 @@ engines and compares the text byte for byte: thousands of seeded random value
 trees through the builders, the wire codec, the deep copy, equality, and the
 renderer, then hundreds of contracts with random type tables signed with
 conforming and faulty vows, and slot tables the registrar holds to the
-smallest value rules. The same run links the C++ engine whole under ASan with
-UBSan and under TSan.
+smallest value rules. `tests/engine/diff_store` walks the store surface the
+same way: keyed rows, raw queries, transactions, and refusals over random
+schemas, park rows written, read, and taken, an older park table brought
+forward, the 1.0.0 fixture read, the scheme rules, and a recording backend
+that prints every statement it is handed, then every file dumped through
+SQLite itself with the park generation aside. Its `instance` argument adds
+the Store calls an instance makes. The same run links the C++ engine whole
+under ASan with UBSan and under TSan.
 
 ## Rules of the code
 
@@ -83,7 +89,7 @@ of order.
 | `runtime.hpp` `runtime.cpp` | `GeasRuntime`: registry done, pool, ticker, bindings, event hook to add below its marked line | core |
 | `contract.hpp` `contract.cpp` | `GeasContract`: arena sign, break, free done; latches, flow, futures, events, course to add below its marked line | core |
 | `future.hpp` | `GeasFuture` skeleton | core |
-| `store.hpp`, then `storeseam.cpp` `storesqlite.cpp` `abi_store.cpp` | `GeasStore`, the seam, SQLite, the park row | store |
+| `store.hpp` `storeinst.hpp` `storeseam.cpp` `storecalls.cpp` `storecore.cpp` `storeschema.cpp` `storesqlite.cpp` `storepark.cpp` `storesql.cpp` `storeops.cpp` `storeagg.cpp` `abi_store.cpp` | `GeasStore`, the seam and the scheme table, SQLite, the park row, the SQL text, and the store half of every Store call an instance makes | store |
 | `abi_pending.cpp` | every public symbol not yet carried, answering `GEAS_ERR_STATE` or a zero value | whoever lands one deletes it there |
 
 The core and the store each add fields only below the marked line of the

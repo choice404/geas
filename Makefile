@@ -448,6 +448,9 @@ all: check
 # The gates the C++ engine passes, each one that touches only what the engine
 # carries so far; the list grows as the engine does
 CXX_GATES := test-wire test-desc-sizes test-attrs
+CXX_GATES += test-runtime test-thread test-iname test-partial test-lang test-std test-header \
+    test-requirements test-python smoke test-soname
+CXX_GATES += test-store-unit
 CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
 
 ifeq ($(ENGINE),cxx)
@@ -504,9 +507,54 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.asan-ub.txt
 	./$(ENGINE_DIR)/diff_values_tsan $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.tsan.txt
 	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.tsan.txt
+	$(CC) $(CFLAGS) -I runtime/include tests/engine/diff_core.c -L $(OUT) -l:$(RT_SONAME) \
+	    -pthread -o $(ENGINE_DIR)/diff_core
+	for flavour in asan-ub tsan; do \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include tests/engine/diff_core.c \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_core_$$flavour || exit 1; \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include tests/engine/stress_core.c \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_core_$$flavour || exit 1; \
+	done
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core > $(ENGINE_DIR)/core.c.txt
+	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_core > $(ENGINE_DIR)/core.cxx.txt
+	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.cxx.txt
+	./$(ENGINE_DIR)/diff_core_asan-ub > $(ENGINE_DIR)/core.asan-ub.txt
+	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.asan-ub.txt
+	./$(ENGINE_DIR)/diff_core_tsan > $(ENGINE_DIR)/core.tsan.txt
+	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.tsan.txt
+	./$(ENGINE_DIR)/stress_core_asan-ub
+	./$(ENGINE_DIR)/stress_core_tsan
+	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party tests/engine/diff_store.c \
+	    tests/engine/diff_storeinst.c -L $(OUT) -l:$(RT_SONAME) -pthread -o $(ENGINE_DIR)/diff_store
+	$(CC) $(CFLAGS) $(RT_FLAGS_asan-ub) -pthread -I runtime/include -I runtime/third_party \
+	    tests/engine/diff_store.c tests/engine/diff_storeinst.c \
+	    -Wl,--whole-archive $(call cxx_archive,asan-ub) -Wl,--no-whole-archive $(SQLITE_OBJ) \
+	    -ldl -o $(ENGINE_DIR)/diff_store_asan-ub
+	$(CC) $(CFLAGS) $(RT_FLAGS_tsan) -pthread -I runtime/include -I runtime/third_party \
+	    tests/engine/diff_store.c tests/engine/diff_storeinst.c \
+	    -Wl,--whole-archive $(call cxx_archive,tsan) -Wl,--no-whole-archive $(SQLITE_OBJ) \
+	    -ldl -o $(ENGINE_DIR)/diff_store_tsan
+	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/store.$$run; mkdir -p $(ENGINE_DIR)/store.$$run; done
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.c \
+	    > $(ENGINE_DIR)/store.c.txt
+	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.cxx \
+	    > $(ENGINE_DIR)/store.cxx.txt
+	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.cxx.txt
+	./$(ENGINE_DIR)/diff_store_asan-ub $(ENGINE_DIR)/store.asan-ub > $(ENGINE_DIR)/store.asan-ub.txt
+	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.asan-ub.txt
+	./$(ENGINE_DIR)/diff_store_tsan $(ENGINE_DIR)/store.tsan > $(ENGINE_DIR)/store.tsan.txt
+	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.tsan.txt
 	@echo "[engine-diff] ok: $(ENGINE_DIFF_CASES) value cases," \
 	    "$$(grep -c '^conform' $(ENGINE_DIR)/diff.c.txt) type tables," \
-	    "$$(grep -c '^slots' $(ENGINE_DIR)/diff.c.txt) slot tables"
+	    "$$(grep -c '^slots' $(ENGINE_DIR)/diff.c.txt) slot tables," \
+	    "$$(wc -l < $(ENGINE_DIR)/store.c.txt) store lines"
+	@echo "[engine-diff] core: $$(grep -c '^case' $(ENGINE_DIR)/core.c.txt) host walks," \
+	    "$$(grep -c '^ *ev' $(ENGINE_DIR)/core.c.txt) events," \
+	    "$$(grep -c '^fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments"
 
 # A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
 # names, and with the variable unset opens the path as it always has

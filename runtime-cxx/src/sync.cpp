@@ -65,9 +65,12 @@ bool Mutex::tryLock() {
     return true;
 }
 
+// The rank is read before the release, since the last holder of a lock may
+// free the memory it lives in the moment it is let go
 void Mutex::unlock() {
+    LockRank rank = rank_;
     pthread_mutex_unlock(&mu_);
-    rankRelease(rank_);
+    rankRelease(rank);
 }
 
 Status RecursiveMutex::init(LockRank rank) {
@@ -96,8 +99,9 @@ bool RecursiveMutex::tryLock() {
 }
 
 void RecursiveMutex::unlock() {
+    LockRank rank = rank_;
     pthread_mutex_unlock(&mu_);
-    rankRelease(rank_);
+    rankRelease(rank);
 }
 
 Status CondVar::init() {

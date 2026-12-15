@@ -1,16 +1,17 @@
-// The arena lifecycle of an instance: sign over vows, break, free, and the
-// reads that need no tick. Sign resolves under the runtime lock alone, builds
-// with no lock held but the fresh instance's own, and publishes under the
+// The lifecycle of an instance: sign, break, free, and the state read. Sign
+// resolves under the runtime lock alone, builds with no lock held but the
+// fresh instance's own, and publishes under the instance lock above the
 // runtime lock, so the edge stays instance above runtime and never the
-// reverse. The workflow, the events, the store, and the course hang their
-// parts here as the core grows them, see README.md
+// reverse. The workflow, the store, and the course hang their parts here as
+// the core grows them, see core.hpp
 #include "contract.hpp"
 
 #include <cstdlib>
 #include <cstring>
 
-#include "conform.hpp"
+#include "core.hpp"
 #include "desc.hpp"
+#include "future.hpp"
 #include "owned.hpp"
 #include "runtime.hpp"
 #include "values.hpp"
@@ -18,55 +19,6 @@
 namespace geas::rt {
 
 namespace {
-
-const GeasVowDesc* findVowDesc(const GeasContractDesc& d, const char* name) {
-    for (uint32_t i = 0; i < d.nvows; i++) {
-        if (strcmp(d.vows[i].name, name) == 0) return &d.vows[i];
-    }
-    return nullptr;
-}
-
-// A vow is a value locked at sign; an instance handle is neither
-Status copyVowValue(GeasContract* c, const GeasValue& src, GeasValue& dst) {
-    if (src.ty == GEAS_TY_INSTANCE) return Status::Type;
-    return deepCopy(c, src, dst);
-}
-
-Status bindOverrides(GeasContract* c, const GeasVowBinding* vows, size_t nvows, uint8_t* bound) {
-    const GeasContractDesc& d = *c->desc;
-    for (size_t i = 0; i < nvows; i++) {
-        if (!vows[i].name) return Status::Name;
-        const GeasVowDesc* vd = findVowDesc(d, vows[i].name);
-        if (!vd) return Status::Name;
-        if (vows[i].value.ty != vd->ty) return Status::Type;
-        size_t slot = static_cast<size_t>(vd - d.vows);
-        Status st = copyVowValue(c, vows[i].value, c->vowVals[slot]);
-        if (st != Status::Ok) return st;
-        bound[slot] = 1;
-    }
-    return Status::Ok;
-}
-
-// The overrides first, a default for every vow left, then every vow held to
-// its declared type in the copy the instance keeps
-Status bindVows(GeasContract* c, const GeasVowBinding* vows, size_t nvows) {
-    const GeasContractDesc& d = *c->desc;
-    if (d.nvows == 0) return nvows == 0 ? Status::Ok : Status::Name;
-    uint64_t bytes = static_cast<uint64_t>(d.nvows) * sizeof(GeasValue);
-    c->vowVals = reinterpret_cast<GeasValue*>(instanceBytes(c, bytes));
-    if (!c->vowVals) return Status::OOM;
-    memset(static_cast<void*>(c->vowVals), 0, static_cast<size_t>(bytes));
-    Owned<uint8_t> bound(static_cast<uint8_t*>(calloc(d.nvows, 1)));
-    if (!bound) return Status::OOM;
-    Status st = bindOverrides(c, vows, nvows, bound.get());
-    for (uint32_t j = 0; st == Status::Ok && j < d.nvows; j++) {
-        if (bound[j]) continue;
-        if (!d.vows[j].has_default) st = Status::Unbound;
-        else st = copyVowValue(c, d.vows[j].default_value, c->vowVals[j]);
-    }
-    for (uint32_t j = 0; st == Status::Ok && j < d.nvows; j++) st = checkVow(d, j, c->vowVals[j]);
-    return st;
-}
 
 // One fn per pledge: the host binding, then the compiled body, then a
 // foreign symbol; a signal keeps a nullptr slot nothing calls
@@ -103,7 +55,14 @@ struct Resolved {
     const GeasContractDesc* desc;
     GeasPledgeFn* fns;
     GeasPledgeFn* remedyFns;
+    Binding* bindings;
 };
+
+void resolvedFree(Resolved& r) {
+    free(r.fns);
+    free(r.remedyFns);
+    free(r.bindings);
+}
 
 // Phase one, under the runtime lock alone
 Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expectedHash) {
@@ -112,18 +71,37 @@ Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expec
     if (expectedHash != 0 && expectedHash != d->shape_hash) return Fail(Status::Version);
     Status st = validateWorkflow(*d);
     if (st != Status::Ok) return Fail(st);
+    Resolved r{d, nullptr, nullptr, nullptr};
     Result<GeasPledgeFn*> fns = resolveDispatch(rt, *d);
-    if (!fns) return Fail(fns.error());
-    Result<GeasPledgeFn*> remedyFns = resolveRemedies(rt, *d);
-    if (!remedyFns) {
-        free(*fns);
-        return Fail(remedyFns.error());
+    Result<GeasPledgeFn*> remedyFns = fns ? resolveRemedies(rt, *d) : Fail(fns.error());
+    Result<Binding*> bindings = remedyFns ? snapshotBindings(rt) : Fail(remedyFns.error());
+    if (fns) r.fns = *fns;
+    if (remedyFns) r.remedyFns = *remedyFns;
+    if (bindings) r.bindings = *bindings;
+    if (bindings) return r;
+    resolvedFree(r);
+    return Fail(bindings.error());
+}
+
+Result<GeasContract*> instanceNew(GeasRuntime& rt, Resolved& r) {
+    auto* c = allocZeroed<GeasContract>();
+    if (!c || c->mu.init(LockRank::Instance) != Status::Ok) {
+        free(c);
+        resolvedFree(r);
+        return Fail(Status::OOM);
     }
-    return Resolved{d, *fns, *remedyFns};
+    c->rt = &rt;
+    c->desc = r.desc;
+    c->remedyFns = r.remedyFns;
+    c->bindings = r.bindings;
+    r.remedyFns = nullptr;
+    r.bindings = nullptr;
+    return c;
 }
 
 // Phase two, on an instance nothing else can reach yet
-Status buildInstance(GeasContract* c, GeasPledgeFn* fns, const GeasVowBinding* vows, size_t nvows) {
+Status buildInstance(GeasContract* c, const GeasPledgeFn* fns, const GeasVowBinding* vows,
+                     size_t nvows) {
     const GeasContractDesc& d = *c->desc;
     if (d.npledges > 0) {
         size_t bytes = d.npledges * sizeof(GeasPledgeFn);
@@ -133,14 +111,17 @@ Status buildInstance(GeasContract* c, GeasPledgeFn* fns, const GeasVowBinding* v
     }
     Status st = bindVows(c, vows, nvows);
     if (st != Status::Ok) return st;
-    // A store connection and a course are the core's to open and start
-    if (d.nschemas > 0 || d.course_fn) return Status::State;
-    return Status::Ok;
+    // TODO: the store opens its connection and reconciles the schemas here
+    st = signGate(d);
+    if (st != Status::Ok) return st;
+    return flowInit(c);
 }
 
-// Phase three, the stamps and the publish
-Status publishInstance(GeasRuntime& rt, GeasContract* c) {
+// Phase three, the stamps and the publish. The sign's own event goes out at
+// the outermost release, a body's sign after the body lets go
+Status publishInstance(GeasRuntime& rt, GeasContract* c, bool isBodyOwned) {
     int64_t now = runtimeNow(rt);
+    c->isBodyOwned = isBodyOwned ? 1 : 0;
     c->state = GEAS_SIGNED;
     c->shapeHash = c->desc->shape_hash;
     c->signedAt = now / 1000;
@@ -150,42 +131,28 @@ Status publishInstance(GeasRuntime& rt, GeasContract* c) {
     c->slot = rt.instances.size();
     Status st = rt.instances.push(c);
     rt.lock.unlock();
+    if (st == Status::Ok) emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, GEAS_UNSIGNED);
+    // TODO: a course starts here
     unlockInstance(c);
     return st;
 }
 
 }  // namespace
 
-void lockInstance(GeasContract* c) {
-    c->mu.lock();
-}
-
-void unlockInstance(GeasContract* c) {
-    c->mu.unlock();
-}
-
 Status contractSign(GeasRuntime& rt, const char* name, const GeasVowBinding* vows,
                     size_t nvows, uint64_t expectedHash, GeasContract** out) {
+    // Read before the build takes the fresh instance's lock, which would count
+    bool isBodyOwned = inBodyHere();
     rt.lock.lock();
     Result<Resolved> resolved = resolveLocked(rt, name, expectedHash);
     rt.lock.unlock();
     if (!resolved) return resolved.error();
     Owned<GeasPledgeFn> fns(resolved->fns);
-    auto* c = allocZeroed<GeasContract>();
-    if (!c) {
-        free(resolved->remedyFns);
-        return Status::OOM;
-    }
-    if (c->mu.init(LockRank::Instance) != Status::Ok) {
-        free(resolved->remedyFns);
-        free(c);
-        return Status::OOM;
-    }
-    c->rt = &rt;
-    c->desc = resolved->desc;
-    c->remedyFns = resolved->remedyFns;
+    Result<GeasContract*> made = instanceNew(rt, *resolved);
+    if (!made) return made.error();
+    GeasContract* c = *made;
     Status st = buildInstance(c, fns.get(), vows, nvows);
-    if (st == Status::Ok) st = publishInstance(rt, c);
+    if (st == Status::Ok) st = publishInstance(rt, c, isBodyOwned);
     if (st != Status::Ok) {
         instanceFree(c);
         return st;
@@ -194,50 +161,95 @@ Status contractSign(GeasRuntime& rt, const char* name, const GeasVowBinding* vow
     return Status::Ok;
 }
 
-// No pledge latched, so no remedy is due and Signed or Partial breaks
-// straight to Broken; the heap goes and the vow pointers with it
+// A hook, a body, or a write back meeting another delivery is refused before
+// anything is published; a host thread goes on and waits the delivery out.
+// The departure from breakCallers is this call's last write to the instance
 Status contractBreak(GeasContract* c) {
-    InstanceGuard guard(c);
-    if (c->state == GEAS_UNSIGNED) return Status::State;
-    c->heap.freeAll();
-    c->vowVals = nullptr;
-    c->fns = nullptr;
-    c->isReclaimed = 1;
-    c->state = GEAS_BROKEN;
+    if (eventsBlocked(c) && !hostMayWait()) return Status::State;
+    __atomic_add_fetch(&c->breakCallers, 1, __ATOMIC_SEQ_CST);
+    publishCancel(c, CancelBreak);
+    lockInstance(c);
+    awaitDelivery(c, Await::All);
+    Status st = Status::Ok;
+    // A delivery under way carries a break accepted before its reservation.
+    // TODO: a released instance refuses the break and withdraws its bit
+    if (eventsBlocked(c)) st = Status::Ok;
+    else if (c->state == GEAS_UNSIGNED) st = Status::State;
+    else st = breakExplicit(c);
+    auto deferred = static_cast<Status>(
+        __atomic_exchange_n(&c->eventCancelStatus, static_cast<int32_t>(GEAS_OK), __ATOMIC_SEQ_CST));
+    __atomic_sub_fetch(&c->breakCallers, 1, __ATOMIC_SEQ_CST);
+    unlockInstance(c);
+    if (st == Status::Ok && deferred != Status::Ok) st = deferred;
+    return st;
+}
+
+namespace {
+
+// Whether nothing on any thread still uses the instance: its heap
+// reclaimed, no break call on its way out, no write back, body, or pass,
+// no event queued or delivering, and no receipt held or pending. TODO: a
+// release, a retry wait, and a course add their own counts here
+Status freeReady(GeasContract* c) {
+    if (!c->isReclaimed) return Status::State;
+    if (__atomic_load_n(&c->breakCallers, __ATOMIC_SEQ_CST)) return Status::State;
+    if (c->writeBacks || c->inThunk || c->isRemedyActive) return Status::State;
+    if (c->eventHead || c->isEventEnqueued || c->isEventDelivering) return Status::State;
+    if (__atomic_load_n(&c->eventOwner, __ATOMIC_ACQUIRE)) return Status::State;
+    for (GeasFuture* f = c->futures; f; f = f->next) {
+        if (futureHeld(f)) return Status::State;
+    }
     return Status::Ok;
 }
 
-Status contractFree(GeasContract* c) {
-    lockInstance(c);
-    bool isReady = c->isReclaimed;
-    unlockInstance(c);
-    if (!isReady) return Status::State;
-    GeasRuntime& rt = *c->rt;
-    rt.lock.lock();
-    // The last entry moves into the freed slot
+// The last entry of the table moves into the freed slot
+void instanceRemove(GeasRuntime& rt, GeasContract* c) {
     GeasContract* moved = rt.instances[rt.instances.size() - 1];
     rt.instances.swapRemove(c->slot);
     moved->slot = c->slot;
+}
+
+}  // namespace
+
+// The delivery of the instance's last events is waited out rather than
+// refused, and a walker still holding the pointer frees it when it lets go
+Status contractFree(GeasContract* c) {
+    if (threadBusy()) return Status::State;
+    // A body's frame still holds an instance the body signed
+    if (c->isBodyOwned) return Status::State;
+    GeasRuntime& rt = *c->rt;
+    lockInstance(c);
+    awaitDelivery(c, Await::All);
+    Status st = freeReady(c);
+    unlockInstance(c);
+    if (st != Status::Ok) return st;
+    rt.lock.lock();
+    instanceRemove(rt, c);
+    c->isDropped = 1;
+    bool isNow = c->pins == 0;
     rt.lock.unlock();
-    instanceFree(c);
+    if (isNow) instanceFree(c);
     return Status::Ok;
 }
 
 GeasContractState contractState(GeasContract* c) {
     InstanceGuard guard(c);
+    tick(c);
     return c->state;
 }
 
-const GeasValue* vowRef(GeasContract* c, const char* name) {
-    InstanceGuard guard(c);
-    if (!c->vowVals) return nullptr;
-    const GeasVowDesc* vd = findVowDesc(*c->desc, name);
-    return vd ? &c->vowVals[vd - c->desc->vows] : nullptr;
-}
-
 void instanceFree(GeasContract* c) {
+    GeasFuture* f = c->futures;
+    while (f) {
+        GeasFuture* next = f->next;
+        futureFree(f);
+        f = next;
+    }
+    c->futures = nullptr;
     c->heap.freeAll();
+    free(c->bindings);
     free(c->remedyFns);
+    flowFree(c);
     c->mu.destroy();
     free(c);
 }

@@ -1,8 +1,10 @@
 // The runtime surface of geas.h: the lifecycle, the registrar, the iname
-// table, the clock, and the declared attributes
+// table, the clock, the bindings, the event hook, and the declared
+// attributes
 #include <cstring>
 
 #include "attrs.hpp"
+#include "events.hpp"
 #include "runtime.hpp"
 #include "status.hpp"
 
@@ -30,8 +32,35 @@ GEAS_EXPORT GeasStatus geas_runtime_init(const GeasRuntimeConfig* cfg, GeasRunti
 
 GEAS_EXPORT void geas_runtime_shutdown(GeasRuntime* rt) {
     if (!rt) return;
-    runtimeFree(rt);
+    runtimeShutdown(rt);
 }
+
+GEAS_EXPORT GeasStatus geas_runtime_set_event_hook(GeasRuntime* rt, GeasEventFn fn, void* user) {
+    if (!rt) return GEAS_ERR_TYPE;
+    setEventHook(*rt, fn, user);
+    return GEAS_OK;
+}
+
+GEAS_EXPORT GeasStatus geas_pledge_bind(GeasRuntime* rt, const char* pledge_name, GeasPledgeFn fn) {
+    if (!rt || !pledge_name || !fn) return GEAS_ERR_TYPE;
+    return toC(bindBody(*rt, pledge_name, fn, nullptr, nullptr));
+}
+
+GEAS_EXPORT GeasStatus geas_pledge_bind_user(GeasRuntime* rt, const char* pledge_name,
+                                             GeasPledgeUserFn fn, void* user) {
+    if (!rt || !pledge_name || !fn) return GEAS_ERR_TYPE;
+    return toC(bindBody(*rt, pledge_name, nullptr, fn, user));
+}
+
+// The counter a testing build fails event allocations through, which the
+// events gate sets from its own code
+#ifdef GEAS_RUNTIME_TESTING
+GEAS_EXPORT uint32_t geas_test_event_alloc_failures = 0;
+
+uint32_t* geas::rt::eventAllocFailuresCounter() {
+    return &geas_test_event_alloc_failures;
+}
+#endif
 
 GEAS_EXPORT GeasStatus geas_module_load(GeasRuntime* rt, const char* so_path) {
     if (!rt || !so_path) return GEAS_ERR_TYPE;

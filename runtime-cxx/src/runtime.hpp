@@ -11,12 +11,28 @@
 
 #include <geas/geas.h>
 
+#include <pthread.h>
+
 #include <cstdint>
 
 #include "buf.hpp"
 #include "iname.hpp"
 #include "status.hpp"
 #include "sync.hpp"
+
+namespace geas::rt {
+
+// A host body bound over one pledge or remedy descriptor. key is the address
+// of the GeasPledgeDesc or GeasRemedyDesc it covers; exactly one of fn and
+// userFn is set, and user is borrowed for userFn alone
+struct Binding {
+    const void* key;
+    GeasPledgeFn fn;
+    GeasPledgeUserFn userFn;
+    void* user;
+};
+
+}  // namespace geas::rt
 
 struct GeasRuntime {
     // Guards every table below, rank Runtime
@@ -43,6 +59,27 @@ struct GeasRuntime {
     uint32_t nworkers;
 
     // ---- the core's fields from here on ----
+
+    // The host bindings, one per descriptor at most, under the lock
+    geas::rt::Buf<geas::rt::Binding> bindings;
+
+    // The event hook, fn read atomically and paired with user under the lock
+    GeasEventFn eventFn;
+    void* eventUser;
+
+    // The pool: nworkers threads draining one intrusive queue of futures.
+    // qmu is a leaf, never held while another lock is taken
+    pthread_t* workers;
+    GeasFuture* qhead;
+    GeasFuture* qtail;
+    uint8_t isQueueStopped;
+    geas::rt::Mutex qmu;
+    geas::rt::CondVar qcv;
+
+    // Raised once at shutdown before any join, read atomically
+    uint32_t isShuttingDown;
+
+    // TODO: the ticker thread and its leaf pair arrive with the clock work
 };
 
 namespace geas::rt {
@@ -51,8 +88,19 @@ namespace geas::rt {
 const GeasContractDesc* findDesc(const GeasRuntime& rt, const char* name);
 
 // The host body bound over a pledge or remedy descriptor, nullptr for none.
-// Under the lock; the bindings table is the core's, runtime.cpp
+// A user binding answers boundUserBody, which only marks the dispatch slot:
+// the call itself goes through the instance's binding snapshot. Under the
+// lock, bind.cpp
 GeasPledgeFn findBinding(const GeasRuntime& rt, const void* key);
+GeasStatus boundUserBody(void* ctx, const GeasValue* args, size_t nargs, GeasValue* out);
+
+// geas_pledge_bind and geas_pledge_bind_user, bind.cpp
+Status bindBody(GeasRuntime& rt, const char* name, GeasPledgeFn fn, GeasPledgeUserFn userFn,
+                void* user);
+
+// A copy of the bindings for one instance, ended by a null key, nullptr when
+// there are none. Under the lock, bind.cpp
+Result<Binding*> snapshotBindings(const GeasRuntime& rt);
 
 // The runtime clock in milliseconds. Takes the lock for the read of the
 // function pointers and calls them with it released
@@ -64,8 +112,24 @@ Status registerContract(GeasRuntime& rt, const GeasContractDesc& desc, size_t si
 // dlopen and the module's registrar, registrar.cpp
 Status loadModule(GeasRuntime& rt, const char* path);
 
-// Brings a runtime up with nworkers configured and tears it down
+// Brings a runtime up with nworkers pool threads and tears it down
 Result<GeasRuntime*> runtimeCreate(uint32_t nworkers);
 void runtimeFree(GeasRuntime* rt);
+
+// The ordered shutdown: refused from a body, a hook, or a write back, then
+// the flag, the retry waits woken, the pool joined, and the teardown
+void runtimeShutdown(GeasRuntime* rt);
+
+// The event hook registration, under the lock
+void setEventHook(GeasRuntime& rt, GeasEventFn fn, void* user);
+
+// ---- the pool, pool.cpp ----
+
+Status poolStart(GeasRuntime& rt);
+void poolStop(GeasRuntime& rt);
+void poolEnqueue(GeasRuntime& rt, GeasFuture* f);
+
+// Whether this thread is one of the pool's workers
+bool onPoolWorker();
 
 }  // namespace geas::rt
