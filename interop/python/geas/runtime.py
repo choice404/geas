@@ -1,6 +1,7 @@
 """Runtime loading, callbacks, discovery, and instance creation."""
 
 import ctypes as C
+import os
 import traceback
 
 from ._abi import (
@@ -37,9 +38,14 @@ class Runtime(_ValueEncoder):
     of its own, and the loader matches that soname against the copy already
     mapped here, so the module binds to this one runtime and no second copy
     is loaded.
+
+    GEAS_RUNTIME_LIB, when set, names the library to open in place of
+    lib_path, so one environment variable points every host in the process
+    at another build of the runtime, the C++ engine among them.
     """
 
     def __init__(self, lib_path, max_threads=0, handshake_ms=0):
+        lib_path = os.environ.get("GEAS_RUNTIME_LIB") or lib_path
         self._lib = C.CDLL(str(lib_path), mode=C.RTLD_LOCAL)
         self._declare(self._lib)
         # Python-made pledge trampolines the runtime holds raw pointers to.

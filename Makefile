@@ -36,6 +36,22 @@ CC      ?= cc
 CFLAGS  ?= -Wall -Wextra -fPIC
 OUT     := target/geas-out
 
+# The engine every gate binary links: c, the runtime under runtime/src, or
+# cxx, the C++ engine under runtime-cxx/src, both behind the one C ABI. The
+# C engine's binaries live in target/geas-out as they always have; the C++
+# engine's live in target/geas-out/cxx with its shared library, so the two
+# sets sit side by side. The modules and the C shared library they link
+# against are the same for both. make check runs the C engine; make
+# ENGINE=cxx check runs the gates the C++ engine passes so far, CXX_GATES
+ENGINE ?= c
+ifeq ($(ENGINE),cxx)
+BIN := $(OUT)/cxx
+else ifeq ($(ENGINE),c)
+BIN := $(OUT)
+else
+$(error ENGINE is c or cxx, not $(ENGINE))
+endif
+
 # Python leaves no bytecode in the tree, since gates run it side by side
 export PYTHONDONTWRITEBYTECODE := 1
 
@@ -134,7 +150,8 @@ RT_FLAVOURS := plain asan asan-ub asan-ub-events asan-ub-ckpt asan-ub-registrar 
     tsan tsan-events tsan-ckpt
 
 rt_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(RT_STEMS)))
-rt_archive = $(RT_DIR)/$(1)/libgeasrt_$(1).a
+rt_archive_c = $(RT_DIR)/$(1)/libgeasrt_$(1).a
+rt_archive = $(if $(filter cxx,$(ENGINE)),$(call cxx_archive,$(1)),$(call rt_archive_c,$(1)))
 rt_link = -Wl,--whole-archive $(call rt_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ)
 
 # One flavour's objects, each with the headers it read recorded beside it,
@@ -145,14 +162,63 @@ $(RT_DIR)/$(1)/%.o: runtime/src/%.c
 	@mkdir -p $$(@D)
 	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread $$(RT_INC) -MMD -MP -c $$< -o $$@
 
-$(call rt_archive,$(1)): $(call rt_objs,$(1))
+$(call rt_archive_c,$(1)): $(call rt_objs,$(1))
 	rm -f $$@.tmp
 	ar rcs $$@.tmp $$^
 	mv $$@.tmp $$@
 endef
 $(foreach flavour,$(RT_FLAVOURS),$(eval $(call rt_flavour,$(flavour))))
 
-runtime: $(RT_SO)
+# ---- the C++ engine, one build per flavour ----
+
+# The same flavours over runtime-cxx/src, every .cpp there a unit, compiled
+# with $(CXX) into target/geas-out/rt-cxx/<flavour>/ under the flavour's own
+# sanitizer and define flags. The engine uses no exceptions, no RTTI, and no
+# part of the C++ library that needs linking, so its shared library and the
+# gate binaries link with $(CC) and need nothing past libc. Every flavour
+# but plain checks the lock order on each acquisition. The library's own
+# assertions call into libstdc++ at -O0, so they stay off
+CXX_UNITS := $(wildcard runtime-cxx/src/*.cpp)
+CXX_DIR := $(OUT)/rt-cxx
+CXX_ENGINE_FLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+    -fvisibility=hidden -D_GLIBCXX_NO_ASSERTIONS -Wall -Wextra -fPIC
+CXX_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
+cxx_objs = $(addprefix $(CXX_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(CXX_UNITS)))))
+cxx_archive = $(CXX_DIR)/$(1)/libgeasrt_$(1).a
+cxx_flags = $(filter-out -I runtime/src,$(RT_FLAGS_$(1))) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
+
+define cxx_flavour
+$(CXX_DIR)/$(1)/%.o: runtime-cxx/src/%.cpp
+	@mkdir -p $$(@D)
+	$$(CXX) $$(CXX_ENGINE_FLAGS) $$(call cxx_flags,$(1)) -pthread -I runtime/include -MMD -MP \
+	    -c $$< -o $$@
+
+$(call cxx_archive,$(1)): $(call cxx_objs,$(1))
+	rm -f $$@.tmp
+	ar rcs $$@.tmp $$^
+	mv $$@.tmp $$@
+endef
+$(foreach flavour,$(RT_FLAVOURS),$(eval $(call cxx_flavour,$(flavour))))
+
+CXX_VERSIONED := $(OUT)/cxx/$(RT_SONAME)
+CXX_SO := $(OUT)/cxx/libgeasrt.so
+
+$(CXX_VERSIONED): $(call cxx_objs,plain) $(SQLITE_OBJ)
+	@mkdir -p $(@D)
+	$(CC) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
+	    $(call cxx_objs,plain) $(SQLITE_OBJ) -ldl -o $@
+
+$(CXX_SO): $(CXX_VERSIONED)
+	ln -sfn $(RT_SONAME) $@
+
+# The shared library of the engine ENGINE names, the one a Python gate
+# loads through GEAS_RUNTIME_LIB
+ENGINE_SO := $(if $(filter cxx,$(ENGINE)),$(CXX_SO),$(RT_SO))
+ifeq ($(ENGINE),cxx)
+export GEAS_RUNTIME_LIB := $(abspath $(CXX_SO))
+endif
+
+runtime: $(RT_SO) $(ENGINE_SO)
 
 $(SQLITE_OBJ): runtime/third_party/sqlite3.c runtime/third_party/sqlite3.h
 	@mkdir -p $(OUT)
@@ -175,7 +241,7 @@ $(RT_VERSIONED): $(call rt_objs,plain) $(SQLITE_OBJ)
 # reaches it the way it reaches the runtime, and the headers it read are
 # recorded beside it.
 define rt_test
-$(OUT)/$(1): $(2) $(call rt_archive,$(3)) $(SQLITE_OBJ) $(5)
+$(BIN)/$(1): $(2) $(call rt_archive,$(3)) $(SQLITE_OBJ) $(5)
 	@mkdir -p $$(@D)
 	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(3)) -pthread $$(RT_INC) $(4) -MMD -MP -MF $$@.d -MT $$@ \
 	    $(2) $$(call rt_link,$(3)) -ldl -o $$@
@@ -379,8 +445,75 @@ CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
 
 all: check
 
+# The gates the C++ engine passes, each one that touches only what the engine
+# carries so far; the list grows as the engine does
+CXX_GATES := test-wire test-desc-sizes test-attrs
+CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
+
+ifeq ($(ENGINE),cxx)
+$(CXX_RUN_GATES): $(CXX_SO)
+
+check: $(CXX_RUN_GATES)
+	@echo "[check] ok (cxx: $(words $(CXX_RUN_GATES)) of $(words $(CHECK_GATES)) gates)"
+else
 check: $(CHECK_GATES)
 	@echo "[check] ok"
+endif
+
+# ---- the C++ engine's own gates ----
+
+# make check-cxx: the C++ engine's library linked and exported like the C
+# one, the engine differential, and the GEAS_RUNTIME_LIB seam. It runs
+# beside either ENGINE and make check never calls it
+ENGINE_DIR := $(OUT)/engine
+ENGINE_DIFF_SRC := tests/engine/diff_values.c tests/engine/diff_types.c
+ENGINE_DIFF_DEPS := $(ENGINE_DIFF_SRC) tests/engine/diff.h $(RT_HEADERS)
+ENGINE_DIFF_CASES ?= 3000
+ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
+
+check-cxx: test-cxx-link test-engine-diff test-engine-runtime-lib
+	@echo "[check-cxx] ok"
+
+test-cxx-link: $(RT_VERSIONED) $(CXX_VERSIONED)
+	tests/engine/check_link.sh $(RT_VERSIONED) $(CXX_VERSIONED) $(ENGINE_DIR)
+
+# One host binary over the shared library, run once against each engine by
+# its library path, then the C++ engine linked whole under ASan and UBSan and
+# under TSan, every output compared with the C engine's
+$(ENGINE_DIR)/diff_values: $(ENGINE_DIFF_DEPS) $(RT_VERSIONED)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_DIFF_SRC) -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
+
+define engine_diff_bin
+$(ENGINE_DIR)/diff_values_$(1): $(ENGINE_DIFF_DEPS) $(call cxx_archive,$(1)) $(SQLITE_OBJ)
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread -I runtime/include $(ENGINE_DIFF_SRC) \
+	    -Wl,--whole-archive $(call cxx_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ) \
+	    -ldl -o $$@
+endef
+$(foreach flavour,asan-ub tsan,$(eval $(call engine_diff_bin,$(flavour))))
+
+test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
+    $(ENGINE_DIR)/diff_values_tsan $(RT_VERSIONED) $(CXX_VERSIONED)
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
+	    > $(ENGINE_DIR)/diff.c.txt
+	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
+	    > $(ENGINE_DIR)/diff.cxx.txt
+	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.cxx.txt
+	./$(ENGINE_DIR)/diff_values_asan-ub $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.asan-ub.txt
+	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.asan-ub.txt
+	./$(ENGINE_DIR)/diff_values_tsan $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.tsan.txt
+	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.tsan.txt
+	@echo "[engine-diff] ok: $(ENGINE_DIFF_CASES) value cases," \
+	    "$$(grep -c '^conform' $(ENGINE_DIR)/diff.c.txt) type tables," \
+	    "$$(grep -c '^slots' $(ENGINE_DIR)/diff.c.txt) slot tables"
+
+# A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
+# names, and with the variable unset opens the path as it always has
+test-engine-runtime-lib: $(RT_SO) $(CXX_SO) $(MODULE)
+	GEAS_RUNTIME_LIB=$(abspath $(CXX_SO)) $(ENGINE_PY) tests/engine/runtime_lib.py \
+	    $(CXX_VERSIONED) $(MODULE)
+	env -u GEAS_RUNTIME_LIB $(ENGINE_PY) tests/engine/runtime_lib.py $(RT_VERSIONED) $(MODULE)
 
 # The quick tier: the front end and codegen goldens, the walking skeleton,
 # the language lowering gate, and the host driven saga
@@ -451,22 +584,22 @@ test-soname: $(RT_SO) $(MODULE) $(T)/test_soname.c
 # The leak gate. The runtime compiles straight into the host here so LSan sees
 # every allocation, and -rdynamic exports the geas_* symbols the dlopened
 # module resolves against. valgrind covers the same ground where installed.
-smoke-asan: $(OUT)/host_asan $(MODULE)
-	./$(OUT)/host_asan
+smoke-asan: $(BIN)/host_asan $(MODULE)
+	./$(BIN)/host_asan
 
 # The runtime's own unit gate: the deep value helpers, deep copy, and the
 # copy-in isolation the memory model promises. Compiled with the runtime in
 # one binary under ASan and LSan so every instance allocation is watched.
-test-runtime: $(OUT)/test_value
-	./$(OUT)/test_value
+test-runtime: $(BIN)/test_value
+	./$(BIN)/test_value
 
 # The wire codec gate under ASan: the canonical value encoding against its
 # checked-in byte goldens in tests/wire, the encode(decode(b)) == b canonicity
 # claim, and a negative corpus of truncations, forbidden tags, lying lengths,
 # and a depth bomb, every refusal watched for leaks. Regenerate the goldens
-# with ./$(OUT)/test_wire --emit tests/wire after a deliberate format change.
-test-wire: $(OUT)/test_wire
-	./$(OUT)/test_wire tests/wire
+# with ./$(BIN)/test_wire --emit tests/wire after a deliberate format change.
+test-wire: $(BIN)/test_wire
+	./$(BIN)/test_wire tests/wire
 
 # The store driver gate under ASan and LSan: the SQLite backend against a real
 # temp file database, the golden row dump in tests/store, the write-then-read
@@ -474,10 +607,10 @@ test-wire: $(OUT)/test_wire
 # and a negative corpus of a dead dsn, broken SQL, a wrong parameter count, and
 # a non scalar parameter, every refusal watched for leaks. The sqlite object is
 # uninstrumented for speed, which ASan tolerates, while store.c and the test are
-# under the sanitizer. Regenerate the golden with ./$(OUT)/test_store --emit
+# under the sanitizer. Regenerate the golden with ./$(BIN)/test_store --emit
 # tests/store after a deliberate format change.
-test-store-unit: $(OUT)/test_store
-	./$(OUT)/test_store tests/store
+test-store-unit: $(BIN)/test_store
+	./$(BIN)/test_store tests/store
 
 # The S1 store gate under ASan and LSan: the compiled Ledger signed against a
 # temp SQLite file, the schema reconciled into a fresh file, a row written and
@@ -488,8 +621,8 @@ test-store-unit: $(OUT)/test_store
 # uninstrumented sqlite object are linked in so LSan watches every row that
 # lands on the instance to zero leaks; -rdynamic exports the geas_* symbols the
 # dlopened module resolves against.
-test-store: $(OUT)/test_store_ledger $(MODULE_LEDGER)
-	./$(OUT)/test_store_ledger
+test-store: $(BIN)/test_store_ledger $(MODULE_LEDGER)
+	./$(BIN)/test_store_ledger
 
 # The S2 transactional gate under ASan and LSan: the Ledger's Transfer
 # subcontract driven as one all-or-nothing episode. A good transfer commits both
@@ -498,8 +631,8 @@ test-store: $(OUT)/test_store_ledger $(MODULE_LEDGER)
 # transactional pledge is GEAS_ERR_STATE; and a break mid transaction leaves no
 # debit durable. Every persistence assertion reopens the file in a fresh
 # instance so the file, not a cache, is the witness.
-test-store-txn: $(OUT)/test_store_txn $(MODULE_LEDGER)
-	./$(OUT)/test_store_txn
+test-store-txn: $(BIN)/test_store_txn $(MODULE_LEDGER)
+	./$(BIN)/test_store_txn
 
 # The S3 failure gate under ASan and LSan: GEAS_ERR_STORE proven to be the store
 # failing the runtime and nothing else, and the business boundary proven to hold
@@ -512,8 +645,8 @@ test-store-txn: $(OUT)/test_store_txn $(MODULE_LEDGER)
 # too: an overdraft is Err(Insufficient), the ledger's own rule as a value with
 # an GEAS_OK delivery, never once a store status. Every persistence claim reopens
 # the file in a fresh instance so the file is the witness.
-test-store-fail: $(OUT)/test_store_fail $(MODULE_LEDGER)
-	./$(OUT)/test_store_fail
+test-store-fail: $(BIN)/test_store_fail $(MODULE_LEDGER)
+	./$(BIN)/test_store_fail
 
 # The S3 durability gate under ASan and LSan: the rollback on crash proof the
 # whole store layer rests on. It forks a child that opens a transaction, buffers
@@ -524,8 +657,8 @@ test-store-fail: $(OUT)/test_store_fail $(MODULE_LEDGER)
 # refusing the shape, so a run of crashes cannot corrupt the store. The child
 # opens its own runtime because a pool does not cross a fork; it is SIGKILLed so
 # no sanitizer watches its allocations, while the parent shuts down clean.
-test-store-crash: $(OUT)/test_store_crash $(MODULE_LEDGER)
-	./$(OUT)/test_store_crash
+test-store-crash: $(BIN)/test_store_crash $(MODULE_LEDGER)
+	./$(BIN)/test_store_crash
 
 # The S3 concurrency gate under ASan and LSan: many worker threads sign one
 # Ledger instance per transfer, each its own connection to one shared file, and
@@ -536,8 +669,8 @@ test-store-crash: $(OUT)/test_store_crash $(MODULE_LEDGER)
 # back on one thread: a drift is a half committed episode, and there is none.
 # Not in check, since it is minutes of load on ground test-store-txn covers;
 # run it on its own.
-test-store-stress: $(OUT)/test_store_stress $(MODULE_LEDGER)
-	./$(OUT)/test_store_stress
+test-store-stress: $(BIN)/test_store_stress $(MODULE_LEDGER)
+	./$(BIN)/test_store_stress
 
 # The S3 concurrency gate under ThreadSanitizer: the same storm of many
 # instances on one file, so TSan watches the pool, the waiters, and the per
@@ -545,8 +678,8 @@ test-store-stress: $(OUT)/test_store_stress $(MODULE_LEDGER)
 # and the uninstrumented sqlite object are tolerated the way every other TSan
 # gate tolerates them; -rdynamic exports the geas_* symbols the module resolves
 # against. Not in check either; run it explicitly.
-test-store-stress-tsan: $(OUT)/test_store_stress_tsan $(MODULE_LEDGER)
-	./$(OUT)/test_store_stress_tsan
+test-store-stress-tsan: $(BIN)/test_store_stress_tsan $(MODULE_LEDGER)
+	./$(BIN)/test_store_stress_tsan
 
 # The S4 Python store gate: the ctypes binding drives the compiled Ledger
 # against a temp SQLite file with no C written and no generated code, the store
@@ -569,8 +702,8 @@ test-store-python: $(RT_SO) $(MODULE_LEDGER)
 # as one string; the host signs Driver, points park_dsn at a temp file, and
 # asserts the answer plus the two fault paths, a dead dsn as GEAS_ERR_STORE
 # and an unparked key as GEAS_ERR_NAME, riding the thunk's exit convention.
-test-lifecycle: $(OUT)/test_lifecycle $(MODULE_LIFE)
-	./$(OUT)/test_lifecycle
+test-lifecycle: $(BIN)/test_lifecycle $(MODULE_LIFE)
+	./$(BIN)/test_lifecycle
 
 # The parked instance gate under ASan and LSan: an instance's durable state
 # written into a store row and stood back up in a fresh runtime, the vows,
@@ -581,8 +714,8 @@ test-lifecycle: $(OUT)/test_lifecycle $(MODULE_LIFE)
 # refuses to rerun its closed episode. The refusals hold: park mid
 # transaction, park with a walk in the air, park after the caller's own
 # break, resume of an unparked key, a lying hash, and a bare runtime.
-test-park: $(OUT)/test_park $(MODULE_PAY) $(MODULE_LEDGER)
-	./$(OUT)/test_park
+test-park: $(BIN)/test_park $(MODULE_PAY) $(MODULE_LEDGER)
+	./$(BIN)/test_park
 
 # The workflow gates, each under ASan, LSan, and UBSan with the runtime
 # linked in, each over handwritten descriptors on a fake clock, so a
@@ -594,53 +727,53 @@ test-park: $(OUT)/test_park $(MODULE_PAY) $(MODULE_LEDGER)
 # deadline lapsing what inside it has not latched, the retry count, delay
 # sequence, cap, and "on" filter, the contract term, the descriptors a sign
 # refuses, and the V1 registrar reading a descriptor of the old size.
-test-terms: $(OUT)/test_terms
-	./$(OUT)/test_terms
+test-terms: $(BIN)/test_terms
+	./$(BIN)/test_terms
 
 # The remedy gate: newest latch first with the pledge's Ok value, Remedying
 # seen from the body and from a second thread, a failing remedy recorded
 # without stopping the rest, the three roads into a break, the fulfilled
 # contract nothing is undone for, the unbound remedy, and a host break racing
 # the pass.
-test-remedy: $(OUT)/test_remedy
-	./$(OUT)/test_remedy
+test-remedy: $(BIN)/test_remedy
+	./$(BIN)/test_remedy
 
 # Cancellation waits for bodies, undoes their Ok outcomes, and wakes retries
-test-cancel: $(OUT)/test_cancel
-	./$(OUT)/test_cancel
+test-cancel: $(BIN)/test_cancel
+	./$(BIN)/test_cancel
 
 # The hand off: a cancel request a body reads while the instance stays
 # live, a release with no remedy and no state change, its last autopark row,
 # its rolled back episode, a course it cuts carried on by the claimer, and a
 # claim that takes the row in one move, with exactly one winner of a race
-test-handoff: $(OUT)/test_handoff
-	./$(OUT)/test_handoff
+test-handoff: $(BIN)/test_handoff
+	./$(BIN)/test_handoff
 
 # A claimed row answers every host call in time: rows a release, a cut
 # retry, and a parked remedy pass left, each claimed while several threads
 # read, tick, and fulfill it, every call under a watchdog
-test-claim-stall: $(OUT)/test_claim_stall
-	./$(OUT)/test_claim_stall
+test-claim-stall: $(BIN)/test_claim_stall
+	./$(BIN)/test_claim_stall
 
 # Shared host bodies keep the user pointer fixed at sign and resume
-test-bind-user: $(OUT)/test_bind_user
-	./$(OUT)/test_bind_user
+test-bind-user: $(BIN)/test_bind_user
+	./$(BIN)/test_bind_user
 
 # The course gate: handwritten state machines in the emitted shape driven
 # by the runtime on a fake clock, straight steps, a failing step and its
 # remedies, await, sleep, select and loops across re-entries, cancel while
 # running and while waiting, wake races, events, the ticker, and a descriptor
 # from before the course still loading.
-test-course: $(OUT)/test_course
-	./$(OUT)/test_course
+test-course: $(BIN)/test_course
+	./$(BIN)/test_course
 
 # A course across a park: autopark rows at every step boundary, children
 # killed at each boundary and inside bodies then resumed here, a park while
 # waiting, a sleep's deadline, a changed course, rows from before the frame,
 # a checkpoint the store refuses, a park inside a call's retry wait and from
 # a remedy body, a together's outcomes across a park, and host driven rows.
-test-course-park: $(OUT)/test_course_park
-	./$(OUT)/test_course_park
+test-course-park: $(BIN)/test_course_park
+	./$(BIN)/test_course_park
 
 # The course slot types: a fresh frame at the smallest value of each slot's
 # type, a row whose list slot carries a String refused at resume and claim,
@@ -650,21 +783,21 @@ test-course-park: $(OUT)/test_course_park
 CHECK_SLOT_ROUNDS ?= 1000
 SOAK_SLOT_ROUNDS ?= 10000
 
-test-course-slots: $(OUT)/test_course_slots $(OUT)/libcourse_slots.geas.so
-	GEAS_FUZZ_ROUNDS=$(CHECK_SLOT_ROUNDS) ./$(OUT)/test_course_slots
+test-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so
+	GEAS_FUZZ_ROUNDS=$(CHECK_SLOT_ROUNDS) ./$(BIN)/test_course_slots
 
 # The foreign symbols: abstract pledges and remedies resolved through the
 # function their symbol names in this executable, linked with -rdynamic, a
 # missing symbol refusing the sign, a host binding beating the symbol, and
 # the same resolution at resume and claim, under ASan and UBSan.
-test-foreign: $(OUT)/test_foreign $(OUT)/libforeign.geas.so
-	./$(OUT)/test_foreign
+test-foreign: $(BIN)/test_foreign $(OUT)/libforeign.geas.so
+	./$(BIN)/test_foreign
 
 # The descriptor sizes: a descriptor ending at a guard page registered at
 # every historical size and every eight byte step to the whole struct, so a
 # read past the reported size faults, and only a V7 one sees its symbols.
-test-desc-sizes: $(OUT)/test_desc_sizes
-	./$(OUT)/test_desc_sizes
+test-desc-sizes: $(BIN)/test_desc_sizes
+	./$(BIN)/test_desc_sizes
 
 # Amendment: a row parked under one version resumed as a later one through
 # an amends block, handwritten descriptor pairs on a fake clock. Renames,
@@ -673,12 +806,12 @@ test-desc-sizes: $(OUT)/test_desc_sizes
 # transactional fates, retry progress, the course frame kept, restarted,
 # dropped and refused, a together's progress, every flow blob version, the
 # counts, the events, and the registrar.
-test-amend: $(OUT)/test_amend
-	./$(OUT)/test_amend
+test-amend: $(BIN)/test_amend
+	./$(BIN)/test_amend
 
 # Events preserve instance order and run with runtime locks released
-test-events: $(OUT)/test_events
-	./$(OUT)/test_events
+test-events: $(BIN)/test_events
+	./$(BIN)/test_events
 
 test-events-python: $(RT_SO) $(MODULE_PAY)
 	python3 interop/python/test_events.py
@@ -687,8 +820,8 @@ test-events-python: $(RT_SO) $(MODULE_PAY)
 # and the first one wins, a signal is an atom and an after target, its own
 # after and within hold, and the pledge and signal surfaces refuse each
 # other's names.
-test-signal: $(OUT)/test_signal
-	./$(OUT)/test_signal
+test-signal: $(BIN)/test_signal
+	./$(BIN)/test_signal
 
 # The checked boundary gate: every rule of the type table at a fulfillment
 # argument, the returns, remedies, signals, vow bindings, by reference
@@ -702,27 +835,27 @@ CHECK_CONFORM_ROUNDS ?= 300
 SOAK_CONFORM_ROUNDS ?= 3000
 TSAN_CONFORM_ROUNDS ?= 200
 
-test-conform: $(OUT)/test_conform
-	./$(OUT)/test_conform $(CHECK_CONFORM_ROUNDS)
+test-conform: $(BIN)/test_conform
+	./$(BIN)/test_conform $(CHECK_CONFORM_ROUNDS)
 
 # The workflow park gate: eligibility times, lapses, Ok values, signal
 # payloads, and remedy progress across a park into a fresh runtime, a pass
 # parked in the middle finishing after the resume, a row in the format that
 # predates the workflow state still resuming, and an unknown blob version
 # refused.
-test-workflow-park: $(OUT)/test_workflow_park
-	./$(OUT)/test_workflow_park
+test-workflow-park: $(BIN)/test_workflow_park
+	./$(BIN)/test_workflow_park
 
 # Retry progress and remedy snapshots across a host shutdown
-test-park-inflight: $(OUT)/test_park_inflight
-	./$(OUT)/test_park_inflight
+test-park-inflight: $(BIN)/test_park_inflight
+	./$(BIN)/test_park_inflight
 
 # A remedy a park caught in flight, in its body or its retry delay, runs
 # again on the resumed and the claimed instance from its first attempt, a
 # finished or spent one never does, and the row an explicit break leaves
 # behind an armed autopark resumes and claims Broken with its outcomes
-test-remedy-owed: $(OUT)/test_remedy_owed
-	./$(OUT)/test_remedy_owed
+test-remedy-owed: $(BIN)/test_remedy_owed
+	./$(BIN)/test_remedy_owed
 
 # The saga gate, the workflow surface end to end: the compiler builds the
 # order saga and the flowdesk contracts, and the C host loads both, binds
@@ -734,8 +867,8 @@ test-remedy-owed: $(OUT)/test_remedy_owed
 MODULE_SAGA := $(OUT)/libsaga.geas.so
 MODULE_DESK := $(OUT)/libflowdesk.geas.so
 
-test-saga: $(OUT)/test_saga $(MODULE_SAGA) $(MODULE_DESK)
-	./$(OUT)/test_saga
+test-saga: $(BIN)/test_saga $(MODULE_SAGA) $(MODULE_DESK)
+	./$(BIN)/test_saga
 
 # The saga from Python: the geas package loads the same saga module, binds
 # Python callables over the abstract steps, points the runtime at a Python
@@ -777,8 +910,8 @@ $(COURSE_SAGA_CHANGED): skeleton/order_course.geas
 
 course-saga-modules: $(MODULE_COURSE_SAGA) $(OUT)/liborder_course_changed.geas.so
 
-test-course-saga: $(OUT)/test_course_saga course-saga-modules
-	./$(OUT)/test_course_saga
+test-course-saga: $(BIN)/test_course_saga course-saga-modules
+	./$(BIN)/test_course_saga
 
 # The store backend seam under ASan, LSan, and UBSan, with
 # tests/runtime/store_memory.h, a backend that keeps its rows in memory and
@@ -796,11 +929,11 @@ test-course-saga: $(OUT)/test_course_saga course-saga-modules
 # its pid, so the gates and their TSan twins run side by side.
 store-seam-modules: $(MODULE_LEDGER) $(MODULE_COURSE_SAGA)
 
-test-store-seam: $(OUT)/test_store_seam store-seam-modules
-	./$(OUT)/test_store_seam
+test-store-seam: $(BIN)/test_store_seam store-seam-modules
+	./$(BIN)/test_store_seam
 
-test-store-seam-fault: $(OUT)/test_store_seam_fault store-seam-modules
-	./$(OUT)/test_store_seam_fault
+test-store-seam-fault: $(BIN)/test_store_seam_fault store-seam-modules
+	./$(BIN)/test_store_seam_fault
 
 # The store backend seam from Python: the geas package registers
 # geas.memstore, a backend that keeps every row in dicts, under a scheme of
@@ -822,8 +955,8 @@ test-store-backend-python: $(RT_SO) $(MODULE_COURSE_SAGA) $(MODULE_LEDGER)
 	    echo "[test-store-backend-python] python3 not found, skipping"; \
 	fi
 
-test-store-rows: $(OUT)/test_store_rows store-seam-modules
-	./$(OUT)/test_store_rows tests/store
+test-store-rows: $(BIN)/test_store_rows store-seam-modules
+	./$(BIN)/test_store_rows tests/store
 
 # The checked boundary end to end: the compiler builds skeleton/boundary.geas
 # and skeleton/boundary_host.geas, and a C host drives them with values built
@@ -834,8 +967,8 @@ test-store-rows: $(OUT)/test_store_rows store-seam-modules
 # the test.
 boundary-modules: $(OUT)/libboundary.geas.so $(OUT)/libboundary_host.geas.so
 
-test-boundary: $(OUT)/test_boundary boundary-modules
-	./$(OUT)/test_boundary
+test-boundary: $(BIN)/test_boundary boundary-modules
+	./$(BIN)/test_boundary
 
 # Composite vows end to end: the compiler builds skeleton/cart.geas, whose
 # Cart and Checkout sign on a Basket record holding a list of lines, an
@@ -856,8 +989,8 @@ $(OUT)/libcart_v2.geas.so: $(OUT)/amend-recorded.stamp
 
 cart-modules: $(CART_MODULES)
 
-test-cart: $(OUT)/test_cart $(CART_MODULES)
-	GEAS_FUZZ_ROUNDS=$(CHECK_CART_ROUNDS) ./$(OUT)/test_cart
+test-cart: $(BIN)/test_cart $(CART_MODULES)
+	GEAS_FUZZ_ROUNDS=$(CHECK_CART_ROUNDS) ./$(BIN)/test_cart
 
 # Composite vows from Python: the geas package hands the basket to sign as a
 # Record of lists, Some, and a dict, reads every vow back as Python data,
@@ -882,8 +1015,8 @@ MODULE_DISPATCH := $(OUT)/libdispatch.geas.so
 
 dispatch-modules: $(MODULE_DISPATCH)
 
-test-dispatch: $(OUT)/test_dispatch $(MODULE_DISPATCH)
-	./$(OUT)/test_dispatch
+test-dispatch: $(BIN)/test_dispatch $(MODULE_DISPATCH)
+	./$(BIN)/test_dispatch
 
 # Pledge values from Python: the geas package binds the steps as closures,
 # runs Relay's walks, and reads the latches the values made on the Dispatch.
@@ -944,8 +1077,8 @@ amend-saga-modules: $(AMEND_RECORDED) $(MODULE_COURSE_SAGA) $(OUT)/liborder_cour
     $(OUT)/liborder_course_bare.geas.so $(OUT)/liborder_course_drift.geas.so \
     $(MODULE_SAGA) $(OUT)/libsaga_v2.geas.so
 
-test-amend-saga: $(OUT)/test_amend_saga amend-saga-modules
-	./$(OUT)/test_amend_saga
+test-amend-saga: $(BIN)/test_amend_saga amend-saga-modules
+	./$(BIN)/test_amend_saga
 
 # The engine driven saga from Python: the geas package loads the same order_course
 # module, binds Python callables over the abstract steps, points the
@@ -990,18 +1123,18 @@ $(HARD_EMPTY): $(T)/hardening_module.c runtime/include/geas/geas.h
 
 test-hardening: $(HARDENING_GATES)
 
-test-hardening-values: $(OUT)/test_hardening_values
-	./$(OUT)/test_hardening_values
+test-hardening-values: $(BIN)/test_hardening_values
+	./$(BIN)/test_hardening_values
 
-test-hardening-tables: $(OUT)/test_hardening_tables $(HARD_EMPTY)
+test-hardening-tables: $(BIN)/test_hardening_tables $(HARD_EMPTY)
 	HARD_EMPTY_MODULE=$(HARD_EMPTY) GEAS_REUSE_ROUNDS=$(CHECK_REUSE_ROUNDS) \
-	    ./$(OUT)/test_hardening_tables
+	    ./$(BIN)/test_hardening_tables
 
-test-hardening-park: $(OUT)/test_hardening_park
-	./$(OUT)/test_hardening_park
+test-hardening-park: $(BIN)/test_hardening_park
+	./$(BIN)/test_hardening_park
 
-test-hardening-threads: $(OUT)/test_hardening_threads
-	./$(OUT)/test_hardening_threads
+test-hardening-threads: $(BIN)/test_hardening_threads
+	./$(BIN)/test_hardening_threads
 
 test-hardening-scope: $(RT_SO) $(MODULE_PAY) $(T)/test_python_scope.py
 	@if command -v python3 >/dev/null 2>&1; then \
@@ -1012,13 +1145,13 @@ test-hardening-scope: $(RT_SO) $(MODULE_PAY) $(T)/test_python_scope.py
 
 # The threading gate under ASan: the pool, the per-instance serialization,
 # out-of-order waits, and the break race, with every allocation watched.
-test-thread: $(OUT)/test_thread
-	./$(OUT)/test_thread
+test-thread: $(BIN)/test_thread
+	./$(BIN)/test_thread
 
 # Future receipts are polled, delivered, and released without accumulating;
 # queued work retains its own hold when a break forfeits a released receipt
-test-future: $(OUT)/test_future
-	./$(OUT)/test_future
+test-future: $(BIN)/test_future
+	./$(BIN)/test_future
 
 # The iname gate under ASan: two compiled generations loaded side by side,
 # exact name discovery, the version mismatch miss, the freeze, and the
@@ -1027,22 +1160,22 @@ test-future: $(OUT)/test_future
 # join to one text, each held to an entry and a body of its own
 MODULE_SPLIT := $(OUT)/libiname_split_one.geas.so $(OUT)/libiname_split_two.geas.so
 
-test-iname: $(OUT)/test_iname $(MODULE) $(MODULE_V2) $(MODULE_SPLIT)
-	./$(OUT)/test_iname
+test-iname: $(BIN)/test_iname $(MODULE) $(MODULE_V2) $(MODULE_SPLIT)
+	./$(BIN)/test_iname
 
 # The requirements gate under ASan: the compiled payment module's policy
 # trees drive the per-pledge latch, the evaluator's priority order, the
 # partial result surface, and the automatic break that keeps its heap for
 # the errors it reports.
-test-partial: $(OUT)/test_partial $(MODULE_PAY)
-	./$(OUT)/test_partial
+test-partial: $(BIN)/test_partial $(MODULE_PAY)
+	./$(BIN)/test_partial
 
 # The language lowering gate under ASan: the compiled gauntlet module walks
 # every construct the code generator lowers, loops, assignment in all three
 # lvalue forms, match with payload bindings, propagation, deep equality, and
 # the out of bounds index rule.
-test-lang: $(OUT)/test_lang $(MODULE_LANG)
-	./$(OUT)/test_lang
+test-lang: $(BIN)/test_lang $(MODULE_LANG)
+	./$(BIN)/test_lang
 
 # The arithmetic fault gate under ASan, LSan, and UBSan: tests/runtime/arith.geas
 # runs every checked operation at both sides of its bound, Int, UInt, and
@@ -1053,23 +1186,23 @@ test-lang: $(OUT)/test_lang $(MODULE_LANG)
 # or NaN, neither a fault. A fault inside a course halts it with
 # GEAS_ERR_TYPE, the course's own body and a pledge it calls alike, and a
 # fault inside a remedy records that remedy failed while the pass moves on.
-test-arith: $(OUT)/test_arith $(OUT)/libarith.geas.so
-	./$(OUT)/test_arith
+test-arith: $(BIN)/test_arith $(OUT)/libarith.geas.so
+	./$(BIN)/test_arith
 
 # The standard library gate under ASan: the std_user module merges four
 # std modules through the loader, and the host signs MathOps, ListOps,
 # and StdUser out of the one library, driving the integer and float
 # arithmetic, the list reductions and their Option answers, the error sums
 # in the Err box, and the sort that runs through an incorporated clause.
-test-std: $(OUT)/test_std $(MODULE_STD)
-	./$(OUT)/test_std
+test-std: $(BIN)/test_std $(MODULE_STD)
+	./$(BIN)/test_std
 
 # Program steps and their cancellation run through a compiled std.process consumer
-test-process: $(OUT)/test_process $(OUT)/libsteps.geas.so
-	./$(OUT)/test_process
+test-process: $(BIN)/test_process $(OUT)/libsteps.geas.so
+	./$(BIN)/test_process
 
-tsan-process: $(OUT)/test_process_tsan $(OUT)/libsteps.geas.so
-	./$(OUT)/test_process_tsan
+tsan-process: $(BIN)/test_process_tsan $(OUT)/libsteps.geas.so
+	./$(BIN)/test_process_tsan
 
 # The dusk demos over the modules built here, see the top of the script
 test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
@@ -1107,13 +1240,13 @@ test-bin: $(BIN_DEMO)
 # The header gate: emit-header must reproduce the pinned golden byte for
 # byte, and the C smoke host compiles against nothing but that header and
 # geas.h, resolves the mangled name it spells, and signs under its hash.
-test-header: $(HELLO_HEADER) $(OUT)/test_header $(MODULE)
+test-header: $(HELLO_HEADER) $(BIN)/test_header $(MODULE)
 	diff tests/golden/hello.geas.h $(HELLO_HEADER)
-	./$(OUT)/test_header
+	./$(BIN)/test_header
 
 # Byte buffers through compiled pledges, references, wire values, and parking
-test-bytes: $(OUT)/test_bytes $(OUT)/libblob.geas.so
-	./$(OUT)/test_bytes
+test-bytes: $(BIN)/test_bytes $(OUT)/libblob.geas.so
+	./$(BIN)/test_bytes
 
 test-bytes-python: $(RT_SO) $(OUT)/libblob.geas.so
 	python3 interop/python/test_bytes.py
@@ -1133,14 +1266,14 @@ $(ATTRS_DIR)/jobstep_changed.geas: skeleton/jobstep.geas
 $(OUT)/libjobstep_changed.geas.so: $(ATTRS_DIR)/jobstep_changed.geas $(ATTRS_DIR)/jobattrs.geas $(MODULE_DEPS)
 	$(GEAS) build $(ATTRS_DIR)/jobstep_changed.geas
 
-test-attrs: $(OUT)/test_attrs $(OUT)/libjobstep.geas.so $(OUT)/libjobstep_changed.geas.so
-	./$(OUT)/test_attrs
+test-attrs: $(BIN)/test_attrs $(OUT)/libjobstep.geas.so $(OUT)/libjobstep_changed.geas.so
+	./$(BIN)/test_attrs
 	python3 interop/python/test_attrs.py
 
 # Written policies, a full byte index table, and the structural default
 # through 255 items, compiled and driven by a C host under ASan
-test-requirements: $(OUT)/test_requirements $(OUT)/librequirements.geas.so
-	./$(OUT)/test_requirements
+test-requirements: $(BIN)/test_requirements $(OUT)/librequirements.geas.so
+	./$(BIN)/test_requirements
 
 # The proto gate: emit-proto must reproduce every pinned golden byte for
 # byte, the .proto a stock protoc consumes and the Go session wrapper that
@@ -1235,23 +1368,23 @@ test-determinism: $(GEAS) $(RT_SO)
 # and host side of every race is.
 tsan: tsan-thread tsan-future tsan-host
 
-tsan-thread: $(OUT)/test_thread_tsan
-	./$(OUT)/test_thread_tsan
+tsan-thread: $(BIN)/test_thread_tsan
+	./$(BIN)/test_thread_tsan
 
-tsan-future: $(OUT)/test_future_tsan
-	./$(OUT)/test_future_tsan
+tsan-future: $(BIN)/test_future_tsan
+	./$(BIN)/test_future_tsan
 
-tsan-host: $(OUT)/host_tsan $(MODULE)
-	./$(OUT)/host_tsan
+tsan-host: $(BIN)/host_tsan $(MODULE)
+	./$(BIN)/host_tsan
 
 # The hardening gate's park rows and thread cases under ThreadSanitizer
 tsan-hardening: tsan-hardening-threads tsan-hardening-park
 
-tsan-hardening-threads: $(OUT)/test_hardening_threads_tsan
-	./$(OUT)/test_hardening_threads_tsan
+tsan-hardening-threads: $(BIN)/test_hardening_threads_tsan
+	./$(BIN)/test_hardening_threads_tsan
 
-tsan-hardening-park: $(OUT)/test_hardening_park_tsan
-	./$(OUT)/test_hardening_park_tsan
+tsan-hardening-park: $(BIN)/test_hardening_park_tsan
+	./$(BIN)/test_hardening_park_tsan
 
 # The workflow gates under ThreadSanitizer: retries with the instance lock
 # released, remedy passes and signals across threads, user bindings, and
@@ -1265,8 +1398,8 @@ TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
 
 define tsan_gate
-tsan-$(subst _,-,$(1)): $(OUT)/test_$(1)_tsan $(2)
-	./$(OUT)/test_$(1)_tsan $(3)
+tsan-$(subst _,-,$(1)): $(BIN)/test_$(1)_tsan $(2)
+	./$(BIN)/test_$(1)_tsan $(3)
 endef
 $(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend,$(eval $(call tsan_gate,$(name))))
@@ -1294,9 +1427,9 @@ define soak_test
 SOAK_ROUNDS_$(1) := $$(or $$(SOAK_ROUNDS),$(3))
 soak-$(1): $$(addprefix soak-round-$(1)-,$$(shell seq 1 $$(SOAK_ROUNDS_$(1))))
 	@echo "[soak] $(1) ok over $$(SOAK_ROUNDS_$(1)) rounds"
-soak-round-$(1)-%: $(OUT)/$(2) $(5)
+soak-round-$(1)-%: $(BIN)/$(2) $(5)
 	@mkdir -p $$(SOAK_LOGS)
-	@./$(OUT)/$(2) $(4) > $$(SOAK_LOGS)/$(1).$$*.log 2>&1 || \
+	@./$(BIN)/$(2) $(4) > $$(SOAK_LOGS)/$(1).$$*.log 2>&1 || \
 	    { echo "[soak] $(1) round $$* failed"; cat $$(SOAK_LOGS)/$(1).$$*.log; exit 1; }
 	@rm -f $$(SOAK_LOGS)/$(1).$$*.log
 SOAK_TESTS += soak-$(1)
@@ -1323,18 +1456,18 @@ $(eval $(call soak_test,tsan-cart,test_cart_tsan,20,,cart-modules))
 $(eval $(call soak_test,tsan-dispatch,test_dispatch_tsan,20,,dispatch-modules))
 
 # The full fuzz counts and the long reuse case, one run each
-soak-conform: $(OUT)/test_conform
-	./$(OUT)/test_conform $(SOAK_CONFORM_ROUNDS)
+soak-conform: $(BIN)/test_conform
+	./$(BIN)/test_conform $(SOAK_CONFORM_ROUNDS)
 
-soak-course-slots: $(OUT)/test_course_slots $(OUT)/libcourse_slots.geas.so
-	GEAS_FUZZ_ROUNDS=$(SOAK_SLOT_ROUNDS) ./$(OUT)/test_course_slots
+soak-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so
+	GEAS_FUZZ_ROUNDS=$(SOAK_SLOT_ROUNDS) ./$(BIN)/test_course_slots
 
-soak-reuse: $(OUT)/test_hardening_tables $(HARD_EMPTY)
+soak-reuse: $(BIN)/test_hardening_tables $(HARD_EMPTY)
 	HARD_EMPTY_MODULE=$(HARD_EMPTY) GEAS_REUSE_ROUNDS=$(SOAK_REUSE_ROUNDS) \
-	    ./$(OUT)/test_hardening_tables reuse_rounds
+	    ./$(BIN)/test_hardening_tables reuse_rounds
 
-soak-cart: $(OUT)/test_cart $(CART_MODULES)
-	GEAS_FUZZ_ROUNDS=$(SOAK_CART_ROUNDS) ./$(OUT)/test_cart
+soak-cart: $(BIN)/test_cart $(CART_MODULES)
+	GEAS_FUZZ_ROUNDS=$(SOAK_CART_ROUNDS) ./$(BIN)/test_cart
 
 SOAK_TESTS += soak-conform soak-course-slots soak-reuse soak-cart
 
@@ -2038,7 +2171,7 @@ clean:
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors test-lsp test-doc \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
-    install uninstall clean \
+    install uninstall clean check-cxx test-cxx-link test-engine-diff test-engine-runtime-lib \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
     test-store-stress test-store-stress-tsan soak-conform soak-course-slots soak-reuse \
@@ -2046,4 +2179,4 @@ clean:
 
 # The headers every runtime object and gate binary read, recorded as they
 # were compiled
--include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d)
+-include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d $(CXX_DIR)/*/*.d $(OUT)/cxx/*.d)

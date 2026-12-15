@@ -7,6 +7,7 @@ target/geas-out/libsaga.geas.so serves target/geas-out/saga.proto unless a
 
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -22,7 +23,11 @@ from .surface import SurfaceError
 log = logging.getLogger("bridge_server")
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_RUNTIME = ROOT / "target" / "geas-out" / "libgeasrt.so"
+# GEAS_RUNTIME_LIB names another build of the runtime, the C++ engine among
+# them; with it unset the bridge loads the one the build leaves in target
+DEFAULT_RUNTIME = os.environ.get("GEAS_RUNTIME_LIB") or (
+    ROOT / "target" / "geas-out" / "libgeasrt.so"
+)
 MODULE_SUFFIX = ".geas.so"
 
 
