@@ -129,6 +129,7 @@ Status publishInstance(GeasRuntime& rt, GeasContract* c, bool isBodyOwned) {
     c->shapeHash = c->desc->shape_hash;
     c->signedAt = now / 1000;
     c->signedMs = now;
+    flowStart(c, now);
     lockInstance(c);
     rt.lock.lock();
     c->slot = rt.instances.size();
@@ -175,10 +176,17 @@ Status contractBreak(GeasContract* c) {
     awaitDelivery(c, Await::All);
     Status st = Status::Ok;
     // A delivery under way carries a break accepted before its reservation.
-    // TODO: a released instance refuses the break and withdraws its bit
-    if (eventsBlocked(c)) st = Status::Ok;
-    else if (c->state == GEAS_UNSIGNED) st = Status::State;
-    else st = breakExplicit(c);
+    // A released instance was handed off, so its bit goes with the refusal
+    if (eventsBlocked(c)) {
+        st = Status::Ok;
+    } else if (c->state == GEAS_UNSIGNED) {
+        st = Status::State;
+    } else if (c->flow.isReleased || c->flow.isReleasePending) {
+        withdrawCancel(c, CancelBreak);
+        st = Status::State;
+    } else {
+        st = breakExplicit(c);
+    }
     auto deferred = static_cast<Status>(
         __atomic_exchange_n(&c->eventCancelStatus, static_cast<int32_t>(GEAS_OK), __ATOMIC_SEQ_CST));
     __atomic_sub_fetch(&c->breakCallers, 1, __ATOMIC_SEQ_CST);
@@ -192,11 +200,13 @@ namespace {
 // Whether nothing on any thread still uses the instance: its heap
 // reclaimed, no break call on its way out, no write back, body, or pass,
 // no event queued or delivering, and no receipt held or pending. TODO: a
-// release, a retry wait, and a course add their own counts here
+// release call and a course add their own counts here
 Status freeReady(GeasContract* c) {
+    const Flow& f = c->flow;
     if (!c->isReclaimed) return Status::State;
     if (__atomic_load_n(&c->breakCallers, __ATOMIC_SEQ_CST)) return Status::State;
-    if (c->writeBacks || c->inThunk || c->isRemedyActive) return Status::State;
+    if (c->writeBacks) return Status::State;
+    if (f.inThunk || f.retrying || f.isRemedyActive || f.isReleasePending) return Status::State;
     if (c->eventHead || c->isEventEnqueued || c->isEventDelivering) return Status::State;
     if (__atomic_load_n(&c->eventOwner, __ATOMIC_ACQUIRE)) return Status::State;
     for (GeasFuture* f = c->futures; f; f = f->next) {

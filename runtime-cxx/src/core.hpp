@@ -1,15 +1,14 @@
 // The lifecycle every core file shares: the latch and cancel vocabulary, the
 // state transition, the requirements evaluator, the gate and the attempts a
-// fulfillment passes through, the break, the reclaim, and the remedy pass.
-// Everything here runs under the instance lock unless it says otherwise.
+// fulfillment passes through, the terms and their clock, the break, the
+// reclaim, and the remedy pass. Everything here runs under the instance lock
+// unless it says otherwise.
 //
-// A host driven instance with no terms, remedies, signals, or course is what
-// the core runs today, a store behind it or not, its transactional
-// subcontracts each one all or nothing episode. The places the later parts
-// hang off are here already and do nothing yet: termsGate and termsTick for
-// the clock, retryAfter for the retry term, and nextRemedy and runRemedy for
-// the pass. A sign of a contract that needs any of them is refused by
-// signGate, so nothing ever signs a promise the engine cannot keep
+// A host driven instance runs whole here: its terms, its signals, its
+// remedies, a store behind it or not, its transactional subcontracts each one
+// all or nothing episode. A course is still refused by signGate, so nothing
+// ever signs a promise the engine cannot keep. The park row and the handoff
+// hang off the named hooks at the end of this header
 #pragma once
 
 #include <geas/geas.h>
@@ -40,7 +39,7 @@ enum : uint32_t {
 };
 
 inline uint32_t cancelBits(const GeasContract* c) {
-    return __atomic_load_n(&c->cancelBits, __ATOMIC_ACQUIRE);
+    return __atomic_load_n(&c->flow.cancelBits, __ATOMIC_ACQUIRE);
 }
 
 inline bool isShuttingDown(const GeasRuntime& rt) {
@@ -62,12 +61,11 @@ void setState(GeasContract* c, GeasContractState state);
 
 // ---- the sign, core.cpp ----
 
-// The phase one refusal: a contract whose terms or course the engine does
-// not keep yet answers GEAS_ERR_STATE at sign
+// The refusal at sign: a contract with a course answers GEAS_ERR_STATE
 Status signGate(const GeasContractDesc& d);
 
-// The latch, Ok value, lapse, and remedy arrays, the condition variables,
-// and the cancel pair of a fresh instance, and their teardown
+// The flow arrays, the condition variables, and the cancel pair of a fresh
+// instance, and their teardown
 Status flowInit(GeasContract* c);
 void flowFree(GeasContract* c);
 
@@ -93,11 +91,18 @@ void reclaim(GeasContract* c);
 void reclaimHeap(GeasContract* c);
 bool remedyPassHere(const GeasContract* c);
 
-// The remedy due next, -1 when the pass is done, and one remedy's run.
-// TODO: the remedy pass fills these in; until then no remedied pledge
-// latches, so no pass finds a remedy due
+// ---- the remedies, remedy.cpp ----
+
+// The remedy due next, newest latch first, -1 when the pass is done
 int32_t nextRemedy(const GeasContract* c);
+
+// One remedy to its end: the body and its retry term, the lock released
+// across each delay
 void runRemedy(GeasContract* c, uint32_t r);
+
+// A remedy a row caught in flight, owed again on a Remedying instance and
+// failed on any other, before the instance publishes
+void remedySettle(GeasContract* c);
 
 // ---- the tick and the gate, coregate.cpp ----
 
@@ -107,18 +112,57 @@ void tick(GeasContract* c);
 // The checks a fulfillment passes before its body runs, tick included
 Status fulfillGate(GeasContract* c, uint32_t pidx);
 
-// TODO: the terms hang here, eligibility and deadlines in termsGate and the
-// lapses in termsTick
-Status termsGate(GeasContract* c, uint32_t pidx);
+// ---- the terms, terms.cpp ----
+
+// The sign's stamps: the time every count starts from and every item that
+// waits on nothing eligible at it
+void flowStart(GeasContract* c, int64_t now);
+
+// Stamps every item whose after has landed, subcontracts first; a stamp is
+// written once and never moves
+void refreshEligible(GeasContract* c, int64_t now);
+
+// A latch just moved to fulfilled: its Ok value or payload kept, its order
+// taken, and what waited on it made eligible
+void latched(GeasContract* c, uint32_t pidx, const GeasValue& ok);
+
+// A broken latch whose cause is the clock
+void lapsePledge(GeasContract* c, uint32_t i);
+
+// Every deadline that passed, earliest first, while the contract is live
 void termsTick(GeasContract* c);
 
-// One body and its retry term; the instance lock held throughout
+// Eligibility, the lapse, and the retry wait of one pledge
+Status termsGate(GeasContract* c, uint32_t pidx);
+
+// The deadline of a pledge's within, INT64_MAX for none
+int64_t pledgeDeadline(const GeasContract* c, uint32_t pidx);
+
+// ---- retries, termsretry.cpp ----
+
+// Whether a failed attempt earns another, and the delay before it
+bool retryable(const GeasTermDesc& t, uint32_t attempt, Status st, const GeasValue& out);
+uint64_t retryDelay(const GeasTermDesc& t, uint32_t attempt);
+
+// One body and its retry term, the lock released across each delay
 Status runAttempts(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* frame,
                    size_t nargs, GeasValue* out);
 
-// TODO: the retry term decides here whether an attempt runs again
-bool retryAfter(GeasContract* c, uint32_t pidx, uint32_t attempt, Status st,
-                GeasValue* out);
+// The runtime's sleep, the host's when it set one, called with no lock
+void runtimeSleep(GeasRuntime& rt, uint64_t ms);
+
+// ---- the tick over a runtime and the ticker, tick.cpp ----
+
+// geas_instance_tick and geas_runtime_tick
+Status instanceTick(GeasContract* c);
+Status runtimeTick(GeasRuntime& rt);
+
+// The ticker thread, its stop, whether this thread is it, and the stop
+// shutdown makes, no lock held
+Status tickerStart(GeasRuntime& rt, uint32_t intervalMs);
+Status tickerStop(GeasRuntime& rt);
+bool onTicker(GeasRuntime& rt);
+void tickerShutdown(GeasRuntime& rt);
 
 // ---- the store and the episode, episode.cpp ----
 
@@ -159,5 +203,24 @@ const Binding* instanceBinding(const GeasContract* c, const void* key);
 // Calls a pledge body through the signed binding or the dispatch fn
 Status callPledge(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* frame,
                   size_t nargs, GeasValue* out);
+
+// ---- the handoff's hooks, handoffhook.cpp ----
+
+// Whether a release was published and not withdrawn
+inline bool releasePublished(const GeasContract* c) {
+    return (cancelBits(c) & CancelRelease) != 0;
+}
+
+// Marks a change an armed autopark writes at the next durable point
+void autoparkMark(GeasContract* c);
+
+// Writes the row an armed autopark owes before a remedy body runs
+void autoparkFlush(GeasContract* c);
+
+// The last row an armed autopark writes before a break reclaims
+void breakLastRow(GeasContract* c);
+
+// Carries out a release a body, a delivery, or a pass left pending
+void releaseCarry(GeasContract* c);
 
 }  // namespace geas::rt

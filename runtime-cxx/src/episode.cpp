@@ -87,7 +87,7 @@ Status episodeAfter(GeasContract* c, uint32_t pidx, Status st, const GeasValue* 
     if (s < 0 || c->subTxn[s] != TxnOpen) return st;
     // A nested break leaves the outer body's writes in the episode until
     // that body returns and the outermost fulfillment rolls it back
-    if (!isLive(c) && c->inThunk > 0) return st;
+    if (!isLive(c) && c->flow.inThunk > 0) return st;
     if (st != Status::Ok || (out && isErrResult(*out)) || !isLive(c)) {
         rollbackOpen(c);
         return st;

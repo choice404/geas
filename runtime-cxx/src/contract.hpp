@@ -17,6 +17,7 @@
 
 #include <cstdint>
 
+#include "flow.hpp"
 #include "heap.hpp"
 #include "status.hpp"
 #include "sync.hpp"
@@ -63,22 +64,9 @@ struct GeasContract {
     uint8_t* pledgeState;
     GeasValue* pledgeErr;
 
-    // The first Ok value per pledge and the 1 based order of the fulfilled
-    // latches, the order a remedy pass runs backwards. Plain heap
-    GeasValue* pledgeOk;
-    uint8_t* pledgeOkSet;
-    uint32_t* latchSeq;
-    uint32_t nextSeq;
-
-    // The lapse marks and the remedy records the partial surface reads.
-    // Nothing lapses and no remedy runs on a host driven instance without
-    // terms, so they stay zero; the terms and the remedy pass fill them
-    uint8_t* pledgeLapsed;
-    uint8_t termLapsed;
-    uint8_t* remedyState;
-    int32_t* remedyStatus;
-    uint8_t* remedyLapsed;
-    GeasValue* remedyErr;
+    // The workflow state: the terms, the signals, the remedies, the
+    // lifecycle flags, and the cancel word, see flow.hpp
+    geas::rt::Flow flow;
 
     // The binding snapshot sign took, ended by a null key, plain heap a
     // reclaim frees
@@ -86,23 +74,6 @@ struct GeasContract {
 
     // Receipts until release or shutdown, under the instance lock
     GeasFuture* futures;
-
-    // The lifecycle under the instance lock: bodies running, a break left
-    // for the outermost fulfillment, and the remedy pass and its owner
-    uint32_t inThunk;
-    uint8_t isBreakPending;
-    uint8_t isRemedyActive;
-    pthread_t remedyOwner;
-    geas::rt::CondVar remedyCv;
-    geas::rt::CondVar deliveryCv;
-    uint8_t isFlowReady;
-
-    // The cancel word, CANCEL_* bits read and written atomically and
-    // published before the instance lock; cancelMu and cancelCv are a leaf
-    // pair the retry waits sleep on
-    uint32_t cancelBits;
-    geas::rt::Mutex cancelMu;
-    geas::rt::CondVar cancelCv;
 
     // The event queue, owned by its producer thread until delivery ends;
     // eventOwner is atomic so a refusal reads it without the lock

@@ -8,6 +8,13 @@
  *   - a hook's fulfill, break, and free on its own instance are refused
  *   - a broken instance with every receipt released frees
  *
+ * A break forfeits a receipt still in the pool's queue, and the receipt then
+ * releases, yet the queued task keeps the instance's address and runs on it
+ * when a worker reaches it. Both engines free the instance without waiting
+ * for that task, so the round drains the queue before it frees: every
+ * worker is held at once by a barrier body on an instance of its own, which
+ * cannot happen while an older task is still queued or running
+ *
  *   stress_core [rounds] */
 #include <geas/geas.h>
 
@@ -16,8 +23,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-enum { NINST = 4, NTHREADS = 8, NOPS = 150 };
+enum { NINST = 4, NTHREADS = 8, NOPS = 150, NWORKERS = 4 };
 
 typedef struct Track {
     GeasContract* c;
@@ -74,6 +82,29 @@ static const char* const k_subs[] = { "Pair" };
 static const GeasContractDesc k_desc = {
     .name = "Stress", .shape_hash = 0x5157, .version = 1,
     .npledges = 4, .pledges = k_pledges, .nsubs = 1, .subs = k_subs,
+};
+
+/* Holds each worker until every worker is inside it, ten seconds at most */
+static atomic_int g_drain_in;
+static GeasStatus drain_body(void* ctx, const GeasValue* args, size_t nargs, GeasValue* out) {
+    (void)ctx;
+    (void)args;
+    (void)nargs;
+    atomic_fetch_add(&g_drain_in, 1);
+    for (int i = 0; i < 10000 && atomic_load(&g_drain_in) < NWORKERS; i++) {
+        struct timespec delay = { 0, 1000000 };
+        nanosleep(&delay, NULL);
+    }
+    CHECK(atomic_load(&g_drain_in) >= NWORKERS, "every worker reaches the drain");
+    memset(out, 0, sizeof(*out));
+    out->ty = GEAS_TY_RESULT;
+    return GEAS_OK;
+}
+
+static const GeasPledgeDesc k_drain_pledges[] = { { "d", NULL, 0, drain_body, -1 } };
+static const GeasContractDesc k_drain_desc = {
+    .name = "StressDrain", .shape_hash = 0x515A, .version = 1,
+    .npledges = 1, .pledges = k_drain_pledges,
 };
 
 static void on_event(void* user, const GeasEvent* e) {
@@ -137,6 +168,25 @@ static void* worker(void* arg) {
     return NULL;
 }
 
+/* Every task queued before this call has finished once it returns */
+static void drain_queue(void) {
+    GeasContract* c[NWORKERS] = { 0 };
+    GeasFuture* f[NWORKERS] = { 0 };
+    atomic_store(&g_drain_in, 0);
+    for (int i = 0; i < NWORKERS; i++) {
+        CHECK(geas_contract_sign(g_rt, "StressDrain", NULL, 0, 0, &c[i]) == GEAS_OK, "sign the drain");
+        if (c[i]) f[i] = geas_pledge_fulfill(c[i], "d", NULL, 0, NULL, 0);
+    }
+    for (int i = 0; i < NWORKERS; i++) {
+        GeasValue out;
+        CHECK(f[i] && geas_future_wait(f[i], &out) == GEAS_OK, "the drain runs");
+        CHECK(f[i] && geas_future_release(f[i]) == GEAS_OK, "the drain releases");
+        if (!c[i]) continue;
+        (void)geas_contract_break(c[i]);
+        CHECK(geas_contract_free(c[i]) == GEAS_OK, "the drain frees");
+    }
+}
+
 static void round_once(void) {
     memset(g_track, 0, sizeof(g_track));
     for (int i = 0; i < NINST; i++) {
@@ -152,6 +202,9 @@ static void round_once(void) {
     for (int i = 0; i < NINST; i++) {
         GeasStatus b = geas_contract_break(g_track[i].c);
         CHECK(b == GEAS_OK || b == GEAS_ERR_STATE, "the closing break");
+    }
+    drain_queue();
+    for (int i = 0; i < NINST; i++) {
         CHECK(geas_contract_free(g_track[i].c) == GEAS_OK, "a broken instance frees");
         CHECK(g_track[i].is_reclaimed, "every instance was reclaimed");
     }
@@ -159,9 +212,10 @@ static void round_once(void) {
 
 int main(int argc, char** argv) {
     int rounds = argc > 1 ? atoi(argv[1]) : 20;
-    GeasRuntimeConfig cfg = { .max_threads = 4 };
+    GeasRuntimeConfig cfg = { .max_threads = NWORKERS };
     if (geas_runtime_init(&cfg, &g_rt) != GEAS_OK) return 2;
     CHECK(geas_register_contract(g_rt, &k_desc) == GEAS_OK, "register");
+    CHECK(geas_register_contract(g_rt, &k_drain_desc) == GEAS_OK, "register the drain");
     CHECK(geas_runtime_set_event_hook(g_rt, on_event, NULL) == GEAS_OK, "hook");
     for (int r = 0; r < rounds; r++) round_once();
     geas_runtime_shutdown(g_rt);

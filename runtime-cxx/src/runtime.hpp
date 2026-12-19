@@ -80,7 +80,16 @@ struct GeasRuntime {
     // Raised once at shutdown before any join, read atomically
     uint32_t isShuttingDown;
 
-    // TODO: the ticker thread and its leaf pair arrive with the clock work
+    // The ticker thread. The flags live under the lock; the thread waits its
+    // interval on tickerCv under tickerMu, a leaf pair built at start and
+    // destroyed after the join
+    pthread_t ticker;
+    uint8_t isTickerRunning;
+    uint8_t isTickerStopping;
+    uint8_t isTickerStop;
+    uint32_t tickerMs;
+    geas::rt::Mutex tickerMu;
+    geas::rt::CondVar tickerCv;
 
     // The registered store schemes under a leaf lock of their own
     geas::rt::StoreSchemes schemes;

@@ -89,8 +89,8 @@ namespace {
 void wakeRetryWaits(GeasRuntime& rt) {
     Guard guard(rt.lock);
     for (GeasContract* c : rt.instances) {
-        Guard cancel(c->cancelMu);
-        c->cancelCv.broadcast();
+        Guard cancel(c->flow.cancelMu);
+        c->flow.cancelCv.broadcast();
     }
 }
 
@@ -99,7 +99,7 @@ void wakeRetryWaits(GeasRuntime& rt) {
 // The flag first, so a body polling it lets its instance go, then the
 // waits, the pool, and only then the single threaded teardown
 void runtimeShutdown(GeasRuntime* rt) {
-    if (threadBusy() || inWriteBack()) {
+    if (threadBusy() || inWriteBack() || onTicker(*rt)) {
         fprintf(stderr, "[libgeasrt] geas_runtime_shutdown refused: called from a body, a "
                         "hook, a write back, the ticker, or a thread holding an instance "
                         "lock\n");
@@ -107,7 +107,8 @@ void runtimeShutdown(GeasRuntime* rt) {
     }
     __atomic_store_n(&rt->isShuttingDown, 1, __ATOMIC_RELEASE);
     wakeRetryWaits(*rt);
-    // TODO: stop and join the ticker here, before the pool
+    // A tick waiting on an instance lock gets it and ends before the join
+    tickerShutdown(*rt);
     poolStop(*rt);
     runtimeFree(rt);
 }

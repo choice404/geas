@@ -130,6 +130,10 @@ bool CondVar::waitFor(pthread_mutex_t* mu, int64_t ms) {
     return rc == ETIMEDOUT;
 }
 
+int CondVar::waitUntil(pthread_mutex_t* mu, const timespec& until) {
+    return pthread_cond_timedwait(&cv_, mu, &until);
+}
+
 void CondVar::signal() {
     pthread_cond_signal(&cv_);
 }

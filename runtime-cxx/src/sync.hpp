@@ -67,6 +67,9 @@ public:
     void wait(pthread_mutex_t* mu);
     // Waits until notified or ms of monotonic time pass; true on a timeout
     bool waitFor(pthread_mutex_t* mu, int64_t ms);
+    // Waits until notified or the monotonic time until passes, and answers
+    // what pthread_cond_timedwait answered
+    int waitUntil(pthread_mutex_t* mu, const timespec& until);
     void signal();
     void broadcast();
 

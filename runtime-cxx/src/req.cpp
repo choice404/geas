@@ -90,15 +90,6 @@ bool isArmed(const GeasContract* c) {
     return false;
 }
 
-// The Ok value rides beside the latch with the order it landed in.
-// TODO: an item waiting on this one becomes eligible here
-void latched(GeasContract* c, uint32_t pidx, const GeasValue& ok) {
-    if (!c->pledgeOk) return;
-    c->pledgeOk[pidx] = ok;
-    c->pledgeOkSet[pidx] = 1;
-    c->latchSeq[pidx] = ++c->nextSeq;
-}
-
 }  // namespace
 
 // A sub index outside the table reads as loose
@@ -153,7 +144,7 @@ void latchPledge(GeasContract* c, uint32_t pidx, const GeasValue& out) {
     const char* name = c->desc->pledges[pidx].name;
     if (isErrResult(out)) {
         c->pledgeState[pidx] = PledgeBroken;
-        // TODO: an armed autopark marks the latch
+        autoparkMark(c);
         if (out.as.box) c->pledgeErr[pidx] = *static_cast<const GeasValue*>(out.as.box);
         emitEvent(c, GEAS_EVENT_LATCH_BROKEN, name, c->state);
         return;
@@ -162,6 +153,7 @@ void latchPledge(GeasContract* c, uint32_t pidx, const GeasValue& out) {
     const GeasValue* ok = &out;
     if (out.ty == GEAS_TY_RESULT) ok = out.as.box ? static_cast<const GeasValue*>(out.as.box) : &unit;
     c->pledgeState[pidx] = PledgeFulfilled;
+    autoparkMark(c);
     latched(c, pidx, *ok);
     emitEvent(c, GEAS_EVENT_LATCH_FULFILLED, name, c->state);
 }

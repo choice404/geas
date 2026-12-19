@@ -4,12 +4,6 @@
 // return type's zero value. A part that lands deletes its entries here and
 // in the list below, and the list stays the record of what is still owed
 //
-// runtime (4):
-//   geas_instance_tick geas_runtime_start_ticker geas_runtime_stop_ticker geas_runtime_tick
-// pool and receipts (1):
-//   geas_process_run
-// workflow (2):
-//   geas_signal geas_signal_payload
 // course (9):
 //   geas_course_await geas_course_call geas_course_checkpoint geas_course_info geas_course_now
 //   geas_course_select geas_course_sleep geas_course_together geas_course_wait
@@ -20,40 +14,6 @@
 #include <geas/geas.h>
 
 #include "status.hpp"
-
-// ---- runtime ----
-
-GEAS_EXPORT GeasStatus geas_instance_tick(GeasContract*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_runtime_start_ticker(GeasRuntime*, uint32_t) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_runtime_stop_ticker(GeasRuntime*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_runtime_tick(GeasRuntime*) {
-    return GEAS_ERR_STATE;
-}
-
-// ---- pool and receipts ----
-
-GEAS_EXPORT GeasStatus geas_process_run(void*, const GeasValue*, size_t, GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-// ---- workflow ----
-
-GEAS_EXPORT GeasStatus geas_signal(GeasContract*, const char*, const GeasValue*, size_t) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_signal_payload(GeasContract*, const char*, const GeasValue**) {
-    return GEAS_ERR_STATE;
-}
 
 // ---- course ----
 

@@ -50,7 +50,7 @@ void setOwner(GeasContract* c, void* owner) {
 
 // A remedy pass on another thread keeps its reservation to its end
 bool otherPass(const GeasContract* c) {
-    return c->isRemedyActive && !pthread_equal(c->remedyOwner, pthread_self());
+    return c->flow.isRemedyActive && !pthread_equal(c->flow.remedyOwner, pthread_self());
 }
 
 bool threadMayWait(uint32_t held) {
@@ -125,10 +125,10 @@ void deliverQueue(GeasContract* c) {
 // callbacks returned; a pass on another thread is handed the break instead
 void carryCancel(GeasContract* c, bool isOtherPass) {
     if (isOtherPass) {
-        if (!c->isReclaimed && (cancelBits(c) & CancelBreak)) c->isBreakPending = 1;
+        if (!c->isReclaimed && (cancelBits(c) & CancelBreak)) c->flow.isBreakPending = 1;
         return;
     }
-    if (c->isRemedyActive) return;
+    if (c->flow.isRemedyActive) return;
     // TODO: a release left pending is carried here, before a break
     if (c->isEventCancelled || c->isReclaimed || !(cancelBits(c) & CancelBreak)) return;
     Status status = breakExplicit(c);
@@ -146,7 +146,7 @@ void endDelivery(GeasContract* c) {
     c->isEventDelivering = 0;
     bool isOtherPass = otherPass(c);
     carryCancel(c, isOtherPass);
-    if (isOtherPass || (!c->eventHead && !c->isRemedyActive)) setOwner(c, nullptr);
+    if (isOtherPass || (!c->eventHead && !c->flow.isRemedyActive)) setOwner(c, nullptr);
     // TODO: a course entry that found this delivery holding the instance runs now
     deliveryWake(c);
     unlockInstance(c);
@@ -179,7 +179,7 @@ bool eventRead(const GeasContract* c) {
 bool eventParkBlocked(const GeasContract* c) {
     if (!eventsBlocked(c)) return false;
     if (t_events.isCallback) return true;
-    return !c->isRemedyActive || c->isEventDelivering || c->isEventEnqueued;
+    return !c->flow.isRemedyActive || c->isEventDelivering || c->isEventEnqueued;
 }
 
 bool threadBusy() {
@@ -204,17 +204,17 @@ bool hostMayWait() {
 }
 
 bool awaitDelivery(GeasContract* c, Await mode) {
-    if (!c->isFlowReady || !mayAwaitDelivery()) return false;
+    if (!c->flow.isFlowReady || !mayAwaitDelivery()) return false;
     bool isWaited = false;
     while (deliveryHolds(c, mode)) {
-        c->deliveryCv.wait(c->mu.native());
+        c->flow.deliveryCv.wait(c->mu.native());
         isWaited = true;
     }
     return isWaited;
 }
 
 void deliveryWake(GeasContract* c) {
-    if (c->isFlowReady) c->deliveryCv.broadcast();
+    if (c->flow.isFlowReady) c->flow.deliveryCv.broadcast();
 }
 
 bool inWriteBack() {
@@ -272,7 +272,7 @@ bool tryLockInstance(GeasContract* c) {
 // TODO: an armed autopark writes its row here first
 void unlockInstance(GeasContract* c) {
     enqueueInstance(c, t_events.locks == 1);
-    bool isIdle = !c->eventHead && !c->isEventDelivering && !c->isRemedyActive;
+    bool isIdle = !c->eventHead && !c->isEventDelivering && !c->flow.isRemedyActive;
     if (isIdle && __atomic_load_n(&c->eventOwner, __ATOMIC_RELAXED) == &t_events) {
         setOwner(c, nullptr);
         deliveryWake(c);

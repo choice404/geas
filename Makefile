@@ -477,7 +477,12 @@ CXX_GATES += test-runtime test-thread test-iname test-partial test-lang test-std
     test-requirements test-python smoke test-soname
 CXX_GATES += test-store-unit
 CXX_GATES += test-store test-store-txn test-store-fail test-store-crash test-store-python test-bin
+CXX_GATES += test-terms test-signal test-saga-python test-dispatch-python
 CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
+
+# The parts of tsan-workflow the C++ engine passes, run beside the gates
+# above until the whole group does
+CXX_TSAN_PARTS := tsan-terms tsan-signal
 
 # The gates whose Python opens the shared library, each run under ENGINE_RUN
 PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
@@ -486,10 +491,11 @@ PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
 $(PYTHON_ENGINE_GATES): $(ENGINE_PROBE)
 
 ifeq ($(ENGINE),cxx)
-$(CXX_RUN_GATES): $(CXX_SO)
+$(CXX_RUN_GATES) $(CXX_TSAN_PARTS): $(CXX_SO)
 
-check: $(CXX_RUN_GATES)
-	@echo "[check] ok (cxx: $(words $(CXX_RUN_GATES)) of $(words $(CHECK_GATES)) gates)"
+check: $(CXX_RUN_GATES) $(CXX_TSAN_PARTS)
+	@echo "[check] ok (cxx: $(words $(CXX_RUN_GATES)) of $(words $(CHECK_GATES)) gates," \
+	    "$(words $(CXX_TSAN_PARTS)) of $(words $(TSAN_WORKFLOW_GATES)) tsan-workflow parts)"
 else
 check: $(CHECK_GATES)
 	@echo "[check] ok"
@@ -507,6 +513,9 @@ ENGINE_DIFF_CASES ?= 3000
 ENGINE_CORE_SRC := tests/engine/diff_core.c tests/engine/diff_coretxn.c
 ENGINE_CORE_ARGS := 600 0
 ENGINE_STORE_ARGS := 2000 instance
+ENGINE_FLOW_SRC := tests/engine/diff_flow.c tests/engine/diff_flowshape.c
+ENGINE_FLOW_CASES := 2000
+ENGINE_FLOW_SEEDS := 0 1 2 3
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
 check-cxx: test-cxx-link test-engine-diff test-engine-runtime-lib
@@ -554,6 +563,32 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_core_$$flavour || exit 1; \
 	done
+	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_FLOW_SRC) -L $(OUT) -l:$(RT_SONAME) \
+	    -pthread -o $(ENGINE_DIR)/diff_flow
+	for flavour in asan-ub tsan; do \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include $(ENGINE_FLOW_SRC) \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_flow_$$flavour || exit 1; \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include tests/engine/stress_flow.c \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_flow_$$flavour || exit 1; \
+	done
+	for seed in $(ENGINE_FLOW_SEEDS); do \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
+	        > $(ENGINE_DIR)/flow.c.$$seed.txt || exit 1; \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
+	        > $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
+	    cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
+	    for flavour in asan-ub tsan; do \
+	        ./$(ENGINE_DIR)/diff_flow_$$flavour $(ENGINE_FLOW_CASES) $$seed \
+	            > $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
+	        cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
+	    done; \
+	done
+	./$(ENGINE_DIR)/stress_flow_asan-ub
+	./$(ENGINE_DIR)/stress_flow_tsan
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
 	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
 	    $(ENGINE_DIR)/core.c > $(ENGINE_DIR)/core.c.txt
@@ -597,6 +632,10 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	@echo "[engine-diff] core: $$(grep -c '^case' $(ENGINE_DIR)/core.c.txt) host walks," \
 	    "$$(grep -c '^ *ev' $(ENGINE_DIR)/core.c.txt) events," \
 	    "$$(grep -c '^fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments"
+	@cat $(ENGINE_DIR)/flow.c.*.txt | awk '/^case/ {c++} /^fulfill/ {f++} /^signal/ {s++} \
+	    /^  sleep/ {w++} /^  remedy/ {r++} / kind 3 / {l++} / kind 9 / {t++} \
+	    END {print "[engine-diff] flow: " c " walks, " f " fulfillments, " s " signals, " \
+	    w " retry and remedy waits, " r " remedy runs, " l " lapses, " t " term lapses"}'
 	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
 	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
 	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \

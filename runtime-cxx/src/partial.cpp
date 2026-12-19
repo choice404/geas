@@ -139,12 +139,12 @@ bool partialLapsed(GeasContract* c, const char* name) {
     tick(c);
     const GeasContractDesc& d = *c->desc;
     for (uint32_t i = 0; i < d.npledges; i++) {
-        if (strcmp(d.pledges[i].name, name) == 0) return c->pledgeLapsed[i] != 0;
+        if (strcmp(d.pledges[i].name, name) == 0) return c->flow.pledgeLapsed[i] != 0;
     }
     for (uint32_t s = 0; s < d.nsubs; s++) {
         if (!d.subs || !d.subs[s] || strcmp(d.subs[s], name) != 0) continue;
         for (uint32_t i = 0; i < d.npledges; i++) {
-            if (d.pledges[i].sub == static_cast<int32_t>(s) && c->pledgeLapsed[i]) return true;
+            if (d.pledges[i].sub == static_cast<int32_t>(s) && c->flow.pledgeLapsed[i]) return true;
         }
     }
     return false;
@@ -153,7 +153,7 @@ bool partialLapsed(GeasContract* c, const char* name) {
 bool termLapsed(GeasContract* c) {
     InstanceGuard guard(c);
     tick(c);
-    return c->termLapsed != 0;
+    return c->flow.termLapsed != 0;
 }
 
 }  // namespace geas::rt
