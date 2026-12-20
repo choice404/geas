@@ -13,6 +13,10 @@ enum { CROSS_FORMAT_1 = 1, CROSS_BLOB_OLDEST = 2, CROSS_BLOB_NEWEST = 5 };
  * read */
 int cross_dump_rows(const char* path);
 
+/* Prints the one row under key the same way, or that the store holds none;
+ * answers the row count */
+int cross_dump_key(const char* path, const char* key);
+
 /* The clock each case stood at when it ended, kept beside the rows so the
  * run that resumes them starts each one near where it was parked */
 int cross_clock_write(const char* path, const long long* now, uint32_t n);

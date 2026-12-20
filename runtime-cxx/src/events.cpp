@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "core.hpp"
+#include "course.hpp"
 
 namespace geas::rt {
 
@@ -56,7 +57,7 @@ bool otherPass(const GeasContract* c) {
 bool threadMayWait(uint32_t held) {
     if (t_events.locks != held) return false;
     if (t_events.isDelivering || t_events.isCallback) return false;
-    return t_writeBack == 0;
+    return !inJoinBody() && t_writeBack == 0;
 }
 
 bool deliveryHolds(const GeasContract* c, Await mode) {
@@ -66,10 +67,12 @@ bool deliveryHolds(const GeasContract* c, Await mode) {
 }
 
 // Links c's queue to this thread when it may claim it, under the instance
-// lock. TODO: a course run claims only at its outermost release
+// lock. A course run reserves nothing while it keeps the instance: isRelease
+// is the outermost release on this thread, where its events are claimed, at
+// a retry delay inside the run or when the run ends
 void enqueueInstance(GeasContract* c, bool isRelease) {
-    (void)isRelease;
     if (c->isEventEnqueued || !c->eventHead) return;
+    if (!isRelease && courseRunningHere(c)) return;
     if (otherPass(c)) return;
     void* owner = ownerOf(c);
     if (owner && owner != &t_events) return;
@@ -129,9 +132,11 @@ void carryCancel(GeasContract* c, bool isOtherPass) {
         return;
     }
     if (c->flow.isRemedyActive) return;
-    // A release left pending is carried first, a break otherwise
+    // A release left pending is carried first, a break otherwise. A body
+    // still running on another thread keeps the heap, and its fulfillment
+    // carries the release when it ends
     if (c->flow.isReleasePending) {
-        releaseCarry(c);
+        if (c->flow.inThunk == 0) releaseCarry(c);
         return;
     }
     if (c->isEventCancelled || c->isReclaimed || !(cancelBits(c) & CancelBreak)) return;
@@ -151,7 +156,8 @@ void endDelivery(GeasContract* c) {
     bool isOtherPass = otherPass(c);
     carryCancel(c, isOtherPass);
     if (isOtherPass || (!c->eventHead && !c->flow.isRemedyActive)) setOwner(c, nullptr);
-    // TODO: a course entry that found this delivery holding the instance runs now
+    // A course entry that found this delivery holding the instance runs now
+    if (c->course && !ownerOf(c)) courseRedrive(c);
     deliveryWake(c);
     unlockInstance(c);
 }
@@ -194,9 +200,9 @@ bool holdsInstance() {
     return t_events.locks > 0;
 }
 
-// TODO: the body of a together call holds no lock and still counts
+// The body of a together call holds no lock and still counts
 bool inBodyHere() {
-    return holdsInstance();
+    return holdsInstance() || inJoinBody();
 }
 
 bool mayAwaitDelivery() {
@@ -242,6 +248,7 @@ void eventCancel(GeasContract* c) {
 void eventQueue(GeasContract* c, uint32_t kind, const char* item, uint32_t oldState,
                 uint32_t newState) {
     GeasRuntime& rt = *c->rt;
+    if (!__atomic_load_n(&rt.eventFn, __ATOMIC_ACQUIRE)) return;
     rt.lock.lock();
     GeasEventFn fn = __atomic_load_n(&rt.eventFn, __ATOMIC_RELAXED);
     void* user = rt.eventUser;
@@ -281,6 +288,7 @@ void unlockInstance(GeasContract* c) {
     bool isIdle = !c->eventHead && !c->isEventDelivering && !c->flow.isRemedyActive;
     if (isIdle && __atomic_load_n(&c->eventOwner, __ATOMIC_RELAXED) == &t_events) {
         setOwner(c, nullptr);
+        if (c->course) courseRedrive(c);
         deliveryWake(c);
     }
     t_events.locks--;

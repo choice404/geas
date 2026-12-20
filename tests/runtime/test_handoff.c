@@ -7,7 +7,7 @@
 
 #define TEST_NAME "test_handoff"
 #include "workflow_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <geas/geas_store.h>
 
@@ -508,9 +508,9 @@ static void test_request_retry(void) {
     GeasContract* c = sign(rt, "Ask");
     GeasFuture* fut = geas_pledge_fulfill(c, "flaky", NULL, 0, NULL, 0);
     for (int is_retrying = 0; !is_retrying; sched_yield()) {
-        pthread_mutex_lock(&c->mu);
-        is_retrying = c->flow.retrying > 0;
-        pthread_mutex_unlock(&c->mu);
+        rt_probe_mu_lock(c);
+        is_retrying = rt_probe_retrying(c) > 0;
+        rt_probe_mu_unlock(c);
     }
     CHECK(geas_contract_request_cancel(c) == GEAS_OK, "request during the retry wait");
     GeasValue out;
@@ -549,9 +549,10 @@ static void check_released(GeasContract* c, GeasContractState state) {
     CHECK(events_of(c, GEAS_EVENT_REMEDY_STARTED) == 0, "no remedy started");
     CHECK(events_of(c, GEAS_EVENT_CANCELLED) == 0, "no break was noted");
     CHECK(broke_on_events(c) == 0, "never Remedying or Broken");
-    pthread_mutex_lock(&c->mu);
-    CHECK(c->flow.reclaimed && c->flow.released && !c->owned, "the heap is gone");
-    pthread_mutex_unlock(&c->mu);
+    rt_probe_mu_lock(c);
+    CHECK(rt_probe_is_reclaimed(c) && rt_probe_is_released(c) && !rt_probe_has_heap(c),
+          "the heap is gone");
+    rt_probe_mu_unlock(c);
 }
 
 static void test_release_states(void) {
@@ -619,13 +620,13 @@ static void test_release_episode(void) {
     CHECK(geas_contract_sign(rt, "Vault", &binding, 1, 0, &first) == GEAS_OK, "sign a vault");
     GeasValue id = int_val(1);
     CHECK(run(first, "put_a", &id, 1, NULL) == GEAS_OK, "the episode opens");
-    pthread_mutex_lock(&first->mu);
-    CHECK(first->sub_txn[0] == TXN_OPEN, "and stays open between calls");
-    pthread_mutex_unlock(&first->mu);
+    rt_probe_mu_lock(first);
+    CHECK(rt_probe_sub_txn(first, 0) == TXN_OPEN, "and stays open between calls");
+    rt_probe_mu_unlock(first);
     CHECK(geas_contract_release(first) == GEAS_OK, "release with the episode open");
-    pthread_mutex_lock(&first->mu);
-    CHECK(first->sub_txn[0] == TXN_ROLLED_BACK, "the episode rolled back");
-    pthread_mutex_unlock(&first->mu);
+    rt_probe_mu_lock(first);
+    CHECK(rt_probe_sub_txn(first, 0) == TXN_ROLLED_BACK, "the episode rolled back");
+    rt_probe_mu_unlock(first);
     GeasContract* second = NULL;
     CHECK(geas_contract_sign(rt, "Vault", &binding, 1, 0, &second) == GEAS_OK, "a second vault");
     CHECK(run(second, "put", &id, 1, NULL) == GEAS_OK,
@@ -645,9 +646,9 @@ static void test_release_autopark(void) {
     GeasValue arg = int_val(8);
     GeasFuture* fut = geas_pledge_fulfill(c, "charge", &arg, 1, NULL, 0);
     for (int ready = 0; !ready; sched_yield()) geas_future_poll(fut, &ready);
-    pthread_mutex_lock(&c->mu);
-    CHECK(c->autopark_dirty, "the latch waits on its receipt to be written");
-    pthread_mutex_unlock(&c->mu);
+    rt_probe_mu_lock(c);
+    CHECK(rt_probe_is_autopark_dirty(c), "the latch waits on its receipt to be written");
+    rt_probe_mu_unlock(c);
     CHECK(geas_contract_release(c) == GEAS_OK, "release writes the last row");
     GeasValue out;
     CHECK(geas_future_wait(fut, &out) == GEAS_ERR_STATE, "the receipt is forfeited");

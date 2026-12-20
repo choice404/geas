@@ -11,7 +11,7 @@
 
 #define TEST_NAME "test_hardening_values"
 #include "hardening_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <geas/geas_store.h>
 #include <geas/geas_wire.h>

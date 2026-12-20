@@ -4,6 +4,7 @@
 // is a leaf; nothing else is taken while it is held
 #include <cstdlib>
 
+#include "course.hpp"
 #include "future.hpp"
 #include "owned.hpp"
 #include "runtime.hpp"
@@ -26,12 +27,16 @@ GeasFuture* dequeue(GeasRuntime& rt) {
     return f;
 }
 
-// TODO: a course's node is the course's own memory and goes to the course
-// engine with no hold to drop
+// A course's node is the course's own memory and goes to the course engine
+// with no hold to drop
 void* workerMain(void* arg) {
     auto& rt = *static_cast<GeasRuntime*>(arg);
     t_poolWorker = 1;
     for (GeasFuture* f = dequeue(rt); f; f = dequeue(rt)) {
+        if (f->courseNode) {
+            courseTask(f);
+            continue;
+        }
         runTask(f);
         // The pool's hold ends with the task
         futureUnref(f);

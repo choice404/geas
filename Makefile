@@ -43,13 +43,15 @@ OUT     := target/geas-out
 # sets sit side by side. The modules are the same for both: each names
 # libgeasrt.so.0, and under ENGINE=cxx every process finds that name in
 # target/geas-out/cxx first, see ENGINE_RUN. make check runs the C engine;
-# make ENGINE=cxx check runs the gates the C++ engine passes so far,
+# make ENGINE=cxx check runs every one of those gates on the C++ engine,
 # CXX_GATES
 ENGINE ?= c
 ifeq ($(ENGINE),cxx)
 BIN := $(OUT)/cxx
+ENGINE_DEFINE := -DGEAS_ENGINE_CXX
 else ifeq ($(ENGINE),c)
 BIN := $(OUT)
+ENGINE_DEFINE :=
 else
 $(error ENGINE is c or cxx, not $(ENGINE))
 endif
@@ -205,10 +207,15 @@ $(foreach flavour,$(RT_FLAVOURS),$(eval $(call cxx_flavour,$(flavour))))
 CXX_VERSIONED := $(OUT)/cxx/$(RT_SONAME)
 CXX_SO := $(OUT)/cxx/libgeasrt.so
 
-$(CXX_VERSIONED): $(call cxx_objs,plain) $(SQLITE_OBJ)
+# The shared library links every unit but abi_probe, the probe surface a gate
+# reads the engine through, tests/runtime/rt_probe.h, which only a flavour
+# archive carries
+CXX_SO_OBJS := $(filter-out %/abi_probe.o,$(call cxx_objs,plain))
+
+$(CXX_VERSIONED): $(CXX_SO_OBJS) $(SQLITE_OBJ)
 	@mkdir -p $(@D)
 	$(CC) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
-	    $(call cxx_objs,plain) $(SQLITE_OBJ) -ldl -o $@
+	    $(CXX_SO_OBJS) $(SQLITE_OBJ) -ldl -o $@
 
 $(CXX_SO): $(CXX_VERSIONED)
 	ln -sfn $(RT_SONAME) $@
@@ -226,16 +233,20 @@ ENGINE_LIB := $(if $(filter cxx,$(ENGINE)),$(OUT)/cxx,$(OUT))
 # both bind to the C++ engine. ENGINE_RUN preloads tests/engine/engine_probe.c,
 # which fails a process at exit unless every libgeasrt it mapped came from
 # that directory; a gate that runs a host or Python over the shared library
-# puts it in front of the command. Under ENGINE=c both are empty
+# puts it in front of the command. ENGINE_NEEDS is that library as the
+# prerequisite of a soak round and of a grouped gate's parts, whose modules
+# bind to it the same way. Under ENGINE=c all three are empty
 ENGINE_PROBE_SO := $(OUT)/engine/engine_probe.so
 ifeq ($(ENGINE),cxx)
 export GEAS_RUNTIME_LIB := $(abspath $(CXX_SO))
 export LD_LIBRARY_PATH := $(abspath $(OUT)/cxx)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 ENGINE_PROBE := $(ENGINE_PROBE_SO)
 ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(OUT)/cxx)
+ENGINE_NEEDS := $(CXX_SO)
 else
 ENGINE_PROBE :=
 ENGINE_RUN :=
+ENGINE_NEEDS :=
 endif
 
 $(ENGINE_PROBE_SO): tests/engine/engine_probe.c
@@ -267,8 +278,8 @@ $(RT_VERSIONED): $(call rt_objs,plain) $(SQLITE_OBJ)
 define rt_test
 $(BIN)/$(1): $(2) $(call rt_archive,$(3)) $(SQLITE_OBJ) $(5)
 	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(3)) -pthread $$(RT_INC) $(4) -MMD -MP -MF $$@.d -MT $$@ \
-	    $(2) $$(call rt_link,$(3)) -ldl -o $$@
+	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(3)) $$(ENGINE_DEFINE) -pthread $$(RT_INC) $(4) -MMD -MP \
+	    -MF $$@.d -MT $$@ $(2) $$(call rt_link,$(3)) -ldl -o $$@
 endef
 
 T := tests/runtime
@@ -470,23 +481,16 @@ CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
 
 all: check
 
-# The gates the C++ engine passes, each one that touches only what the engine
-# carries so far; the list grows as the engine does
-CXX_GATES := test-wire test-desc-sizes test-attrs
-CXX_GATES += test-runtime test-thread test-iname test-partial test-lang test-std test-header \
-    test-requirements test-python smoke test-soname
-CXX_GATES += test-store-unit
-CXX_GATES += test-store test-store-txn test-store-fail test-store-crash test-store-python test-bin
-CXX_GATES += test-terms test-signal test-saga-python test-dispatch-python
-CXX_GATES += test-park test-lifecycle test-claim-stall test-workflow-park test-remedy-owed \
-    test-saga test-handoff-python test-remedy test-events-python test-dispatch test-bind-user \
-    test-foreign test-bytes test-bytes-python
+# The gates the C++ engine runs under ENGINE=cxx: every gate make check
+# runs, the same list on both engines
+CXX_GATES := $(CHECK_GATES)
 CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
 
-# The parts of tsan-workflow the C++ engine passes, run beside the gates
-# above until the whole group does
-CXX_TSAN_PARTS := tsan-terms tsan-signal tsan-remedy tsan-claim-stall tsan-bind-user \
-    tsan-workflow-park tsan-remedy-owed tsan-dispatch
+# Every round of tsan-workflow, run beside the gates above
+CXX_TSAN_PARTS := tsan-terms tsan-remedy tsan-cancel tsan-handoff tsan-claim-stall \
+    tsan-bind-user tsan-signal tsan-workflow-park tsan-park-inflight tsan-remedy-owed \
+    tsan-events tsan-course tsan-course-park tsan-amend tsan-course-saga tsan-amend-saga \
+    tsan-conform tsan-store-seam tsan-store-seam-fault tsan-cart tsan-dispatch
 
 # The gates whose Python opens the shared library, each run under ENGINE_RUN
 PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
@@ -521,20 +525,28 @@ ENGINE_FLOW_SRC := tests/engine/diff_flow.c tests/engine/diff_flowwalk.c \
     tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c
 ENGINE_FLOW_CASES := 2000
 ENGINE_FLOW_SEEDS := 0 1 2 3
+# The course walks: the host, the course function, the shapes, the amended
+# shapes, and the ops, shared with the cross engine walks
+ENGINE_COURSE_LIB := tests/engine/diff_coursehost.c tests/engine/diff_coursefn.c \
+    tests/engine/diff_courseshape.c tests/engine/diff_courseamend.c \
+    tests/engine/diff_coursewalk.c tests/engine/diff_coursepark.c
+ENGINE_COURSE_SRC := tests/engine/diff_course.c $(ENGINE_COURSE_LIB) \
+    tests/engine/cross_rows.c tests/engine/cross_blob.c
+ENGINE_COURSE_CASES := 400
+ENGINE_COURSE_SEEDS := 0 1 2 3
 ENGINE_CROSS_SRC := tests/engine/cross_flow.c tests/engine/cross_course.c \
     tests/engine/cross_rows.c tests/engine/cross_blob.c tests/engine/diff_flowwalk.c \
-    tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c
+    tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c tests/engine/cross_walks.c \
+    $(ENGINE_COURSE_LIB)
 ENGINE_CROSS_DEPS := $(ENGINE_CROSS_SRC) tests/engine/cross.h tests/engine/cross_flow.h \
-    tests/engine/diff_flow.h tests/engine/cross_flow.sh $(RT_HEADERS)
+    tests/engine/diff_flow.h tests/engine/diff_course.h tests/engine/cross_flow.sh $(RT_HEADERS)
 ENGINE_CROSS_CASES := 400
+# The course walks and the amended walks parked under each engine, per seed
+ENGINE_CROSS_WALK_CASES := 300
 # The park stores the park walks write, a memory backed directory when the
 # system has one, since every park is a committed write the disk would sync
 ENGINE_STORE_DIR ?= $(if $(wildcard /dev/shm/.),/dev/shm/geas-engine-$(shell id -u),$(ENGINE_DIR))
 ENGINE_CROSS_SEEDS := 0 1 2 3
-# The status a resume and a claim of a contract with a course answer under
-# each engine, GEAS_OK under C and GEAS_ERR_STATE under C++
-ENGINE_CROSS_COURSE_C := 0
-ENGINE_CROSS_COURSE_CXX := 1
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
 check-cxx: test-cxx-link test-engine-diff test-engine-cross test-engine-runtime-lib
@@ -598,6 +610,18 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_park_$$flavour || exit 1; \
 	done
+	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
+	    -L $(OUT) -l:$(RT_SONAME) -pthread -o $(ENGINE_DIR)/diff_course
+	for flavour in asan-ub tsan; do \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_course_$$flavour || exit 1; \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include tests/engine/stress_course.c \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_course_$$flavour || exit 1; \
+	done
 	mkdir -p $(ENGINE_STORE_DIR)/park
 	for seed in $(ENGINE_FLOW_SEEDS); do \
 	    for run in c cxx asan-ub tsan; do \
@@ -619,6 +643,26 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	for flavour in asan-ub tsan; do \
 	    : > $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
 	    ./$(ENGINE_DIR)/stress_park_$$flavour $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
+	done
+	pids=; for seed in $(ENGINE_COURSE_SEEDS); do ( \
+	    for run in c cxx asan-ub tsan; do \
+	        : > $(ENGINE_STORE_DIR)/park/course.$$run.$$seed.db || exit 1; \
+	    done; \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
+	        $(ENGINE_STORE_DIR)/park/course.c.$$seed.db > $(ENGINE_DIR)/course.c.$$seed.txt || exit 1; \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
+	        $(ENGINE_STORE_DIR)/park/course.cxx.$$seed.db > $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
+	    cmp $(ENGINE_DIR)/course.c.$$seed.txt $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
+	    for flavour in asan-ub tsan; do \
+	        ./$(ENGINE_DIR)/diff_course_$$flavour $(ENGINE_COURSE_CASES) $$seed \
+	            $(ENGINE_STORE_DIR)/park/course.$$flavour.$$seed.db > $(ENGINE_DIR)/course.$$flavour.$$seed.out || exit 1; \
+	        cmp $(ENGINE_DIR)/course.c.$$seed.txt $(ENGINE_DIR)/course.$$flavour.$$seed.out || exit 1; \
+	    done ) & pids="$$pids $$!"; \
+	done; \
+	for pid in $$pids; do wait $$pid || exit 1; done
+	for flavour in asan-ub tsan; do \
+	    : > $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
+	    ./$(ENGINE_DIR)/stress_course_$$flavour $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
 	done
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
 	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
@@ -671,6 +715,17 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    /^take claim.*: 0 fresh 1/ {k++} / kind 22 / {l++} /^autopark arm: 0/ {a++} \
 	    END {print "[engine-diff] flow park: " c " walks, " p " rows written, " r " resumed, " \
 	    k " of them claimed, " l " releases, " a " autoparks armed"}'
+	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^(case|park case|amend case) / {c++} /^  step / {s++} \
+	    /^  step [0-9]* (call|together) / {k++} /^  step [0-9]* select / {x++} /^  ev / {e++} \
+	    / kind 18 / {f++} / kind 19 / {h++} / kind 20 / {n++} /^  inside / {i++} \
+	    END {print "[engine-diff] course: " c " walks, " s " course steps, " k " calls and togethers, " \
+	    x " selects, " e " events, " f " finished, " h " halted, " n " cancelled, " i " calls from inside"}'
+	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
+	    /^ take claim: 0 fresh 1/ {k++} / kind 22 / {l++} /^amend case/ {a++} / kind 21 / {m++} \
+	    /^ take [a-z_]*: [1-9][0-9]* fresh 0/ {d++} /^  vows_fn/ {v++} /^  inside 1 do 0: 0/ {w++} \
+	    END {print "[engine-diff] course park: " c " walks, " p " rows written, " w " of them inside a retry wait, " r " resumed, " \
+	    k " of them claimed, " l " releases; amend: " a " walks, " m " rows amended, " \
+	    d " takes refused, " v " vows_fn calls"}'
 	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
 	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
 	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \
@@ -678,8 +733,8 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    "Store calls on an instance"
 
 # Workflow instances parked under one engine and resumed under the other,
-# both ways, as they were written and as every older row version, and a
-# contract with a course held to the status each engine answers
+# both ways, as they were written and as every older row version, and the
+# same for contracts with a course and for rows an amends block takes up
 $(ENGINE_DIR)/cross_flow: $(ENGINE_CROSS_DEPS) $(RT_VERSIONED)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_CROSS_SRC) \
@@ -688,7 +743,7 @@ $(ENGINE_DIR)/cross_flow: $(ENGINE_CROSS_DEPS) $(RT_VERSIONED)
 test-engine-cross: $(ENGINE_DIR)/cross_flow $(RT_VERSIONED) $(CXX_VERSIONED)
 	tests/engine/cross_flow.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)) $(abspath $(OUT)/cxx) \
 	    $(ENGINE_STORE_DIR)/cross $(ENGINE_CROSS_CASES) "$(ENGINE_CROSS_SEEDS)" \
-	    $(ENGINE_CROSS_COURSE_C) $(ENGINE_CROSS_COURSE_CXX)
+	    $(ENGINE_CROSS_WALK_CASES)
 
 # A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
 # names, and with the variable unset opens the path as it always has
@@ -1319,9 +1374,9 @@ test-hardening-park: $(BIN)/test_hardening_park
 test-hardening-threads: $(BIN)/test_hardening_threads
 	./$(BIN)/test_hardening_threads
 
-test-hardening-scope: $(RT_SO) $(MODULE_PAY) $(T)/test_python_scope.py
+test-hardening-scope: $(ENGINE_SO) $(MODULE_PAY) $(T)/test_python_scope.py $(ENGINE_PROBE)
 	@if command -v python3 >/dev/null 2>&1; then \
-	    python3 -B $(T)/test_python_scope.py; \
+	    $(ENGINE_RUN) python3 -B $(T)/test_python_scope.py; \
 	else \
 	    echo "[test-hardening] python3 not found, skipping the scope check"; \
 	fi
@@ -1569,6 +1624,11 @@ tsan-hardening-threads: $(BIN)/test_hardening_threads_tsan
 tsan-hardening-park: $(BIN)/test_hardening_park_tsan
 	./$(BIN)/test_hardening_park_tsan
 
+# The parts of the grouped gates wait on the engine's library the way a
+# gate of its own does
+$(HARDENING_GATES) tsan-thread tsan-future tsan-host tsan-hardening-threads \
+    tsan-hardening-park: $(ENGINE_NEEDS)
+
 # The workflow gates under ThreadSanitizer: retries with the instance lock
 # released, remedy passes and signals across threads, user bindings, and
 # the courses, handwritten and compiled, one gate per test and one round
@@ -1610,7 +1670,7 @@ define soak_test
 SOAK_ROUNDS_$(1) := $$(or $$(SOAK_ROUNDS),$(3))
 soak-$(1): $$(addprefix soak-round-$(1)-,$$(shell seq 1 $$(SOAK_ROUNDS_$(1))))
 	@echo "[soak] $(1) ok over $$(SOAK_ROUNDS_$(1)) rounds"
-soak-round-$(1)-%: $(BIN)/$(2) $(5)
+soak-round-$(1)-%: $(BIN)/$(2) $(5) $$(ENGINE_NEEDS)
 	@mkdir -p $$(SOAK_LOGS)
 	@./$(BIN)/$(2) $(4) > $$(SOAK_LOGS)/$(1).$$*.log 2>&1 || \
 	    { echo "[soak] $(1) round $$* failed"; cat $$(SOAK_LOGS)/$(1).$$*.log; exit 1; }
@@ -1639,17 +1699,17 @@ $(eval $(call soak_test,tsan-cart,test_cart_tsan,20,,cart-modules))
 $(eval $(call soak_test,tsan-dispatch,test_dispatch_tsan,20,,dispatch-modules))
 
 # The full fuzz counts and the long reuse case, one run each
-soak-conform: $(BIN)/test_conform
+soak-conform: $(BIN)/test_conform $(ENGINE_NEEDS)
 	./$(BIN)/test_conform $(SOAK_CONFORM_ROUNDS)
 
-soak-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so
+soak-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so $(ENGINE_NEEDS)
 	GEAS_FUZZ_ROUNDS=$(SOAK_SLOT_ROUNDS) ./$(BIN)/test_course_slots
 
-soak-reuse: $(BIN)/test_hardening_tables $(HARD_EMPTY)
+soak-reuse: $(BIN)/test_hardening_tables $(HARD_EMPTY) $(ENGINE_NEEDS)
 	HARD_EMPTY_MODULE=$(HARD_EMPTY) GEAS_REUSE_ROUNDS=$(SOAK_REUSE_ROUNDS) \
 	    ./$(BIN)/test_hardening_tables reuse_rounds
 
-soak-cart: $(BIN)/test_cart $(CART_MODULES)
+soak-cart: $(BIN)/test_cart $(CART_MODULES) $(ENGINE_NEEDS)
 	GEAS_FUZZ_ROUNDS=$(SOAK_CART_ROUNDS) ./$(BIN)/test_cart
 
 SOAK_TESTS += soak-conform soak-course-slots soak-reuse soak-cart
@@ -1794,7 +1854,7 @@ grpc_stubs = $(foreach s,$(1),$(GRPC_GEN)/$(s)_pb2.py)
 # however long it says nothing. The same server also serves the language
 # gauntlet, whose lists, maps, tuples, and options cross through nothing but
 # reflection over lang.proto.
-test-grpc-bridge: $(RT_SO) $(MODULE_PAY) $(MODULE_LANG) $(call grpc_stubs,payment lang)
+test-grpc-bridge: $(ENGINE_SO) $(MODULE_PAY) $(MODULE_LANG) $(call grpc_stubs,payment lang)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-bridge] grpcio not found, skipping (make grpc-venv)"; \
@@ -1841,7 +1901,7 @@ $(GO_CLIENT): $(foreach s,$(GO_SURFACES),$(OUT)/$(s).proto) $(wildcard $(GO_DIR)
 # shape hash, value Err, and the dead client's instance collected in
 # milliseconds. Two languages meet at one emitted surface with no hand
 # written stub between them.
-test-grpc-go: $(RT_SO) $(MODULE_PAY) $(GO_CLIENT)
+test-grpc-go: $(ENGINE_SO) $(MODULE_PAY) $(GO_CLIENT)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-go] grpcio not found, skipping (make grpc-venv)"; \
@@ -1865,7 +1925,7 @@ test-grpc-go: $(RT_SO) $(MODULE_PAY) $(GO_CLIENT)
 # resumes by token: the latch set before the death answers the walk that
 # finishes after it. Any replica holding the park store can resume the
 # session, which is the whole answer to replica affinity.
-test-grpc-resume: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
+test-grpc-resume: $(ENGINE_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-resume] grpcio not found, skipping (make grpc-venv)"; \
@@ -1898,7 +1958,7 @@ test-grpc-resume: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 # same moment. The runtime's claim resumes and deletes the row in one move,
 # so every round has exactly one winner and a loser answering NOT_FOUND, the
 # same answer a spent token earns.
-test-grpc-failover: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
+test-grpc-failover: $(ENGINE_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-failover] grpcio not found, skipping (make grpc-venv)"; \
@@ -1951,7 +2011,7 @@ $(NODE_GEN): $(foreach s,$(NODE_SURFACES),$(OUT)/$(s).proto) $(NODE_DIR)/package
 # whole diet is two npm packages and the emitted artifacts. This is the
 # editor extension path, proven end to end: no native code crosses the
 # marketplace boundary.
-test-grpc-node: $(RT_SO) $(MODULE_PAY) $(NODE_GEN)
+test-grpc-node: $(ENGINE_SO) $(MODULE_PAY) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-node] grpcio not found, skipping (make grpc-venv)"; \
@@ -1975,7 +2035,7 @@ test-grpc-node: $(RT_SO) $(MODULE_PAY) $(NODE_GEN)
 # delivered signal refused before ship and landing after it through its own
 # Signal rpc, the saga Fulfilled, and a refused shipment whose Err arm
 # arrives as a value while the break line fires and the remedies run.
-test-grpc-saga: $(RT_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
+test-grpc-saga: $(ENGINE_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga] grpcio not found, skipping (make grpc-venv)"; \
@@ -2001,7 +2061,7 @@ test-grpc-saga: $(RT_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 # signature carries them back, a basket keyed twice is INVALID_ARGUMENT, and
 # the engine driven Checkout parks when its stream closes and finishes after
 # its Resume, its basket intact.
-test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
+test-grpc-cart: $(ENGINE_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-cart] grpcio not found, skipping (make grpc-venv)"; \
@@ -2030,7 +2090,7 @@ test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 # their toolchain is absent.
 MODULE_NARROW := $(OUT)/libnarrow.geas.so
 
-test-grpc-narrow: $(RT_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
+test-grpc-narrow: $(ENGINE_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-narrow] grpcio not found, skipping (make grpc-venv)"; \
@@ -2057,7 +2117,7 @@ test-grpc-narrow: $(RT_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIEN
 	if [ $$code -eq 0 ]; then echo "[test-grpc-narrow] ok"; fi; \
 	exit $$code
 
-test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
+test-grpc-course: $(ENGINE_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-course] grpcio not found, skipping (make grpc-venv)"; \
@@ -2074,7 +2134,7 @@ test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
 
 # The saga and the course from Go, through the emitted Go session wrappers
 # and their signal and course helpers, against one server holding both.
-test-grpc-saga-go: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
+test-grpc-saga-go: $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga-go] grpcio not found, skipping (make grpc-venv)"; \
@@ -2096,7 +2156,7 @@ test-grpc-saga-go: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
 # The saga and the course from Node, through the emitted TypeScript
 # wrappers and their signal and course helpers, against one server holding
 # both.
-test-grpc-saga-node: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(NODE_GEN)
+test-grpc-saga-node: $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga-node] grpcio not found, skipping (make grpc-venv)"; \
@@ -2133,7 +2193,7 @@ BRIDGE_EDGE := interop/grpc/edge_client.py
 BRIDGE_STALL = --module $(OUT)/libstall.geas.so --handlers $(GRPC_HANDLERS)/stall.py
 EDGE_MODULES := $(OUT)/libstall.geas.so $(OUT)/libnested_option.geas.so $(OUT)/libboundary.geas.so
 
-test-grpc-edge: $(RT_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option boundary)
+test-grpc-edge: $(ENGINE_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option boundary)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-edge] grpcio not found, skipping (make grpc-venv)"; \
@@ -2166,7 +2226,7 @@ test-grpc-edge: $(RT_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option b
 # remedy writes a row per run to the store its dsn vow names. A session
 # broken outright runs it once; a session whose stream drops is parked and
 # released and runs it never; resumed and broken, it runs once more.
-test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
+test-grpc-handoff: $(ENGINE_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-handoff] grpcio not found, skipping (make grpc-venv)"; \
@@ -2198,7 +2258,7 @@ test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 # test-grpc-drain-unparked drains a server with no park store, which
 # breaks its sessions and runs their remedies. Each gate takes three ports
 # of its own and a scratch directory, so copies run side by side.
-DRAIN_DEPS := $(RT_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
+DRAIN_DEPS := $(ENGINE_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
     $(call grpc_stubs,drain drain_course)
 
 # One drain walk: $(1) the gate, $(2) the walk's flag, $(3) its ports
@@ -2297,7 +2357,7 @@ test-grpc-handover-python: $(DRAIN_DEPS)
 # off the shared Runs table and is given up, the steady one is parked when
 # the supervisor is terminated, survives as a process, is resumed by a fresh
 # supervisor under the same pid, and is stopped clean into Fulfilled.
-test-supervisor: $(RT_SO) $(MODULE_SVC)
+test-supervisor: $(ENGINE_SO) $(MODULE_SVC)
 	@if command -v python3 >/dev/null 2>&1; then \
 	    python3 examples/supervisor/test_supervisor.py; \
 	else \
@@ -2311,7 +2371,7 @@ test-supervisor: $(RT_SO) $(MODULE_SVC)
 # diagnosis rides them, the state name, the partial name lists, and the
 # crash count off the store. Skips clean without grpcio like the bridge
 # gates.
-test-supervisor-watch: $(RT_SO) $(MODULE_SVC)
+test-supervisor-watch: $(ENGINE_SO) $(MODULE_SVC)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-supervisor-watch] grpcio not found, skipping (make grpc-venv)"; \

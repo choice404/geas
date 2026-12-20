@@ -3,7 +3,7 @@
  * of queued work deterministic under both address and thread sanitizers */
 
 #include <geas/geas.h>
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -116,10 +116,11 @@ static void wait_ready(GeasFuture* future) {
  * must return to zero after each release, with the instance lock held */
 static size_t future_count(GeasContract* instance) {
     size_t count = 0;
-    pthread_mutex_lock(&instance->mu);
-    for (GeasFuture* future = instance->futures; future; future = future->next)
+    rt_probe_mu_lock(instance);
+    for (GeasFuture* future = rt_probe_futures(instance); future;
+         future = rt_probe_future_next(future))
         count++;
-    pthread_mutex_unlock(&instance->mu);
+    rt_probe_mu_unlock(instance);
     return count;
 }
 

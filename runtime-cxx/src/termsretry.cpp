@@ -11,6 +11,7 @@
 #include "clock.hpp"
 #include "conform.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
 #include "runtime.hpp"
 
@@ -86,9 +87,11 @@ void lapseOwnDeadline(GeasContract* c, uint32_t pidx) {
 }
 
 // Whether the fulfillment may go on after the lock was out of its hands or
-// the clock moved: the heap there, the contract live, the pledge not lapsed
+// the clock moved: the heap there, the contract live, the pledge not lapsed.
+// Another thread's delivery is waited out first, by a host's fulfillment on
+// its worker and by a call of the course or of a together alike
 bool attemptMayContinue(GeasContract* c, uint32_t pidx) {
-    awaitDelivery(c, Await::Live);
+    settleDelivery(c);
     if (cancelRequested(c)) return false;
     if (eventsBlocked(c)) return false;
     if (c->isReclaimed) return false;
@@ -107,12 +110,15 @@ bool cancelEnds(const GeasContract* c) {
 
 // inThunk marks the instance as inside a body for exactly the span of the
 // call, so a tick never breaks it underneath and a break never reclaims its
-// frame
+// frame. The body of a together call runs with the instance lock released,
+// still counted in inThunk, so the calls of one together run at once
 Status runBody(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* frame, size_t nargs,
                GeasValue* out) {
     memset(static_cast<void*>(out), 0, sizeof(*out));
     c->flow.inThunk++;
+    bool isReleased = joinRelease(c);
     Status st = callPledge(c, pidx, fn, frame, nargs, out);
+    if (isReleased) joinRetake(c);
     c->flow.inThunk--;
     return st;
 }
@@ -130,7 +136,7 @@ bool waitRetry(GeasContract* c, uint32_t pidx, const GeasTermDesc& t, uint32_t a
     unlockInstance(c);
     if (delay > 0) retrySleep(c, delay);
     lockInstance(c);
-    awaitDelivery(c, Await::Live);
+    settleDelivery(c);
     f.retrying--;
     f.retryWaiting[pidx] = 0;
     return attemptMayContinue(c, pidx);
@@ -200,6 +206,26 @@ uint64_t retryDelay(const GeasTermDesc& t, uint32_t attempt) {
         factor *= factor;
     }
     return static_cast<uint64_t>(delay);
+}
+
+// A course resumed at a call parked in its retry wait goes on where the row
+// left it, the rest of the wait waited out with the lock released
+Status retryHold(GeasContract* c, uint32_t pidx) {
+    Flow& f = c->flow;
+    if (pidx >= c->desc->npledges || !f.retryAttempts[pidx]) return Status::Ok;
+    if (f.retryWaiting[pidx]) return Status::State;
+    int64_t now = runtimeNow(*c->rt);
+    if (now >= f.retryDueMs[pidx]) return Status::Ok;
+    uint64_t delay = msUntil(f.retryDueMs[pidx], now);
+    f.retryWaiting[pidx] = 1;
+    f.retrying++;
+    unlockInstance(c);
+    retrySleep(c, delay);
+    lockInstance(c);
+    settleDelivery(c);
+    f.retrying--;
+    f.retryWaiting[pidx] = 0;
+    return attemptMayContinue(c, pidx) ? Status::Ok : Status::State;
 }
 
 // Retry progress belongs to this fulfillment until it ends

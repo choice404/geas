@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "core.hpp"
+#include "course.hpp"
 #include "future.hpp"
 #include "runtime.hpp"
 
@@ -124,6 +125,7 @@ void reclaimHeap(GeasContract* c) {
     // The rows the episode wrote go before the heap they were read onto
     storeDetach(c);
     c->heap.freeAll();
+    if (c->course) courseReclaimed(c);
     c->vowVals = nullptr;
     c->fns = nullptr;
     free(c->bindings);

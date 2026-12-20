@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "course.hpp"
 #include "desc.hpp"
 #include "owned.hpp"
 #include "runtime.hpp"
@@ -78,17 +79,12 @@ Status remedyArrays(GeasContract* c, uint32_t n) {
 void setState(GeasContract* c, GeasContractState state) {
     GeasContractState oldState = c->state;
     c->state = state;
-    if (oldState == state) return;
-    emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, static_cast<uint32_t>(oldState));
-    autoparkMark(c);
-    // TODO: a course stops at Remedying or Broken
-}
-
-// A course drives itself from the moment of signing, so an instance
-// carrying one is refused until the engine runs it. TODO: the course
-Status signGate(const GeasContractDesc& d) {
-    if (d.course_fn) return Status::State;
-    return Status::Ok;
+    if (oldState != state) {
+        emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, static_cast<uint32_t>(oldState));
+        autoparkMark(c);
+    }
+    // A course is cut off the moment its contract leaves the live states
+    if (c->course && (state == GEAS_REMEDYING || state == GEAS_BROKEN)) courseStop(c);
 }
 
 Status flowInit(GeasContract* c) {

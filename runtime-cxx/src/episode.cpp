@@ -35,6 +35,10 @@ int32_t episodeOf(const GeasContract* c, uint32_t pidx) {
 
 }  // namespace
 
+bool pledgeInTxn(const GeasContractDesc& d, uint32_t pidx) {
+    return pledgeTxnSub(d, pidx) >= 0;
+}
+
 // The fate slots come first, all TxnNone, then the connection
 Status storeAttach(GeasContract* c) {
     const GeasContractDesc& d = *c->desc;

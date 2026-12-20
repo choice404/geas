@@ -28,7 +28,7 @@ The indent file walks the buffer the way the formatter does, the brackets open a
 `editors/vscode` is the extension itself. Link it into the extensions directory and restart:
 
 ```sh
-ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.17.0
+ln -s ~/projects/geas/editors/vscode ~/.vscode/extensions/geas-1.18.0
 ```
 
 It gives `.geas` files the TextMate grammar in `syntaxes/geas.tmLanguage.json`, the comment toggles, bracket matching, auto closing pairs, and four space indents. The grammar is a plain TextMate grammar under the scope `source.geas`, so any other editor that reads TextMate grammars can load the same file.

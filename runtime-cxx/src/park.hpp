@@ -56,6 +56,9 @@ struct Resumed {
     ParkChunk* arena;
     GeasStoreParkRow row;
     GeasContract* c;
+    // The amends block a row of an earlier version resumes through,
+    // nullptr for a row of the registered version
+    const GeasAmendDesc* amend;
 };
 
 // The read: NAME for a key with no row, TYPE for a state outside the
@@ -74,8 +77,10 @@ Status resumePublish(Resumed& r, bool isReserved);
 void resumeDiscard(Resumed& r);
 
 // The columns of a row decoded onto c, vows, latches, errs, the
-// transactional fates, the store, and the flow, then held to the type table
+// transactional fates, the store, and the flow, then held to the type table;
+// a row of an earlier version is mapped through its amends block instead
 Status resumeRow(GeasContract* c, const GeasStoreParkRow& row);
+Status resumeAmended(GeasContract* c, const GeasAmendDesc& a, const GeasStoreParkRow& row);
 Status checkInstance(const GeasContract* c);
 
 Status instanceResume(GeasRuntime& rt, const char* dsn, const char* key, uint64_t expectedHash,
@@ -87,6 +92,10 @@ Status contractRelease(GeasContract* c);
 Status instanceClaim(GeasRuntime& rt, const char* dsn, const char* key, uint64_t expectedHash,
                      GeasContract** out);
 Status setAutopark(GeasContract* c, const char* dsn, const char* key);
+
+// The claim's take: the row r read deleted when it is still that row,
+// generation included
+Status claimTake(GeasRuntime& rt, const char* dsn, const Resumed& r, bool& isTaken);
 
 // The release under the instance lock once nothing holds it back
 Status releaseLocked(GeasContract* c);

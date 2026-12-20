@@ -12,6 +12,7 @@
 
 #include "conform.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
 #include "values.hpp"
 
@@ -56,7 +57,7 @@ Result<uint32_t> signalGate(GeasContract* c, const char* name, size_t nargs) {
 }
 
 // A payload that does not conform lands nothing and leaves nothing behind.
-// TODO: a course polls its waits again on every first delivery
+// A course polls its waits again on every first delivery
 Status deliverFirst(GeasContract* c, uint32_t pidx, const GeasValue* args, size_t nargs) {
     GeasValue payload{};
     HeapBlock* mark = c->heap.mark();
@@ -74,6 +75,7 @@ Status deliverFirst(GeasContract* c, uint32_t pidx, const GeasValue* args, size_
     emitEvent(c, GEAS_EVENT_SIGNAL_DELIVERED, name, c->state);
     evalPolicy(c);
     remedyDrive(c);
+    if (c->course) courseWake(c);
     return Status::Ok;
 }
 

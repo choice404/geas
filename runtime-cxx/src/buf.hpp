@@ -43,6 +43,7 @@ class Buf {
 
 public:
     size_t size() const { return len_; }
+    size_t capacity() const { return cap_; }
     bool isEmpty() const { return len_ == 0; }
     T* data() { return items_; }
     const T* data() const { return items_; }

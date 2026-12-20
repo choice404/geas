@@ -188,7 +188,7 @@ make DESTDIR=./stage install        # a staged install for packaging
 
 `make compiler SANITIZE=ON` builds the same compiler under the address and undefined behavior sanitizers into `target/bin-asan/geas` instead, so the plain binary is never silently swapped for the instrumented one.
 
-`make ENGINE=cxx runtime` builds the second engine, the same C ABI written in C++23, into `target/geas-out/cxx/libgeasrt.so.0` under the same soname, `make -j$(nproc) ENGINE=cxx check` runs the gates it passes so far against it, and `make -j$(nproc) check-cxx` holds it to the C runtime byte for byte. A host picks it with `LD_LIBRARY_PATH` or, from Python, `GEAS_RUNTIME_LIB`; [docs/engine.md](docs/engine.md) has the rest.
+`make ENGINE=cxx runtime` builds the second engine, the same C ABI written in C++23, into `target/geas-out/cxx/libgeasrt.so.0` under the same soname, `make -j$(nproc) ENGINE=cxx check` runs every gate against it, all 77, and `make -j$(nproc) check-cxx` holds it to the C runtime byte for byte. A host picks it with `LD_LIBRARY_PATH` or, from Python, `GEAS_RUNTIME_LIB`; [docs/engine.md](docs/engine.md) has the rest.
 
 An installed `geas` needs no environment variables. It probes for a repository checkout first and falls back to the system paths; `GEAS_ROOT` and `GEAS_HOME` still override both for out of tree development.
 
@@ -376,7 +376,7 @@ What runs, end to end, host driven and engine driven: contracts with vows, pledg
 
 The roadmap after 1.0.0, every item one the stability promise already leaves room for, new calls, new tails, or new tooling beside the frozen surface:
 
-- A C++ engine beside the C runtime, speaking the same ABI: its values, store, host driven core, terms, remedy pass, signals, park, and handoff run today under `make ENGINE=cxx check`, a row parked under one engine resumed and claimed under the other, with the course and amendment to follow, see [docs/engine.md](docs/engine.md).
+- A C++ engine beside the C runtime, speaking the same ABI: the whole runtime, host driven and engine driven, the course and amendment with it, every gate passing under `make ENGINE=cxx check` and a row parked under one engine resumed and claimed under the other, see [docs/engine.md](docs/engine.md).
 
 Known limits, each one drawn on purpose and held by the compiler or the runtime rather than left to misbehave:
 

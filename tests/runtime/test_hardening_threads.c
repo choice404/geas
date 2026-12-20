@@ -17,7 +17,7 @@
 
 #define TEST_NAME "test_hardening_threads"
 #include "hardening_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <sched.h>
 #include <semaphore.h>
@@ -279,7 +279,7 @@ static void case_release_in_remedy(void) {
     CHECK(atomic_load(&g_release_status) == GEAS_OK, "the release inside the remedy is noted");
     CHECK(c && geas_remedy_state(c, "undo_first") == GEAS_REMEDY_DONE,
           "the pass runs on to the last remedy");
-    CHECK(c && c->flow.released, "and the release is carried at its end");
+    CHECK(c && rt_probe_is_released(c), "and the release is carried at its end");
     CHECK(atomic_load(&g_events) > 0, "events were delivered");
     geas_runtime_shutdown(rt);
 }
@@ -538,7 +538,7 @@ static void case_break_answers_for_itself(void) {
     pthread_t b;
     pthread_create(&b, NULL, meet_breaker, NULL);
     until = mono_ms() + SETTLE_MS;
-    while (__atomic_load_n(&g_meet_instance->break_callers, __ATOMIC_SEQ_CST) == 0 &&
+    while (rt_probe_break_callers(g_meet_instance) == 0 &&
            mono_ms() < until) {
         usleep(SPIN_US);
     }
@@ -810,9 +810,9 @@ static GeasStatus remedy_fails_once(void* ctx, const GeasValue* a, size_t n, Gea
 static void wait_delivery_ended(GeasContract* c) {
     int64_t until = mono_ms() + SETTLE_MS;
     for (;;) {
-        geas_rt_lock(c);
-        int is_delivering = c->event_delivering;
-        geas_rt_unlock(c);
+        rt_probe_lock(c);
+        int is_delivering = rt_probe_is_event_delivering(c);
+        rt_probe_unlock(c);
         if (!is_delivering || mono_ms() >= until) return;
         usleep(SPIN_US);
     }
@@ -844,7 +844,7 @@ static void pass_hook(void* user, const GeasEvent* e) {
     if (e->kind != GEAS_EVENT_LATCH_FULFILLED || !e->item || strcmp(e->item, "second") != 0)
         return;
     if (atomic_exchange(&g_pass_published, 1)) return;
-    geas_rt_publish_cancel(g_pass_instance, CANCEL_BREAK);
+    rt_probe_publish_cancel(g_pass_instance, CANCEL_BREAK);
     atomic_store(&g_pass_retry_go, 1);
     wait_flag(&g_pass_remedy_waiting);
     atomic_store(&g_pass_hook_done, 1);
@@ -897,9 +897,9 @@ static void case_deferred_break_other_pass(void) {
     GeasStatus waited = f ? geas_future_wait(f, &out) : GEAS_ERR_TYPE;
     CHECK(waited == GEAS_OK || waited == GEAS_ERR_STATE,
           "second lands, or the break the pass carried forfeits its receipt");
-    geas_rt_lock(c);
-    int is_latched = c->pledge_state[2] == PLEDGE_FULFILLED;
-    geas_rt_unlock(c);
+    rt_probe_lock(c);
+    int is_latched = rt_probe_pledge_state(c, 2) == PLEDGE_FULFILLED;
+    rt_probe_unlock(c);
     CHECK(is_latched, "and second latched either way");
     pthread_join(t, NULL);
     wait_flag(&g_pass_reclaimed);
@@ -1083,12 +1083,12 @@ static void case_zero_delay_retries(void) {
                                              ZERO_DELAY_RETRIES, (long long)took);
     GeasTermDesc steep = { .retry_count = 1, .retry_every_ms = 10, .retry_backoff = 1.5 };
     t0 = mono_ms();
-    CHECK(geas_rt_retry_delay(&steep, UINT32_MAX - 1) == (uint64_t)9.0e18,
+    CHECK(rt_probe_retry_delay(&steep, UINT32_MAX - 1) == (uint64_t)9.0e18,
           "a backoff past every bound saturates");
     steep.retry_cap_ms = 500;
-    CHECK(geas_rt_retry_delay(&steep, UINT32_MAX - 1) == 500, "at the cap when there is one");
+    CHECK(rt_probe_retry_delay(&steep, UINT32_MAX - 1) == 500, "at the cap when there is one");
     steep.retry_backoff = 0.5;
-    CHECK(geas_rt_retry_delay(&steep, UINT32_MAX - 1) == 0, "and a shrinking one reaches zero");
+    CHECK(rt_probe_retry_delay(&steep, UINT32_MAX - 1) == 0, "and a shrinking one reaches zero");
     CHECK(mono_ms() - t0 < 1000, "each in constant time");
     geas_runtime_shutdown(rt);
 }

@@ -11,6 +11,7 @@
 #include "clock.hpp"
 #include "contract.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "events.hpp"
 #include "owned.hpp"
 
@@ -132,7 +133,7 @@ void wakeRetryWaits(GeasRuntime& rt) {
 // The flag first, so a body polling it lets its instance go, then the
 // waits, the pool, and only then the single threaded teardown
 void runtimeShutdown(GeasRuntime* rt) {
-    if (threadBusy() || inWriteBack() || onTicker(*rt)) {
+    if (threadBusy() || inJoinBody() || inWriteBack() || onTicker(*rt)) {
         fprintf(stderr, "[libgeasrt] geas_runtime_shutdown refused: called from a body, a "
                         "hook, a write back, the ticker, or a thread holding an instance "
                         "lock\n");

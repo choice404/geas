@@ -1,7 +1,7 @@
 /* The compiled process step, its errors, cancellation, and a program remedy */
 #define _GNU_SOURCE
 #include <geas/geas.h>
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -207,7 +207,7 @@ static int wait_ready(const char* path) {
 static void test_cancel(GeasRuntime* runtime, const char* ready_path, int expected_signal) {
     GeasContract* original = sign_steps(runtime);
     if (!original) return;
-    Observation observation = {.compiled = original->desc->pledges[0].fn};
+    Observation observation = {.compiled = rt_probe_desc(original)->pledges[0].fn};
     CHECK(geas_contract_break(original) == GEAS_OK, "release original instance");
     CHECK(geas_pledge_bind_user(runtime, "Steps.run", observe_process, &observation) == GEAS_OK,
           "observe the compiled process result");

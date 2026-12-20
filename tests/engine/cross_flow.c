@@ -18,14 +18,16 @@
  * leave the same rows, and a row resumes the same whichever engine wrote
  * it and whichever reads it. The older run copies a store with its rows in an
  * older spelling, cross_rows.c, so every version a runtime ever wrote is
- * resumed by both. The course runs hold a contract with a course to the
- * status each engine answers, cross_course.c.
+ * resumed by both. The course runs park one contract with a course and take
+ * it under each engine, cross_course.c, and the courses and amend runs walk
+ * seeded course contracts and amended rows the same two ways, cross_walks.c.
  *
  *   cross_flow park STORE CASES SEED
  *   cross_flow resume STORE CASES SEED
  *   cross_flow older SRC DST VERSION      4, 3, 2, or 1 for format 1
  *   cross_flow course-park STORE
- *   cross_flow course-take STORE STATUS */
+ *   cross_flow course-take STORE
+ *   cross_flow courses-park|courses-resume|amend-park|amend-resume STORE CASES SEED */
 #include "cross.h"
 #include "cross_flow.h"
 #include "diff_flow.h"
@@ -169,18 +171,26 @@ static int usage(void) {
     fprintf(stderr, "usage: cross_flow park|resume STORE CASES SEED\n"
                     "       cross_flow older SRC DST VERSION\n"
                     "       cross_flow course-park STORE\n"
-                    "       cross_flow course-take STORE STATUS\n");
+                    "       cross_flow course-take STORE\n"
+                    "       cross_flow courses-park|courses-resume STORE CASES SEED\n"
+                    "       cross_flow amend-park|amend-resume STORE CASES SEED\n");
     return 2;
+}
+
+static int is_walks_mode(const char* mode) {
+    return strncmp(mode, "courses-", 8) == 0 || strncmp(mode, "amend-", 6) == 0;
 }
 
 int main(int argc, char** argv) {
     if (argc < 3) return usage();
     const char* mode = argv[1];
     if (strcmp(mode, "course-park") == 0) return cross_course_park(argv[2]);
-    if (argc < 4) return usage();
-    if (strcmp(mode, "course-take") == 0) return cross_course_take(argv[2], atoi(argv[3]));
+    if (strcmp(mode, "course-take") == 0) return cross_course_take(argv[2]);
     if (argc < 5) return usage();
     if (strcmp(mode, "older") == 0) return cross_downgrade(argv[2], argv[3], atoi(argv[4]));
+    uint32_t cases = (uint32_t)strtoul(argv[3], NULL, 10);
+    uint64_t seed = strtoull(argv[4], NULL, 10);
+    if (is_walks_mode(mode)) return cross_walks(mode, argv[2], cases, seed);
     if (strcmp(mode, "park") != 0 && strcmp(mode, "resume") != 0) return usage();
-    return run_walks(mode, argv[2], (uint32_t)strtoul(argv[3], NULL, 10), strtoull(argv[4], NULL, 10));
+    return run_walks(mode, argv[2], cases, seed);
 }

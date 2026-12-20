@@ -1,7 +1,7 @@
 /* test_events.c: instance events, their order, and reads during delivery */
 #define TEST_NAME "test_events"
 #include "workflow_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <sched.h>
 #include <unistd.h>
@@ -128,7 +128,7 @@ static pthread_mutex_t host_mu = PTHREAD_MUTEX_INITIALIZER;
  * that ran on a thread the test did not wait for, a signal's or a break's */
 static void await_delivery(GeasContract* instance) {
     if (!instance) return;
-    while (__atomic_load_n(&instance->event_owner, __ATOMIC_ACQUIRE)) sched_yield();
+    while (rt_probe_has_event_owner(instance)) sched_yield();
 }
 
 static void read_event(const GeasEvent* event) {
@@ -349,8 +349,8 @@ static void deadlines(GeasRuntime* runtime) {
 static void read_without_tick(GeasRuntime* runtime) {
     atomic_store(&g_advance_in_hook, 1);
     GeasContract* instance = sign_saga(runtime);
-    CHECK(instance->state == GEAS_SIGNED, "hook reads do not apply an expired term");
-    CHECK(!instance->flow.term_lapsed, "hook reads do not run remedies or tick");
+    CHECK(rt_probe_state(instance) == GEAS_SIGNED, "hook reads do not apply an expired term");
+    CHECK(!rt_probe_is_term_lapsed(instance), "hook reads do not run remedies or tick");
     CHECK(geas_instance_tick(instance) == GEAS_OK, "explicit tick applies term later");
     const Expected expected[] = {
         STATE(UNSIGNED, SIGNED), EVENT(TERM_LAPSED, NULL, SIGNED), STATE(SIGNED, BROKEN)
@@ -470,7 +470,7 @@ static void rollback(GeasRuntime* runtime) {
         EVENT(LATCH_BROKEN, "fail", SIGNED), STATE(SIGNED, BROKEN)
     };
     EXPECT(instance, expected);
-    CHECK(instance->sub_txn[0] == TXN_ROLLED_BACK, "break rolls the open episode back");
+    CHECK(rt_probe_sub_txn(instance, 0) == TXN_ROLLED_BACK, "break rolls the open episode back");
     CHECK(geas_remedy_state(instance, "undo_write") == GEAS_REMEDY_IDLE,
           "rolled back pledge has no remedy events");
     GeasContract* reader = NULL;
@@ -780,7 +780,7 @@ static void cancel_handoff(GeasRuntime* runtime) {
     GeasFuture* future = geas_pledge_fulfill(instance, "reserve", NULL, 0, NULL, 0);
     while (!atomic_load(&g_hook_started)) sched_yield();
     /* Publish the flag at the handoff between cancel's check and its lock */
-    geas_rt_request_cancel(instance);
+    rt_probe_request_cancel(instance);
     atomic_store(&g_hold_hook, 0);
     pthread_mutex_unlock(&host_mu);
     GeasValue result;
@@ -827,11 +827,11 @@ static void allocation_loss(GeasRuntime* runtime) {
 static void disabled_queue(GeasRuntime* runtime) {
     GeasContract* instance = sign_saga(runtime);
     CHECK(geas_runtime_set_event_hook(runtime, NULL, NULL) == GEAS_OK, "disable hook");
-    geas_rt_lock(instance);
-    pthread_mutex_lock(&runtime->lock);
-    geas_rt_event_queue(instance, GEAS_EVENT_PARKED, NULL, GEAS_SIGNED);
-    pthread_mutex_unlock(&runtime->lock);
-    geas_rt_unlock(instance);
+    rt_probe_lock(instance);
+    rt_probe_runtime_lock(runtime);
+    rt_probe_event_queue(instance, GEAS_EVENT_PARKED, NULL, GEAS_SIGNED);
+    rt_probe_runtime_unlock(runtime);
+    rt_probe_unlock(instance);
     CHECK(geas_runtime_set_event_hook(runtime, observe, &event_count) == GEAS_OK,
           "restore hook after the queue returns without a registration lock");
     const Expected expected[] = { STATE(UNSIGNED, SIGNED) };

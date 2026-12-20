@@ -10,6 +10,8 @@
 #include <cstring>
 
 #include "core.hpp"
+#include "course.hpp"
+#include "courseops.hpp"
 #include "desc.hpp"
 #include "future.hpp"
 #include "runtime.hpp"
@@ -23,8 +25,8 @@ namespace {
 Result<uint32_t> admitCall(GeasContract* c, const char* name, const GeasValue* args,
                            size_t nargs, const GeasRef* refs, size_t nrefs) {
     if ((nargs > 0 && !args) || (nrefs > 0 && !refs)) return Fail(Status::Type);
-    // TODO: a course runs its contract's pledges, so the host is refused
-    if (!isLive(c) || eventsBlocked(c)) return Fail(Status::State);
+    // A course runs its contract's pledges; the host delivers signals
+    if (!isLive(c) || eventsBlocked(c) || c->course) return Fail(Status::State);
     const GeasContractDesc& d = *c->desc;
     for (uint32_t i = 0; i < d.npledges; i++) {
         if (strcmp(d.pledges[i].name, name) != 0) continue;
@@ -114,6 +116,27 @@ Status fulfillInline(GeasContract* c, const char* name, const GeasValue* args, s
 }
 
 }  // namespace
+
+// The caller holds the instance lock exactly once and this adds no hold of
+// its own, so the retry delay and the gaps between remedies release it for
+// real. A retry a park row saved is waited out first, and another thread's
+// delivery before anything is read, the lock given up for the wait
+Status courseFulfill(GeasContract* c, uint32_t pidx, const GeasValue* args, size_t nargs,
+                     GeasValue* out) {
+    settleDelivery(c);
+    tick(c);
+    if (c->isReclaimed) return Status::State;
+    if (nargs > 0 && !args) return Status::Type;
+    if (!isLive(c) || eventsBlocked(c)) return Status::State;
+    const GeasContractDesc& d = *c->desc;
+    if (pidx >= d.npledges) return Status::Name;
+    if (isSignal(d, pidx)) return Status::Type;
+    if (nargs != d.pledges[pidx].nargs) return Status::Type;
+    Status st = retryHold(c, pidx);
+    if (st != Status::Ok) return st;
+    WriteBackSet set{nullptr, 0};
+    return fulfillLocked(c, pidx, args, nargs, nullptr, 0, set, out);
+}
 
 // The outermost release delivers this fulfillment's events, and only then
 // is the outcome published, so a host whose wait returned has seen them

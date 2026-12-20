@@ -11,7 +11,7 @@
 
 #define TEST_NAME "test_hardening_park"
 #include "hardening_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <sqlite3.h>
 
@@ -132,9 +132,9 @@ static void case_claim_generation(void) {
     CHECK(geas_contract_release(c) == GEAS_OK, "release");
     int64_t first_gen = sql_int(dsn, "SELECT gen FROM geas_park WHERE pkey = CAST('k' AS BLOB)", 0);
     CHECK(first_gen != 0, "a park writes a generation");
-    GeasResumed a;
-    GeasStatus st = geas_rt_resume_read(rt, dsn, "k", &a);
-    if (st == GEAS_OK) st = geas_rt_resume_build(rt, 0, &a);
+    RtProbeResumed a;
+    GeasStatus st = rt_probe_resume_read(rt, dsn, "k", &a);
+    if (st == GEAS_OK) st = rt_probe_resume_build(rt, 0, &a);
     CHECK(st == GEAS_OK, "claimer a reads and builds");
     GeasContract* b = NULL;
     CHECK(geas_instance_claim(rt, dsn, "k", 0, &b) == GEAS_OK, "claimer b takes the row");
@@ -142,10 +142,10 @@ static void case_claim_generation(void) {
     CHECK(sql_int(dsn, "SELECT gen FROM geas_park WHERE pkey = CAST('k' AS BLOB)", 0) != first_gen,
           "under a generation of its own");
     int is_taken = 1;
-    CHECK(geas_rt_claim_take(rt, dsn, "k", &a, &is_taken) == GEAS_OK, "a's delete runs");
+    CHECK(rt_probe_claim_take(rt, dsn, "k", &a, &is_taken) == GEAS_OK, "a's delete runs");
     CHECK(!is_taken, "and takes nothing, the row it read is gone");
     CHECK(sql_int(dsn, "SELECT COUNT(*) FROM geas_park", -1) == 1, "b's row is still there");
-    geas_rt_resume_discard(&a);
+    rt_probe_resume_discard(&a);
     geas_runtime_shutdown(rt);
     unlink(dsn);
 }
@@ -306,17 +306,17 @@ static void case_retry_due(void) {
     if (!rt) return;
     GeasContract* c = sign_one(rt, "Retry");
     if (!c) return;
-    geas_rt_lock(c);
-    c->flow.retry_attempts[0] = 1;
-    c->flow.retry_due_ms[0] = INT64_MAX - 1;
-    geas_rt_unlock(c);
+    rt_probe_lock(c);
+    rt_probe_set_retry_attempts(c, 0, 1);
+    rt_probe_set_retry_due_ms(c, 0, INT64_MAX - 1);
+    rt_probe_unlock(c);
     CHECK(geas_instance_park(c, dsn, "far") == GEAS_OK, "a row whose retry is due at the end of time");
     CHECK(geas_contract_release(c) == GEAS_OK, "release");
     GeasContract* r = NULL;
     CHECK(geas_instance_resume(rt, dsn, "far", 0, &r) == GEAS_OK && r, "resume");
     if (!r) return;
     int64_t now = fake_now(NULL);
-    CHECK(r->flow.retry_due_ms[0] <= now + RETRY_EVERY_MS,
+    CHECK(rt_probe_retry_due_ms(r, 0) <= now + RETRY_EVERY_MS,
           "the due time reads no later than the delay its term gives the next attempt");
     clock_advance(RETRY_EVERY_MS);
     CHECK(run(r, "flaky", NULL, 0, NULL) == GEAS_OK, "the attempt runs once that delay passed");
@@ -365,9 +365,9 @@ static void case_wait_due(void) {
     GeasContract* c = sign_one(rt, "Sleeper");
     if (!c) return;
     CHECK(course_wait(c).state == GEAS_COURSE_WAITING, "the course waits");
-    geas_rt_lock(c);
-    c->course->frame.wait_due_ms = INT64_MAX - 1;
-    geas_rt_unlock(c);
+    rt_probe_lock(c);
+    rt_probe_set_course_wait_due_ms(c, INT64_MAX - 1);
+    rt_probe_unlock(c);
     CHECK(geas_instance_park(c, dsn, "far") == GEAS_OK, "a row whose wait ends at the end of time");
     CHECK(geas_contract_release(c) == GEAS_OK, "release");
     GeasContract* r = NULL;

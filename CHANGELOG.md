@@ -4,6 +4,25 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.18.0] the whole engine
+
+The C++ engine is whole. It drives a course, the nine course calls with `together`, `select`, sleeps, awaits, and checkpoints, parks and hands on a contract mid course, and brings an amended row forward on resume and on claim, so nothing is refused any more: every one of the 139 calls answers, and all 77 gates and all 21 ThreadSanitizer parts that hold the C runtime hold the C++ engine too, with the network gates, the soak, and the dusk demo beside them. A course or an amended contract parked under one engine resumes and claims under the other, in both directions. The C runtime and the frozen surface do not move: `make check` builds and runs exactly what it did, and no runtime call, header, row byte, hash, or mangled name changed.
+
+- drive a course in the C++ engine: start, wake, tick, stop, and redrive, the run loop publishing its state, and `geas_course_call`, `await`, `sleep`, `select`, `now`, `checkpoint`, `info`, and `wait`
+- run `geas_course_together`, the instance lock let go around its bodies and taken back to settle each delivery
+- write the course section of the flow blob at version 5 and read it from versions 2 to 5, a park mid course, a resume, a claim, a release, and an autopark carrying the step, the slots, and the together in flight
+- bring an amended row forward on resume and on claim, renames, retired names, prior vows, and the course mapping, in the nine steps the C runtime takes
+- sign a contract with a course, and take the last refusals away with `abi_pending.cpp`
+- carry a pending release at the end of a delivery only once no body runs on the instance, and after the last body of a remedy pass
+- return from the event queue before any lock when no hook is set
+- add `tests/runtime/rt_probe.h`, 39 probes the ten gates that read the runtime's insides go through, static inlines over `runtime_internal.h` on the C runtime and hidden symbols in the C++ engine's archives, none of them in the shared library
+- let `check-net` and `soak` follow `ENGINE`
+- grow `test-engine-diff` with 3200 course walks and every event, 800 walks parked mid course, and 800 amended walks
+- grow `test-engine-cross` with 1200 course walks and 1200 amended walks parked under one engine and resumed and claimed under both
+- add `stress_course` under ASan and TSan, course entries, parks, claims, and breaks racing, each instance ending exactly once
+- bring `CXX_GATES` to 77 of 77 and the TSan workflow parts to 21 of 21
+- answer `serverInfo` version 1.18.0, the VS Code extension at 1.18.0
+
 ## [v1.17.0] the kept hour
 
 The C++ engine now keeps time and keeps its place. It holds a pledge to its `within`, its `after`, and its `retry` with the waits and backoff between attempts, holds a contract to its `term`, ticks on the host's call or on its own ticker, takes signals, runs the remedy pass at a break, spawns a process pledge, and parks: the row it writes is the row the C runtime writes, byte for byte with `gen` aside, and a contract parked under one engine resumes and claims under the other, in both directions, from every row version either has ever written. Release, claim, and autopark carry a running contract from one process to the next on either engine. What is left for the engine is the course and amendment, refused outright with `GEAS_ERR_STATE` until they land in the next release, a parked row never touched by a refusal. The C runtime and the frozen surface do not move: `make check` builds and runs exactly what it did, and no runtime call, header, row byte, hash, or mangled name changed.

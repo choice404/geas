@@ -5,17 +5,17 @@
 // take between the build and the publish, so the instance it publishes is
 // exactly the row it took.
 //
-// The row must name the version and the shape hash this runtime registered.
-// A row of an earlier version that an amends block names, and a contract
-// whose descriptor carries a course, are refused with GEAS_ERR_STATE before
-// anything is decoded, the way a sign refuses a course, so the row stays as
-// it was for an engine that carries them. Locks: the read and the build hold
+// The row must name the version and the shape hash this runtime registered,
+// or an earlier version one of its amends blocks names, which resumes
+// through that block, see amend.hpp. Locks: the read and the build hold
 // none but the runtime lock for the resolve; the publish takes the instance
 // lock above the runtime lock, the order sign keeps
 #include <cstdlib>
 #include <cstring>
 
+#include "amend.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "owned.hpp"
 #include "park.hpp"
 #include "runtime.hpp"
@@ -54,28 +54,17 @@ bool isCurrent(const GeasContractDesc& d, const GeasStoreParkRow& row) {
     return static_cast<int64_t>(d.version) == row.version && d.shape_hash == row.shape_hash;
 }
 
-// Whether an amends block of d names the row's version and shape hash
-bool isAmendable(const GeasContractDesc& d, const GeasStoreParkRow& row) {
-    for (uint32_t i = 0; d.amends && i < d.namends; i++) {
-        const GeasAmendDesc& a = d.amends[i];
-        if (static_cast<int64_t>(a.from_version) == row.version &&
-            a.from_shape_hash == row.shape_hash) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // The skew rule sign runs: the row's own version or one an amends block
-// names, and a pinned hash that agrees with the registered one. Under the
-// runtime lock
+// names, and a pinned hash that agrees with the registered one. amend is
+// the block a row of an earlier version resumes through. Under the runtime
+// lock
 Result<Resolved> resolveRow(GeasRuntime& rt, const char* name, uint64_t expectedHash,
-                            const GeasStoreParkRow& row, bool& isAmended) {
+                            const GeasStoreParkRow& row, const GeasAmendDesc*& amend) {
     const GeasContractDesc* d = findDesc(rt, name);
     if (!d) return Fail(Status::Name);
-    isAmended = !isCurrent(*d, row);
-    bool isKnown = !isAmended || isAmendable(*d, row);
-    if (!isKnown || (expectedHash != 0 && expectedHash != d->shape_hash)) {
+    bool isAmended = !isCurrent(*d, row);
+    amend = isAmended ? amendFind(*d, row.version, row.shape_hash) : nullptr;
+    if ((isAmended && !amend) || (expectedHash != 0 && expectedHash != d->shape_hash)) {
         return Fail(Status::Version);
     }
     return resolveTables(rt, d);
@@ -83,27 +72,42 @@ Result<Resolved> resolveRow(GeasRuntime& rt, const char* name, uint64_t expected
 
 // The contract name as a NUL terminated copy, then the resolve
 Result<Resolved> resolveLocked(GeasRuntime& rt, uint64_t expectedHash, const Resumed& r,
-                               bool& isAmended) {
+                               const GeasAmendDesc*& amend) {
     const GeasString& name = r.row.contract;
     Owned<char> text(static_cast<char*>(malloc(name.len + 1)));
     if (!text) return Fail(Status::OOM);
     if (name.len) memcpy(text.get(), name.ptr, name.len);
     text[name.len] = 0;
     Guard guard(rt.lock);
-    return resolveRow(rt, text.get(), expectedHash, r.row, isAmended);
+    return resolveRow(rt, text.get(), expectedHash, r.row, amend);
 }
 
 // The row's state stands once everything it carried checked out, and a
 // remedy it caught in flight is owed again or failed
-Status buildFrom(GeasContract* c, const GeasPledgeFn* fns, const GeasStoreParkRow& row) {
+Status buildFrom(GeasContract* c, const GeasPledgeFn* fns, const Resumed& r) {
+    const GeasStoreParkRow& row = r.row;
     Status st = copyDispatch(c, fns);
-    if (st == Status::Ok) st = resumeRow(c, row);
+    if (st == Status::Ok) st = r.amend ? resumeAmended(c, *r.amend, row) : resumeRow(c, row);
     if (st == Status::Ok) st = checkInstance(c);
     if (st != Status::Ok) return st;
     c->state = static_cast<GeasContractState>(row.state);
     c->shapeHash = c->desc->shape_hash;
     remedySettle(c);
     return Status::Ok;
+}
+
+// An amended instance announces the two versions first, then the resume,
+// then whatever the policy of the version it now stands as makes of its
+// latches; a break decided there runs its remedies at the first tick, as a
+// row resumed Remedying does. The course starts last
+void announce(GeasContract* c, const Resumed& r) {
+    if (r.amend && __atomic_load_n(&c->rt->eventFn, __ATOMIC_ACQUIRE)) {
+        eventQueue(c, GEAS_EVENT_AMENDED, nullptr, static_cast<uint32_t>(r.row.version),
+                   c->desc->version);
+    }
+    emitEvent(c, GEAS_EVENT_RESUMED, nullptr, static_cast<uint32_t>(c->state));
+    if (r.amend) evalPolicy(c);
+    courseStart(c);
 }
 
 }  // namespace
@@ -126,19 +130,13 @@ Status resumeRead(GeasRuntime& rt, const char* dsn, const char* key, Resumed& r)
 }
 
 Status resumeBuild(GeasRuntime& rt, uint64_t expectedHash, Resumed& r) {
-    bool isAmended = false;
-    Result<Resolved> resolved = resolveLocked(rt, expectedHash, r, isAmended);
+    Result<Resolved> resolved = resolveLocked(rt, expectedHash, r, r.amend);
     if (!resolved) return resolved.error();
     Owned<GeasPledgeFn> fns(resolved->fns);
-    if (isAmended || signGate(*resolved->desc) != Status::Ok) {
-        free(resolved->remedyFns);
-        free(resolved->bindings);
-        return Status::State;
-    }
     Result<GeasContract*> made = instanceNew(rt, *resolved);
     if (!made) return made.error();
     r.c = *made;
-    return buildFrom(r.c, fns.get(), r.row);
+    return buildFrom(r.c, fns.get(), r);
 }
 
 // The table slot is taken under the runtime lock while the instance lock is
@@ -156,7 +154,7 @@ Status resumePublish(Resumed& r, bool isReserved) {
     if (st == Status::Ok) {
         // The instance belongs to the table now and the discard leaves it be
         r.c = nullptr;
-        emitEvent(c, GEAS_EVENT_RESUMED, nullptr, static_cast<uint32_t>(c->state));
+        announce(c, r);
     }
     unlockInstance(c);
     return st;

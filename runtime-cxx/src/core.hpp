@@ -4,11 +4,10 @@
 // reclaim, and the remedy pass. Everything here runs under the instance lock
 // unless it says otherwise.
 //
-// A host driven instance runs whole here: its terms, its signals, its
-// remedies, a store behind it or not, its transactional subcontracts each one
-// all or nothing episode. A course is still refused by signGate, so nothing
-// ever signs a promise the engine cannot keep. The park row and the handoff
-// hang off the named hooks at the end of this header, see park.hpp
+// An instance runs whole here: its terms, its signals, its remedies, a
+// store behind it or not, its transactional subcontracts each one all or
+// nothing episode, and its course, see course.hpp. The park row and the
+// handoff hang off the named hooks at the end of this header, see park.hpp
 #pragma once
 
 #include <geas/geas.h>
@@ -60,9 +59,6 @@ inline bool isLive(const GeasContract* c) {
 void setState(GeasContract* c, GeasContractState state);
 
 // ---- the sign, core.cpp ----
-
-// The refusal at sign: a contract with a course answers GEAS_ERR_STATE
-Status signGate(const GeasContractDesc& d);
 
 // The flow arrays, the condition variables, and the cancel pair of a fresh
 // instance, and their teardown
@@ -148,6 +144,10 @@ uint64_t retryDelay(const GeasTermDesc& t, uint32_t attempt);
 Status runAttempts(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* frame,
                    size_t nargs, GeasValue* out);
 
+// A retry a park row saved, waited out before a resumed course runs its
+// call again
+Status retryHold(GeasContract* c, uint32_t pidx);
+
 // The runtime's sleep, the host's when it set one, called with no lock
 void runtimeSleep(GeasRuntime& rt, uint64_t ms);
 
@@ -177,6 +177,9 @@ enum : uint8_t {
 // The store half of sign on a fresh instance: the fate slots, then the
 // connection its dsn vow names with every schema reconciled
 Status storeAttach(GeasContract* c);
+
+// Whether pidx belongs to a transactional subcontract
+bool pledgeInTxn(const GeasContractDesc& d, uint32_t pidx);
 
 // Rolls back every open episode, closing the connection when a rollback
 // fails, and the reclaim's close of the connection after it
@@ -215,8 +218,9 @@ inline bool releasePublished(const GeasContract* c) {
 void autoparkMark(GeasContract* c);
 
 // Writes the row an armed autopark owes, at the outermost release of the
-// instance lock and before a remedy body runs, a failure reported on stderr
-void autoparkFlush(GeasContract* c);
+// instance lock, before a remedy body runs, and at a course's checkpoint and
+// landing; a failure is reported on stderr and held on the course
+Status autoparkFlush(GeasContract* c);
 
 // The last row an armed autopark writes before a break reclaims
 void breakLastRow(GeasContract* c);

@@ -1,11 +1,11 @@
 /* cross_course: one contract with a course across the two engines. The
  * course waits on a signal, so it parks waiting at step 0. One run signs
  * and parks it; the other, under whichever engine it is handed, resumes
- * the row and then claims it, and each call has to answer the status the
- * run was told to expect and leave the store whole: a resume never takes
- * the row, a refused claim leaves it where it was, and a claim that took
- * it has the claimed instance park it back before it lets go. The clock is
- * fixed, so the row reads the same on every run */
+ * the row and then claims it, and each call has to answer GEAS_OK and
+ * leave the store whole: a resume never takes the row, and a claim that
+ * took it has the claimed instance park it back before it lets go. The
+ * clock is fixed, so the row reads the same on every run and the two
+ * engines print the same text */
 #include "cross.h"
 #include "cross_flow.h"
 
@@ -101,24 +101,23 @@ static int claim_took(GeasContract* c, const char* dsn) {
     return is_waiting && is_gone && parked == GEAS_OK;
 }
 
-int cross_course_take(const char* dsn, int expect) {
+int cross_course_take(const char* dsn) {
     GeasRuntime* rt = start();
     if (!rt) return 2;
     GeasContract* c = NULL;
     GeasStatus resumed = geas_instance_resume(rt, dsn, k_key, 0, &c);
     printf("course resume %d fresh %d\n", resumed, c != NULL);
-    int is_held = resumed == (GeasStatus)expect && (resumed == GEAS_OK) == (c != NULL);
+    int is_held = resumed == GEAS_OK && c != NULL;
     if (c) is_held = settle(c) == GEAS_COURSE_WAITING && is_held;
     if (c) let_go(c);
     is_held = cross_dump_rows(dsn) == 1 && is_held;
     c = NULL;
     GeasStatus claimed = geas_instance_claim(rt, dsn, k_key, k_desc.shape_hash, &c);
     printf("course claim %d fresh %d\n", claimed, c != NULL);
-    is_held = claimed == (GeasStatus)expect && (claimed == GEAS_OK) == (c != NULL) && is_held;
+    is_held = claimed == GEAS_OK && c != NULL && is_held;
     if (c) is_held = claim_took(c, dsn) && is_held;
     geas_runtime_shutdown(rt);
     is_held = cross_dump_rows(dsn) == 1 && is_held;
-    printf("course %s: expected %d, resume %d, claim %d\n", is_held ? "ok" : "FAILED", expect,
-           resumed, claimed);
+    printf("course %s: resume %d, claim %d\n", is_held ? "ok" : "FAILED", resumed, claimed);
     return is_held ? 0 : 1;
 }

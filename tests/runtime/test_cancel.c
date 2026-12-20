@@ -4,7 +4,7 @@
 
 #define TEST_NAME "test_cancel"
 #include "workflow_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <sched.h>
 #include <unistd.h>
@@ -137,9 +137,10 @@ static void* release_body(void* arg) {
 
 static void check_reclaimed(GeasContract* instance) {
     CHECK(geas_contract_state(instance) == GEAS_BROKEN, "break ends Broken");
-    pthread_mutex_lock(&instance->mu);
-    CHECK(instance->flow.reclaimed && !instance->owned, "break reclaims the heap");
-    pthread_mutex_unlock(&instance->mu);
+    rt_probe_mu_lock(instance);
+    CHECK(rt_probe_is_reclaimed(instance) && !rt_probe_has_heap(instance),
+          "break reclaims the heap");
+    rt_probe_mu_unlock(instance);
 }
 
 static void test_running_body(GeasRuntime* rt, int mode) {
@@ -227,9 +228,9 @@ static void test_default_retry_cancel(void) {
     GeasFuture* future = geas_pledge_fulfill(instance, "wait", NULL, 0, NULL, 0);
     wait_started();
     for (;;) {
-        pthread_mutex_lock(&instance->mu);
-        int is_retrying = instance->flow.retrying > 0;
-        pthread_mutex_unlock(&instance->mu);
+        rt_probe_mu_lock(instance);
+        int is_retrying = rt_probe_retrying(instance) > 0;
+        rt_probe_mu_unlock(instance);
         if (is_retrying) break;
         sched_yield();
     }

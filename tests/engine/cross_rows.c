@@ -62,6 +62,20 @@ static void dump_version(sqlite3_stmt* stmt, int flow_col) {
     else printf(" | format 1\n");
 }
 
+/* One row: every column but gen, then the version of its flow blob */
+static void dump_row(sqlite3_stmt* stmt) {
+    int flow_col = -1;
+    printf("row");
+    for (int i = 0; i < sqlite3_column_count(stmt); i++) {
+        const char* name = sqlite3_column_name(stmt, i);
+        if (strcmp(name, "gen") == 0) continue;
+        if (strcmp(name, "flow") == 0) flow_col = i;
+        printf(" %s=", name);
+        dump_cell(stmt, i);
+    }
+    dump_version(stmt, flow_col);
+}
+
 int cross_dump_rows(const char* path) {
     sqlite3* db = NULL;
     sqlite3_stmt* stmt = NULL;
@@ -73,21 +87,30 @@ int cross_dump_rows(const char* path) {
         return 0;
     }
     while (sqlite3_step(stmt) == SQLITE_ROW) {
-        int flow_col = -1;
-        printf("row");
-        for (int i = 0; i < sqlite3_column_count(stmt); i++) {
-            const char* name = sqlite3_column_name(stmt, i);
-            if (strcmp(name, "gen") == 0) continue;
-            if (strcmp(name, "flow") == 0) flow_col = i;
-            printf(" %s=", name);
-            dump_cell(stmt, i);
-        }
-        dump_version(stmt, flow_col);
+        dump_row(stmt);
         rows++;
     }
     sqlite3_finalize(stmt);
     sqlite3_close(db);
     printf("rows %d\n", rows);
+    return rows;
+}
+
+int cross_dump_key(const char* path, const char* key) {
+    sqlite3* db = NULL;
+    sqlite3_stmt* stmt = NULL;
+    int rows = 0;
+    if (sqlite3_open(path, &db) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, "SELECT * FROM geas_park WHERE pkey = ?", -1, &stmt, NULL) == SQLITE_OK) {
+        sqlite3_bind_blob(stmt, 1, key, (int)strlen(key), SQLITE_STATIC);
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            dump_row(stmt);
+            rows++;
+        }
+    }
+    sqlite3_finalize(stmt);
+    sqlite3_close(db);
+    if (rows == 0) printf("row none %s\n", key);
     return rows;
 }
 

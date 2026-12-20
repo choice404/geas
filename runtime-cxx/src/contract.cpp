@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
 #include "future.hpp"
 #include "owned.hpp"
@@ -118,17 +119,14 @@ Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expec
 // Phase two, on an instance nothing else can reach yet
 Status buildInstance(GeasContract* c, const GeasPledgeFn* fns, const GeasVowBinding* vows,
                      size_t nvows) {
-    const GeasContractDesc& d = *c->desc;
     Status st = copyDispatch(c, fns);
     if (st != Status::Ok) return st;
     st = bindVows(c, vows, nvows);
     if (st != Status::Ok) return st;
-    // Refused before the store opens, so a refused sign leaves no table behind
-    st = signGate(d);
-    if (st != Status::Ok) return st;
     st = storeAttach(c);
-    if (st != Status::Ok) return st;
-    return flowInit(c);
+    if (st == Status::Ok) st = flowInit(c);
+    if (st == Status::Ok) st = courseInit(c);
+    return st;
 }
 
 // Phase three, the stamps and the publish. The sign's own event goes out at
@@ -145,8 +143,10 @@ Status publishInstance(GeasRuntime& rt, GeasContract* c, bool isBodyOwned) {
     rt.lock.lock();
     Status st = instanceAdd(rt, c, false);
     rt.lock.unlock();
-    if (st == Status::Ok) emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, GEAS_UNSIGNED);
-    // TODO: a course starts here
+    if (st == Status::Ok) {
+        emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, GEAS_UNSIGNED);
+        courseStart(c);
+    }
     unlockInstance(c);
     return st;
 }
@@ -209,8 +209,8 @@ namespace {
 
 // Whether nothing on any thread still uses the instance: its heap
 // reclaimed, no break or release call on its way out, no write back, body,
-// or pass, no event queued or delivering, and no receipt held or pending.
-// TODO: a course adds its own counts here
+// or pass, no event queued or delivering, no course entry or together call
+// on the pool or running, no course reader, and no receipt held or pending
 Status freeReady(GeasContract* c) {
     const Flow& f = c->flow;
     if (!c->isReclaimed) return Status::State;
@@ -220,6 +220,7 @@ Status freeReady(GeasContract* c) {
     if (f.inThunk || f.retrying || f.isRemedyActive || f.isReleasePending) return Status::State;
     if (c->eventHead || c->isEventEnqueued || c->isEventDelivering) return Status::State;
     if (__atomic_load_n(&c->eventOwner, __ATOMIC_ACQUIRE)) return Status::State;
+    if (!courseIdle(c)) return Status::State;
     for (GeasFuture* f = c->futures; f; f = f->next) {
         if (futureHeld(f)) return Status::State;
     }
@@ -279,6 +280,7 @@ void instanceFree(GeasContract* c) {
     free(c->bindings);
     free(c->remedyFns);
     flowFree(c);
+    courseFree(c);
     c->mu.destroy();
     free(c);
 }

@@ -8,8 +8,10 @@
 // but the heap's own
 #include <cstring>
 
+#include "amend.hpp"
 #include "conform.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
 #include "owned.hpp"
 #include "park.hpp"
@@ -109,20 +111,62 @@ Status checkItem(const GeasContract* c, uint32_t i) {
     return isOkSet ? checkStoredOk(d, ret, f.pledgeOk[i]) : Status::Ok;
 }
 
+// Each course slot held to the type the slot table names for it, or to the
+// structural facts for GEAS_NO_TYPE and a descriptor with none; a
+// together's outcomes held to their pledge's return
+Status checkCourse(const GeasContract* c) {
+    const Course* k = c->course;
+    if (!k) return Status::Ok;
+    const GeasContractDesc& d = *c->desc;
+    for (uint32_t s = 0; k->frame.slots && s < k->frame.nslots; s++) {
+        Status st = conform(d, courseSlotType(d, s), k->frame.slots[s]);
+        if (st != Status::Ok) return st;
+    }
+    for (uint32_t i = 0; k->join && i < k->joinN; i++) {
+        const JoinCall& call = k->join[i];
+        if (call.state != JoinDone || call.status != GEAS_OK) continue;
+        Status st = checkReturn(d, call.pledge, call.value);
+        if (st != Status::Ok) return st;
+    }
+    return Status::Ok;
+}
+
 }  // namespace
 
 // The flow arrays come first, since the latches live among them; the flow
 // blob replays last, the signing second in place for a row that has no
-// millisecond stamp
+// millisecond stamp. The course is built before the blob, which fills its
+// frame when the row carries one; a row without a frame leaves it at step 0
 Status resumeRow(GeasContract* c, const GeasStoreParkRow& row) {
     Status st = flowInit(c);
     if (st == Status::Ok) st = resumeVows(c, row.vows);
     if (st == Status::Ok) st = resumeLatches(c, row.latches, row.errs);
     if (st == Status::Ok) st = resumeFates(c, row.subtxn);
     if (st == Status::Ok) st = storeSignOpen(*c->rt, *c->desc, c->vowVals, &c->store);
+    if (st == Status::Ok) st = courseInit(c);
     if (st != Status::Ok) return st;
     c->signedAt = row.signed_at;
     st = flowDecode(c, row.flow.ptr, row.flow.len, runtimeNow(*c->rt));
+    c->signedMs = c->flow.signedMs;
+    return st;
+}
+
+// The latch, transaction, workflow, and course storage are built for the
+// registered version first, then the row is decoded against the old name
+// lists and mapped in. The store opens last, since the dsn vow it reads is
+// one the mapping fills
+Status resumeAmended(GeasContract* c, const GeasAmendDesc& a, const GeasStoreParkRow& row) {
+    const GeasContractDesc& d = *c->desc;
+    Status st = flowInit(c);
+    if (st == Status::Ok && d.nsubs > 0) {
+        c->subTxn = allocZeroedArray<uint8_t>(d.nsubs);
+        if (!c->subTxn) st = Status::OOM;
+    }
+    if (st == Status::Ok) st = courseInit(c);
+    if (st != Status::Ok) return st;
+    c->signedAt = row.signed_at;
+    st = amendApply(c, a, row, runtimeNow(*c->rt));
+    if (st == Status::Ok) st = storeSignOpen(*c->rt, d, c->vowVals, &c->store);
     c->signedMs = c->flow.signedMs;
     return st;
 }
@@ -142,7 +186,7 @@ Status checkInstance(const GeasContract* c) {
         Status st = checkStoredErr(d, d.remedy_types[r].ret, c->flow.remedyErr[r]);
         if (st != Status::Ok) return st;
     }
-    return Status::Ok;
+    return checkCourse(c);
 }
 
 }  // namespace geas::rt

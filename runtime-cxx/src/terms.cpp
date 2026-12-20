@@ -8,7 +8,9 @@
 // order, earliest first, the policy evaluated after each. The order of every
 // check is the C runtime's terms.c
 #include "clock.hpp"
+#include "amend.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
 #include "runtime.hpp"
 
@@ -115,7 +117,36 @@ bool hasClock(const GeasContractDesc& d) {
     return d.pledge_terms || d.sub_terms || d.term_ms > 0;
 }
 
+// Whether pending pledge i waits on something under the instance's terms:
+// its subcontract not yet eligible, or its own after not landed
+bool pledgeHeld(const GeasContract* c, uint32_t i) {
+    const GeasContractDesc& d = *c->desc;
+    if (!isPledgeLoose(d, i) && c->flow.subEligibleMs[d.pledges[i].sub] == notEligible) {
+        return true;
+    }
+    return !afterLanded(c, pledgeTerm(d, i));
+}
+
 }  // namespace
+
+// An amended instance keeps the stamps its row carried, so a deadline keeps
+// counting from where it started. A stamp the new terms no longer stand
+// behind, on a subcontract with something pending or on a pending item
+// whose after has not landed, is taken back, and every item with no stamp
+// is then stamped now when its after has landed. Subcontracts go first
+void recheckEligible(GeasContract* c, int64_t now) {
+    const GeasContractDesc& d = *c->desc;
+    Flow& f = c->flow;
+    for (uint32_t s = 0; s < d.nsubs; s++) {
+        if (f.subEligibleMs[s] == notEligible || !subHasPending(c, s)) continue;
+        if (!afterLanded(c, subTerm(d, s))) f.subEligibleMs[s] = notEligible;
+    }
+    for (uint32_t i = 0; i < d.npledges; i++) {
+        if (f.pledgeEligibleMs[i] == notEligible || c->pledgeState[i] != PledgePending) continue;
+        if (pledgeHeld(c, i)) f.pledgeEligibleMs[i] = notEligible;
+    }
+    refreshEligible(c, now);
+}
 
 void flowStart(GeasContract* c, int64_t now) {
     c->flow.signedMs = now;
@@ -151,12 +182,14 @@ void latched(GeasContract* c, uint32_t pidx, const GeasValue& ok) {
 }
 
 // No Err payload exists for a lapse: the pledge's own error type has no say
-// in a deadline. TODO: a course awaiting a signal that lapsed polls again
+// in a deadline. A course awaiting a signal that can no longer arrive polls
+// again
 void lapsePledge(GeasContract* c, uint32_t i) {
     c->pledgeState[i] = PledgeBroken;
     c->flow.pledgeLapsed[i] = 1;
     autoparkMark(c);
     emitEvent(c, GEAS_EVENT_LATCH_LAPSED, c->desc->pledges[i].name, c->state);
+    if (c->course && isSignal(*c->desc, i)) courseWake(c);
 }
 
 void termsTick(GeasContract* c) {

@@ -10,7 +10,7 @@
 
 #define TEST_NAME "test_hardening_tables"
 #include "hardening_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <sys/stat.h>
 
@@ -235,7 +235,7 @@ static void case_free_rules(void) {
     CHECK(c && free_drained(c) == GEAS_OK, "and its handle and receipt are freed");
     GeasContract* next = sign_named(rt, "Echo");
     CHECK(next && run(next, "echo", &arg, 1, &out) == GEAS_OK, "a later instance runs");
-    CHECK(rt->ninstances == 1, "only the live handle is in the table");
+    CHECK(rt_probe_instance_count(rt) == 1, "only the live handle is in the table");
     geas_runtime_shutdown(rt);
 }
 
@@ -275,7 +275,8 @@ static void case_reuse_rounds(void) {
     CHECK(baseline && now <= baseline + REUSE_GROWTH_BYTES, "memory stays flat across the rounds");
     if (baseline) fprintf(stderr, "  allocated after %d rounds %zu, after all %zu\n",
                           REUSE_BASELINE, baseline, now);
-    CHECK(rt->ninstances == 0 && rt->instance_cap <= GEAS_TABLE_FIRST_CAP,
+    CHECK(rt_probe_instance_count(rt) == 0 &&
+          rt_probe_instance_cap(rt) <= GEAS_TABLE_FIRST_CAP,
           "the table holds nothing and never grew");
     CHECK(geas_runtime_stop_ticker(rt) == GEAS_OK, "the ticker stops");
     geas_runtime_shutdown(rt);
@@ -291,12 +292,12 @@ static void case_grow_overflow(void) {
     void* base = malloc(cap * sizeof(uint64_t));
     CHECK(base != NULL, "a table");
     void* before = base;
-    CHECK(geas_rt_table_grow(&base, &cap, SIZE_MAX / 2 + 2, 1) == GEAS_ERR_OOM,
+    CHECK(rt_probe_table_grow(&base, &cap, SIZE_MAX / 2 + 2, 1) == GEAS_ERR_OOM,
           "a doubling past the size range is refused");
-    CHECK(geas_rt_table_grow(&base, &cap, SIZE_MAX / 16, 64) == GEAS_ERR_OOM,
+    CHECK(rt_probe_table_grow(&base, &cap, SIZE_MAX / 16, 64) == GEAS_ERR_OOM,
           "a byte size past the size range is refused");
     CHECK(base == before && cap == 8, "and the table is left as it was");
-    CHECK(geas_rt_table_grow(&base, &cap, 9, sizeof(uint64_t)) == GEAS_OK && cap >= 9,
+    CHECK(rt_probe_table_grow(&base, &cap, 9, sizeof(uint64_t)) == GEAS_OK && cap >= 9,
           "a table grows within range");
     free(base);
 }

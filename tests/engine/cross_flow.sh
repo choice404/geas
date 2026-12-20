@@ -6,12 +6,16 @@
 # ten column table of format 1, and every one of those ten stores is resumed
 # under each engine: the four texts of one row version, two stores by two
 # engines, must be the same bytes, and the walks of versions 5 through 2
-# must read the same, an older blob resuming as the newest does. Last, a
-# contract with a course parked by the C engine is resumed and claimed under
-# each engine, held to the status that engine is expected to answer, the
-# row in the store afterwards.
+# must read the same, an older blob resuming as the newest does. Beside
+# them, for each seed, course contracts and then two versions of amended
+# ones are parked under each engine, the two texts the same bytes, and each
+# of those stores is resumed and claimed and walked to its end under each
+# engine, version 2 taking version 1's rows through its amends block, the
+# four texts of one seed the same bytes again. Last, one contract with a
+# course parked by the C engine is resumed and claimed under each engine,
+# the two texts compared, the row in the store afterwards.
 #
-#   tests/engine/cross_flow.sh HOST C_DIR CXX_DIR WORK CASES SEEDS C_STATUS CXX_STATUS
+#   tests/engine/cross_flow.sh HOST C_DIR CXX_DIR WORK CASES SEEDS WALK_CASES
 set -eu
 host=$1
 c_dir=$2
@@ -19,8 +23,7 @@ cxx_dir=$3
 work=$4
 cases=$5
 seeds=$6
-c_status=$7
-cxx_status=$8
+walk_cases=$7
 
 fail() {
     echo "[engine-cross] $*"
@@ -108,17 +111,46 @@ seed_all() {
     resume_seed "$1"
 }
 
+# walks_seed MODE SEED: the course or the amend walks of one seed, parked
+# under each engine and every parked store resumed under each
+walks_seed() {
+    mode=$1
+    seed=$2
+    dir=$work/$seed
+    mkdir -p "$dir"
+    run c $mode-park "$dir/$mode.c.db" "$walk_cases" "$seed" > "$dir/$mode.park.c.txt" & c_pid=$!
+    run cxx $mode-park "$dir/$mode.cxx.db" "$walk_cases" "$seed" > "$dir/$mode.park.cxx.txt" & cxx_pid=$!
+    wait $c_pid || fail "$mode park under c, seed $seed"
+    wait $cxx_pid || fail "$mode park under cxx, seed $seed"
+    same "$dir/$mode.park.c.txt" "$dir/$mode.park.cxx.txt"
+    pids=
+    for parked in c cxx; do
+        for engine in c cxx; do
+            cp "$dir/$mode.$parked.db" "$dir/$mode.$parked.$engine.db"
+            run $engine $mode-resume "$dir/$mode.$parked.$engine.db" "$walk_cases" "$seed" \
+                > "$dir/$mode.resume.$parked.$engine.txt" & pids="$pids $!"
+        done
+    done
+    for pid in $pids; do
+        wait $pid || fail "a $mode resume run of seed $seed"
+    done
+    for parked in c cxx; do
+        for engine in c cxx; do
+            same "$dir/$mode.resume.c.c.txt" "$dir/$mode.resume.$parked.$engine.txt"
+        done
+    done
+}
+
 course_check() {
     run c course-park "$work/course.db" > "$work/course.park.txt" || fail "course park"
     for engine in c cxx; do
-        if [ $engine = c ]; then expect=$c_status; else expect=$cxx_status; fi
         cp "$work/course.db" "$work/course.$engine.db"
-        run $engine course-take "$work/course.$engine.db" "$expect" > "$work/course.$engine.txt" || {
+        run $engine course-take "$work/course.$engine.db" > "$work/course.$engine.txt" || {
             cat "$work/course.$engine.txt"
             fail "course under $engine"
         }
-        sed "s/^/[engine-cross] $engine: /" "$work/course.$engine.txt"
     done
+    same "$work/course.c.txt" "$work/course.cxx.txt"
 }
 
 [ -n "$work" ] || fail "no work directory"
@@ -128,6 +160,8 @@ mkdir -p "$work"
 seed_pids=
 for seed in $seeds; do
     seed_all "$seed" & seed_pids="$seed_pids $!"
+    walks_seed courses "$seed" & seed_pids="$seed_pids $!"
+    walks_seed amend "$seed" & seed_pids="$seed_pids $!"
 done
 for pid in $seed_pids; do
     wait $pid || fail "a seed failed"
@@ -152,3 +186,22 @@ echo "[engine-cross] across $(ls "$work"/*/resume.*.txt | wc -l) resume runs:" \
     "$(count '^take claim.*: 0 fresh 1' "$work"/*/resume.*.txt) claims," \
     "$(count ' kind 22 ' "$work"/*/resume.*.txt) releases," \
     "$(count ' kind 10 ' "$work"/*/resume.*.txt) parks"
+echo "[engine-cross] course: $(count '^case' "$work"/*/courses.park.c.txt) walks parked," \
+    "$(count '^row ' "$work"/*/courses.park.c.txt) rows left," \
+    "$(count '^left in the wait' "$work"/*/courses.park.c.txt) of them written inside a retry wait;" \
+    "across $(ls "$work"/*/courses.resume.*.txt | wc -l) resume runs" \
+    "$(count '^ take resume.*: 0 fresh 1' "$work"/*/courses.resume.*.txt) resumes," \
+    "$(count '^ take claim: 0 fresh 1' "$work"/*/courses.resume.*.txt) claims," \
+    "$(count '^  step ' "$work"/*/courses.resume.*.txt) course steps," \
+    "$(count ' kind 18 ' "$work"/*/courses.resume.*.txt) courses finished," \
+    "$(count ' kind 19 ' "$work"/*/courses.resume.*.txt) halted," \
+    "$(count ' kind 20 ' "$work"/*/courses.resume.*.txt) cancelled"
+echo "[engine-cross] amend: $(count '^case' "$work"/*/amend.park.c.txt) walks parked as version 1," \
+    "$(count '^row ' "$work"/*/amend.park.c.txt) rows left," \
+    "$(count '^left in the wait' "$work"/*/amend.park.c.txt) of them written inside a retry wait;" \
+    "across $(ls "$work"/*/amend.resume.*.txt | wc -l) resume runs" \
+    "$(count ' kind 21 ' "$work"/*/amend.resume.*.txt) amended," \
+    "$(count '^ take .*: [1-9][0-9]* fresh 0' "$work"/*/amend.resume.*.txt) takes refused," \
+    "$(count '^  vows_fn' "$work"/*/amend.resume.*.txt) vows_fn calls," \
+    "$(count '^  step ' "$work"/*/amend.resume.*.txt) course steps"
+echo "[engine-cross] one course row resumed and claimed alike under both engines"

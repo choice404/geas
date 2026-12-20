@@ -26,6 +26,7 @@ struct GeasStore;
 
 namespace geas::rt {
 struct Binding;
+struct Course;
 struct EventNode;
 }  // namespace geas::rt
 
@@ -107,6 +108,10 @@ struct GeasContract {
     // under the instance lock, so the connection stays single threaded
     GeasStore* store;
     uint8_t* subTxn;
+
+    // The course of an engine driven contract, plain heap, nullptr for a
+    // host driven one, see course.hpp
+    geas::rt::Course* course;
 
     // ---- the handoff's fields from here on ----
 

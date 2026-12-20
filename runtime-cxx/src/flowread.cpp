@@ -9,13 +9,16 @@
 // Nothing is taken on trust: a count that disagrees with the registered
 // descriptor, a flag past 1, a lapse on a latch that is not broken, a retry
 // past its budget, or a byte left over is GEAS_ERR_TYPE, and a course frame
-// on a contract with no course is GEAS_ERR_VERSION. Everything runs on an
+// written by another course, or on a contract with no course, is
+// GEAS_ERR_VERSION. Everything runs on an
 // instance nothing else can reach yet
 #include <cstring>
 
 #include "clock.hpp"
 #include "core.hpp"
+#include "course.hpp"
 #include "desc.hpp"
+#include "owned.hpp"
 #include "park.hpp"
 #include "wire.hpp"
 
@@ -156,15 +159,85 @@ Status getRemedies(GeasContract* c, FlowIn& in) {
     return in.isBad ? Status::Type : Status::Ok;
 }
 
-// No instance of this engine carries a course, so a frame is one written
-// by a course this contract does not have
-Status getCourse(FlowIn& in) {
+// One call of a together the row caught in flight. A call with its
+// outcome comes back done; one without comes back idle and starts again
+// when the course polls the together at its step
+Status getJoinCall(GeasContract* c, FlowIn& in, JoinCall& call) {
+    call.pledge = in.u32();
+    uint8_t hasOutcome = in.u8();
+    if (in.isBad || hasOutcome > 1) return Status::Type;
+    const GeasContractDesc& d = *c->desc;
+    if (call.pledge >= d.npledges || isSignal(d, call.pledge)) return Status::Type;
+    if (!hasOutcome) return Status::Ok;
+    call.status = static_cast<GeasStatus>(in.u32());
+    uint8_t present = 0;
+    Status st = getValue(in, c, call.value, &present);
+    if (st != Status::Ok) return st;
+    if ((call.status == GEAS_OK) != (present == 1)) return Status::Type;
+    call.state = JoinDone;
+    c->course->joinDone++;
+    return Status::Ok;
+}
+
+// Every call carries at least its pledge and its outcome byte
+Status getJoin(GeasContract* c, FlowIn& in) {
+    Course* k = c->course;
+    uint32_t step = in.u32();
+    uint32_t n = in.u32();
+    if (in.isBad) return Status::Type;
+    if (n == 0) return step == 0 ? Status::Ok : Status::Type;
+    if (n > (in.len - in.off) / 5) return Status::Type;
+    k->join = allocZeroedArray<JoinCall>(n);
+    if (!k->join) return Status::OOM;
+    k->joinStep = step;
+    k->joinN = n;
+    for (uint32_t i = 0; i < n; i++) {
+        Status st = getJoinCall(c, in, k->join[i]);
+        if (st != Status::Ok) return st;
+    }
+    return in.isBad ? Status::Type : Status::Ok;
+}
+
+// The slots, every one present and decoded onto the instance heap
+Status getSlots(GeasContract* c, FlowIn& in, GeasCourseFrame& f) {
+    for (uint32_t i = 0; i < f.nslots; i++) {
+        uint8_t isPresent = 0;
+        Status st = getValue(in, c, f.slots[i], &isPresent);
+        if (st != Status::Ok) return st;
+        if (!isPresent) return Status::Type;
+    }
+    return Status::Ok;
+}
+
+// A frame written by a course other than the registered one, or for a
+// contract that has no course now, is GEAS_ERR_VERSION; a frame that
+// disagrees with the descriptor in any other way is GEAS_ERR_TYPE. A
+// deadline below zero is one a clock below zero set, from version 5, and
+// the course's first poll after the resume holds it to the duration the
+// course function passes again
+Status getCourse(GeasContract* c, FlowIn& in, uint32_t version) {
     uint8_t present = in.u8();
     if (in.isBad || present > 1) return Status::Type;
     if (!present) return Status::Ok;
-    (void)in.u64();
+    uint64_t hash = in.u64();
     if (in.isBad) return Status::Type;
-    return Status::Version;
+    Course* k = c->course;
+    if (!k || hash != c->desc->course_hash) return Status::Version;
+    GeasCourseFrame& f = k->frame;
+    uint8_t state = in.u8();
+    f.step = in.u32();
+    f.status = in.u32();
+    f.wait_due_ms = in.i64();
+    f.wait_step = in.u32();
+    uint32_t nslots = in.u32();
+    if (in.isBad || nslots != f.nslots) return Status::Type;
+    if (state < GEAS_COURSE_RUNNING || state > GEAS_COURSE_CANCELLED) return Status::Type;
+    if (version <= flowNegativeUnstamped && f.wait_due_ms < 0) return Status::Type;
+    Status st = getSlots(c, in, f);
+    if (st != Status::Ok) return st;
+    k->state = state;
+    k->isRestored = 1;
+    return getJoin(c, in);
 }
 
 // The latest stamps of a row with no blob: an item that waits on nothing
@@ -234,7 +307,7 @@ Status flowDecode(GeasContract* c, const uint8_t* buf, size_t len, int64_t now) 
     if (st == Status::Ok) st = getPledges(c, in, version, now);
     if (st == Status::Ok) st = getSubs(c, in, version);
     if (st == Status::Ok) st = getRemedies(c, in);
-    if (st == Status::Ok && version >= 4) st = getCourse(in);
+    if (st == Status::Ok && version >= 4) st = getCourse(c, in, version);
     if (st != Status::Ok) return st;
     // The blob holds exactly what the descriptor declares
     return in.off == len ? Status::Ok : Status::Type;

@@ -22,6 +22,7 @@
 #include <cstring>
 
 #include "core.hpp"
+#include "course.hpp"
 #include "park.hpp"
 #include "runtime.hpp"
 #include "store.hpp"
@@ -67,11 +68,15 @@ Status releaseLocked(GeasContract* c) {
     Status st = lastRow(c, false);
     if (st != Status::Ok) {
         withdrawCancel(c, CancelRelease);
+        courseUnrelease(c);
         return st;
     }
     auto state = static_cast<uint32_t>(c->state);
     reclaimHeap(c);
     f.isReleased = 1;
+    // A course not running now is dropped after the heap is marked gone, so
+    // its landing writes nothing
+    if (c->course) courseStop(c);
     emitEvent(c, GEAS_EVENT_RELEASED, nullptr, state);
     return Status::Ok;
 }
@@ -110,8 +115,6 @@ Status contractRelease(GeasContract* c) {
     return st;
 }
 
-namespace {
-
 // The row the build read, matched on every column and its generation in one
 // compare and delete; a row another claimer took, or one parked again since
 // the read, matches nothing and isTaken stays 0
@@ -126,6 +129,8 @@ Status claimTake(GeasRuntime& rt, const char* dsn, const Resumed& r, bool& isTak
     isTaken = taken != 0;
     return st;
 }
+
+namespace {
 
 // A slot held for the instance built but not yet published, so the row is
 // never taken for an instance with nowhere to go

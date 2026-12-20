@@ -3,13 +3,14 @@
 // version, 5, then the signing time in milliseconds, the term lapse, the
 // latch count, each pledge's eligibility stamp, lapse, latch order, Ok
 // value, and saved retry, each subcontract's stamp, each remedy's outcome,
-// and the course frame's presence byte, which no instance of this engine
-// sets. Integers are little endian at fixed widths and values the wire
+// and the course frame behind its presence byte: the course hash, state,
+// step, status, wait, every slot, and the together in flight. Integers are little endian at fixed widths and values the wire
 // codec's canonical bytes, the same the vows and errs columns hold
 #include <cstdlib>
 #include <cstring>
 
 #include "core.hpp"
+#include "course.hpp"
 #include "park.hpp"
 #include "wire.hpp"
 
@@ -132,6 +133,47 @@ Status putRemedies(const GeasContract* c, FlowOut& o) {
     return Status::Ok;
 }
 
+// The calls of the together in flight: each one's pledge, and the outcome
+// of the ones that have it. A call still queued or running is written as
+// having none and runs again after a resume
+Status putJoin(const Course& k, FlowOut& o) {
+    uint32_t n = k.join ? k.joinN : 0;
+    o.u32(n ? k.joinStep : 0);
+    o.u32(n);
+    for (uint32_t i = 0; i < n; i++) {
+        const JoinCall& call = k.join[i];
+        o.u32(call.pledge);
+        bool hasOutcome = call.state == JoinDone;
+        o.u8(hasOutcome ? 1 : 0);
+        if (!hasOutcome) continue;
+        o.u32(static_cast<uint32_t>(call.status));
+        Status st = putValue(o, call.value, call.status == GEAS_OK);
+        if (st != Status::Ok) return st;
+    }
+    return Status::Ok;
+}
+
+// The course frame, one presence byte first. A slot holding a value the
+// wire codec refuses, an instance handle, makes the park GEAS_ERR_TYPE
+Status putCourse(const GeasContract* c, FlowOut& o) {
+    const Course* k = c->course;
+    o.u8(k ? 1 : 0);
+    if (!k) return Status::Ok;
+    const GeasCourseFrame& f = k->frame;
+    o.u64(c->desc->course_hash);
+    o.u8(static_cast<uint8_t>(k->state));
+    o.u32(f.step);
+    o.u32(f.status);
+    o.i64(f.wait_due_ms);
+    o.u32(f.wait_step);
+    o.u32(f.nslots);
+    for (uint32_t i = 0; i < f.nslots; i++) {
+        Status st = putValue(o, f.slots[i], true);
+        if (st != Status::Ok) return st;
+    }
+    return putJoin(*k, o);
+}
+
 Status putFlow(const GeasContract* c, FlowOut& o) {
     const Flow& f = c->flow;
     o.bytes("GFLW", 4);
@@ -144,9 +186,8 @@ Status putFlow(const GeasContract* c, FlowOut& o) {
     o.u32(c->desc->nsubs);
     for (uint32_t s = 0; s < c->desc->nsubs; s++) o.i64(f.subEligibleMs[s]);
     st = putRemedies(c, o);
+    if (st == Status::Ok) st = putCourse(c, o);
     if (st != Status::Ok) return st;
-    // A host driven instance carries no course frame
-    o.u8(0);
     return o.isOOM ? Status::OOM : Status::Ok;
 }
 

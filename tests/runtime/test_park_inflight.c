@@ -1,7 +1,7 @@
 /* test_park_inflight.c: retry budgets and remedy checkpoints across runtimes */
 #define TEST_NAME "test_park_inflight"
 #include "workflow_util.h"
-#include "../../runtime/src/runtime_internal.h"
+#include "rt_probe.h"
 
 #include <unistd.h>
 #include <sched.h>
@@ -44,9 +44,9 @@ static void park_now(void) {
 static int64_t checkpoint_now(void* user) {
     (void)user;
     if (park_mode == PARK_BETWEEN && parking_instance &&
-        parking_instance->flow.remedy_active &&
-        parking_instance->flow.remedy_state[2] == REMEDY_DONE &&
-        parking_instance->flow.remedy_state[1] == REMEDY_IDLE &&
+        rt_probe_is_remedy_active(parking_instance) &&
+        rt_probe_remedy_state(parking_instance, 2) == REMEDY_DONE &&
+        rt_probe_remedy_state(parking_instance, 1) == REMEDY_IDLE &&
         atomic_load(&park_status) == -1) {
         atomic_store(&park_status, GEAS_ERR_STATE);
         park_now();
@@ -210,7 +210,7 @@ static void check_park_event(void) {
 
 static void land_step(const char* pledge) {
     CHECK(run(parking_instance, pledge, NULL, 0, NULL) == GEAS_OK, "pledge lands");
-    while (__atomic_load_n(&parking_instance->event_owner, __ATOMIC_ACQUIRE)) sched_yield();
+    while (rt_probe_has_event_owner(parking_instance)) sched_yield();
 }
 
 /* ---- the second retry delay ---- */
@@ -254,7 +254,8 @@ static void test_retry_park(int mode, int is_past_due) {
     CHECK(geas_instance_resume(runtime, park_dsn, "flight", 0, &resumed) == GEAS_OK, "resume retry");
     if (resumed) {
         CHECK(item_is(resumed, "step", GEAS_ITEM_PENDING), "retry pledge resumes pending");
-        CHECK(resumed->flow.retry_attempts[0] == 2 && resumed->flow.retry_due_ms[0] == 1030,
+        CHECK(rt_probe_retry_attempts(resumed, 0) == 2 &&
+              rt_probe_retry_due_ms(resumed, 0) == 1030,
               "attempts and absolute due time cross the row");
         argument = int_val(9);
         if (!is_past_due) {
@@ -313,7 +314,8 @@ static void test_pass_park(int mode, int does_remedy_fail) {
     GeasContract* resumed = NULL;
     CHECK(geas_instance_resume(runtime, park_dsn, "flight", 0, &resumed) == GEAS_OK, "resume pass");
     if (resumed) {
-        CHECK(resumed->state == GEAS_REMEDYING, "resume leaves the pass for its first tick");
+        CHECK(rt_probe_state(resumed) == GEAS_REMEDYING,
+              "resume leaves the pass for its first tick");
         CHECK(geas_instance_tick(resumed) == GEAS_OK, "first tick drives unfinished remedies");
         CHECK(geas_contract_state(resumed) == GEAS_BROKEN, "resumed pass ends Broken");
         CHECK(atomic_load(&remedy_calls[2]) == 0, "finished remedy never runs again");

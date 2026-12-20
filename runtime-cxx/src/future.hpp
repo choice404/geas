@@ -46,6 +46,10 @@ struct GeasFuture {
     GeasRef* refs;
     GeasValue* refSlots;
     size_t nrefs;
+
+    // CourseNode*: the pool node of a course entry or of one together call,
+    // the course's own memory, never a receipt and never on futures
+    uint8_t courseNode;
 };
 
 namespace geas::rt {
