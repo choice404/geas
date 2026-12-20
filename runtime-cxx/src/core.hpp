@@ -8,7 +8,7 @@
 // remedies, a store behind it or not, its transactional subcontracts each one
 // all or nothing episode. A course is still refused by signGate, so nothing
 // ever signs a promise the engine cannot keep. The park row and the handoff
-// hang off the named hooks at the end of this header
+// hang off the named hooks at the end of this header, see park.hpp
 #pragma once
 
 #include <geas/geas.h>
@@ -204,7 +204,7 @@ const Binding* instanceBinding(const GeasContract* c, const void* key);
 Status callPledge(GeasContract* c, uint32_t pidx, GeasPledgeFn fn, GeasValue* frame,
                   size_t nargs, GeasValue* out);
 
-// ---- the handoff's hooks, handoffhook.cpp ----
+// ---- the handoff's hooks, handoffhook.cpp and handoff.cpp ----
 
 // Whether a release was published and not withdrawn
 inline bool releasePublished(const GeasContract* c) {
@@ -214,7 +214,8 @@ inline bool releasePublished(const GeasContract* c) {
 // Marks a change an armed autopark writes at the next durable point
 void autoparkMark(GeasContract* c);
 
-// Writes the row an armed autopark owes before a remedy body runs
+// Writes the row an armed autopark owes, at the outermost release of the
+// instance lock and before a remedy body runs, a failure reported on stderr
 void autoparkFlush(GeasContract* c);
 
 // The last row an armed autopark writes before a break reclaims

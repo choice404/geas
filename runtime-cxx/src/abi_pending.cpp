@@ -7,9 +7,6 @@
 // course (9):
 //   geas_course_await geas_course_call geas_course_checkpoint geas_course_info geas_course_now
 //   geas_course_select geas_course_sleep geas_course_together geas_course_wait
-// handoff (7):
-//   geas_contract_release geas_contract_set_autopark geas_instance_claim geas_instance_park
-//   geas_instance_park_v geas_instance_resume geas_instance_resume_v
 
 #include <geas/geas.h>
 
@@ -50,35 +47,5 @@ GEAS_EXPORT GeasStatus geas_course_together(void*, GeasCourseFrame*, const GeasC
 }
 
 GEAS_EXPORT GeasStatus geas_course_wait(GeasContract*, int64_t, GeasCourseInfo*) {
-    return GEAS_ERR_STATE;
-}
-
-// ---- handoff ----
-
-GEAS_EXPORT GeasStatus geas_contract_release(GeasContract*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_contract_set_autopark(GeasContract*, const char*, const char*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_instance_claim(GeasRuntime*, const char*, const char*, uint64_t, GeasContract**) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_instance_park(GeasContract*, const char*, const char*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_instance_park_v(GeasContract*, const GeasValue*, const GeasValue*) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_instance_resume(GeasRuntime*, const char*, const char*, uint64_t, GeasContract**) {
-    return GEAS_ERR_STATE;
-}
-
-GEAS_EXPORT GeasStatus geas_instance_resume_v(GeasRuntime*, const GeasValue*, const GeasValue*, uint64_t, GeasContract**) {
     return GEAS_ERR_STATE;
 }

@@ -129,7 +129,11 @@ void carryCancel(GeasContract* c, bool isOtherPass) {
         return;
     }
     if (c->flow.isRemedyActive) return;
-    // TODO: a release left pending is carried here, before a break
+    // A release left pending is carried first, a break otherwise
+    if (c->flow.isReleasePending) {
+        releaseCarry(c);
+        return;
+    }
     if (c->isEventCancelled || c->isReclaimed || !(cancelBits(c) & CancelBreak)) return;
     Status status = breakExplicit(c);
     if (status == Status::Ok) return;
@@ -268,9 +272,11 @@ bool tryLockInstance(GeasContract* c) {
     return true;
 }
 
-// The outermost release on this thread claims the queue and delivers it.
-// TODO: an armed autopark writes its row here first
+// The outermost release on this thread is a durable point, where an armed
+// autopark writes what changed while the lock was held; then it claims the
+// queue and delivers it
 void unlockInstance(GeasContract* c) {
+    if (t_events.locks == 1 && c->isAutoparkDirty) autoparkFlush(c);
     enqueueInstance(c, t_events.locks == 1);
     bool isIdle = !c->eventHead && !c->isEventDelivering && !c->flow.isRemedyActive;
     if (isIdle && __atomic_load_n(&c->eventOwner, __ATOMIC_RELAXED) == &t_events) {

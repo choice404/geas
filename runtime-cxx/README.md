@@ -12,7 +12,7 @@ never share a process.
 ```sh
 make ENGINE=cxx runtime        # target/geas-out/cxx/libgeasrt.so.0 and the .so link
 make -j24 ENGINE=cxx check     # the gates in CXX_GATES, every gate binary under target/geas-out/cxx
-make -j24 check-cxx            # link and export check, the engine differential, GEAS_RUNTIME_LIB
+make -j24 check-cxx            # link and export check, the engine differential, the cross gate, GEAS_RUNTIME_LIB
 ```
 
 `ENGINE` defaults to `c`, and `make check` runs the C engine as it always
@@ -25,8 +25,8 @@ opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the soname gate, the
 standalone program, and the Python gates run with
 `tests/engine/engine_probe.c` preloaded, which fails the process at exit
 unless every `libgeasrt` it mapped came from `target/geas-out/cxx`. A gate
-joins `CXX_GATES` in the Makefile once it passes on this engine, 25 of 77
-today, with the terms and signal rounds of `tsan-workflow` beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
+joins `CXX_GATES` in the Makefile once it passes on this engine, 39 of 77
+today, with 8 of the 21 rounds of `tsan-workflow` beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
 
 `test-engine-diff` runs one host, `tests/engine/diff_values`, against both
 engines and compares the text byte for byte: thousands of seeded random value
@@ -46,9 +46,21 @@ SQLite itself with the park generation aside, and with its `instance`
 argument, which the gate passes, the Store calls an instance makes.
 `tests/engine/diff_flow` walks random workflow contracts on a clock it moves
 by hand, terms, signals, retries, remedies, and a contract term, printing
-every event, retry wait, and remedy run. The same run links the C++ engine
-whole under ASan with UBSan and under TSan, where `stress_core` and
-`stress_flow` race host threads, the second with the ticker running.
+every event, retry wait, and remedy run, then a park segment that parks,
+resumes, claims, releases, and arms autopark from the host, a retry wait, a
+remedy body, and a pledge body. The same run links the C++ engine whole
+under ASan with UBSan and under TSan, where `stress_core`, `stress_flow`,
+and `stress_park` race host threads, the last two with the ticker running,
+the third over park, claim, release, and break.
+
+`test-engine-cross`, `tests/engine/cross_flow`, parks seeded workflow walks
+under each engine and compares the texts and every park row, `gen` aside,
+then copies each store out as blob versions 4, 3, and 2 and as the ten
+column table of format 1 and resumes or claims every row under each engine,
+the four texts of one version compared, both ways. A contract with a course
+parked by the C engine is resumed and claimed here, `GEAS_ERR_STATE` with
+the row left in place. The park stores live under `/dev/shm` when the
+system has it, `ENGINE_STORE_DIR` in the Makefile.
 
 ## Rules of the code
 
@@ -107,11 +119,17 @@ of order.
 | `core.*` `coregate.cpp` `corebreak.cpp` `req.cpp` `fulfill*` `pool*` `events.*` `bind.cpp` `partial*` | the host driven core | core |
 | `terms.cpp` `termsretry.cpp` `tick.cpp` | eligibility, deadlines, lapses, the contract term, retries and their waits, the tick and the ticker | core |
 | `signal.hpp` `signal.cpp` `remedy.cpp` `process.cpp` `abi_workflow.cpp` | signal delivery and payloads, the remedy pass, program steps, and their shims | core |
-| `handoffhook.cpp` | the points where park and the handoff write and release, empty until they land | handoff |
+| `park.hpp` | the park row and the handoff: the flow blob, the row, the resume halves, the release, the claim, and autopark | handoff |
+| `flowblob.cpp` `flowread.cpp` | the flow blob written at version 5 and read at versions 2 through 5, a row with none rebuilt from its latches | handoff |
+| `park.cpp` | the readiness rules, the vows and errs columns, the row put, `geas_instance_park`, and the String forms | handoff |
+| `resume.cpp` `resumerow.cpp` | the read into an arena, the resolve and its refusals, the row decoded column by column and held to the type table, and the publish | handoff |
+| `handoff.cpp` | the release, deferred or carried, and the claim's rounds of read, build, hold, take, and publish | handoff |
+| `handoffhook.cpp` | autopark: the mark, the write at the outermost release and before a remedy body, the last row of a release and a break, and arming it | handoff |
+| `abi_handoff.cpp` | shims for the seven calls above | handoff |
 | `episode.cpp` | the store side of sign and reclaim, and the transactional episode | core |
 | `future.hpp` | `GeasFuture` skeleton | core |
 | `store.hpp` `storeinst.hpp` `storeseam.cpp` `storecalls.cpp` `storecore.cpp` `storeschema.cpp` `storesqlite.cpp` `storepark.cpp` `storesql.cpp` `storeops.cpp` `storeagg.cpp` `abi_store.cpp` `abi_storeinst.cpp` | `GeasStore`, the seam and the scheme table, SQLite, the park row, the SQL text, and every Store call an instance makes | store |
-| `abi_pending.cpp` | every public symbol not yet carried, answering `GEAS_ERR_STATE` or a zero value | whoever lands one deletes it there |
+| `abi_pending.cpp` | every public symbol not yet carried, the nine course calls, answering `GEAS_ERR_STATE` or a zero value | whoever lands one deletes it there |
 
 The core and the store each add fields only below the marked line of the
 structs they own and add files of their own; a new `.cpp` under `src/`
@@ -134,7 +152,16 @@ terms run on the runtime clock or the host's: eligibility and `after`,
 by every call's tick, `geas_instance_tick`, `geas_runtime_tick`, and the
 ticker. Signals deliver with their payload checked. Break publishes the
 cancel, runs the remedy pass newest first under Remedying, rolls back an
-open episode, closes the store, and reclaims the heap. A contract with a
-course answers `GEAS_ERR_STATE` at sign before the store opens, and
-everything `abi_pending.cpp` lists answers it as well: the course, park,
-resume, claim, release, and autopark.
+open episode, closes the store, and reclaims the heap. Park writes the
+C runtime's row byte for byte, `gen` aside, its flow blob at version 5;
+resume and claim read rows of format 1 and blob versions 2 through 5,
+settle a remedy a row caught in flight, and hold every value to the type
+table before the instance publishes; release reclaims with no remedy and
+no state change, deferred inside a body, a delivery, or a pass; and an
+armed autopark writes at the outermost release of the instance lock,
+before a remedy body, and as the last row of a release or a break. A
+contract with a course answers `GEAS_ERR_STATE` at sign before the store
+opens, and at resume and claim before the row is decoded, so the row stays
+where it was; a row of an earlier version that an amends block names
+answers `GEAS_ERR_STATE` the same way. The course calls `abi_pending.cpp`
+lists answer it as well.

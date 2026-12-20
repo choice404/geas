@@ -107,6 +107,21 @@ struct GeasContract {
     // under the instance lock, so the connection stays single threaded
     GeasStore* store;
     uint8_t* subTxn;
+
+    // ---- the handoff's fields from here on ----
+
+    // The store and key an armed autopark writes to, plain heap, nullptr
+    // when none is armed; a change not yet written, and a write under way so
+    // the releases inside it write nothing again. Under the instance lock
+    char* autoparkDsn;
+    char* autoparkKey;
+    uint8_t isAutoparkDirty;
+    uint8_t isAutoparkFlushing;
+
+    // Release calls still inside geas_contract_release, and the status a
+    // deferred release that failed leaves for one of them, both atomic
+    uint32_t releaseCallers;
+    int32_t releaseStatus;
 };
 
 namespace geas::rt {
@@ -144,5 +159,26 @@ const GeasValue* vowRef(GeasContract* c, const char* name);
 // Frees everything the instance holds and the struct itself, no lock taken:
 // nothing else can reach it
 void instanceFree(GeasContract* c);
+
+// What a sign and a resume resolve for one registered descriptor: the
+// dispatch, the remedies, and the binding snapshot, plain heap
+struct Resolved {
+    const GeasContractDesc* desc;
+    GeasPledgeFn* fns;
+    GeasPledgeFn* remedyFns;
+    Binding* bindings;
+};
+
+void resolvedFree(Resolved& r);
+
+// The workflow tables checked and the three resolved, under the runtime lock
+Result<Resolved> resolveTables(GeasRuntime& rt, const GeasContractDesc* d);
+
+// A fresh unpublished instance taking the remedies and the bindings of r;
+// on a failure those two are freed and the dispatch stays the caller's
+Result<GeasContract*> instanceNew(GeasRuntime& rt, Resolved& r);
+
+// The dispatch copied onto the instance heap
+Status copyDispatch(GeasContract* c, const GeasPledgeFn* fns);
 
 }  // namespace geas::rt

@@ -4,6 +4,30 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.17.0] the kept hour
+
+The C++ engine now keeps time and keeps its place. It holds a pledge to its `within`, its `after`, and its `retry` with the waits and backoff between attempts, holds a contract to its `term`, ticks on the host's call or on its own ticker, takes signals, runs the remedy pass at a break, spawns a process pledge, and parks: the row it writes is the row the C runtime writes, byte for byte with `gen` aside, and a contract parked under one engine resumes and claims under the other, in both directions, from every row version either has ever written. Release, claim, and autopark carry a running contract from one process to the next on either engine. What is left for the engine is the course and amendment, refused outright with `GEAS_ERR_STATE` until they land in the next release, a parked row never touched by a refusal. The C runtime and the frozen surface do not move: `make check` builds and runs exactly what it did, and no runtime call, header, row byte, hash, or mangled name changed.
+
+- keep `within`, `after`, `retry` with its waits and backoff, and the contract `term` in the C++ engine, each lapse latched on the tick that sees it
+- run the tick and the ticker thread on the monotonic clock, started and stopped by the host
+- take signals, latch each once, and wake what waits behind it
+- run the remedy pass at a break, each remedy under its own retry and deadline, and carry a cancel request to a body that asks for it
+- spawn a process pledge with `posix_spawn` and answer `geas_process_run`
+- write the flow blob at version 5 and read versions 2 to 5, a format 1 row brought forward from its latches, with the C runtime's order of checks
+- park and resume an instance, the vows and errs columns and the String forms with them, a resumed instance settling the remedies it owed
+- release a contract and claim it elsewhere, eight rounds of read, build, reserve, take, and publish, a pending release carried before a break at the end of a delivery
+- write the autopark row at the outermost unlock and keep the last row through a break
+- sign a contract with terms and remedies and refuse only a course, answer `GEAS_ERR_STATE` to a resume or a claim of a row that holds a course or that an amends block names, the row left as it was, and answer `GEAS_ERR_VERSION` to a course frame on a contract without a course as the C runtime does
+- answer 130 of the 139 calls, the 9 course calls alone still held in `abi_pending.cpp`
+- free a dispatch table once when an instance runs out of memory midway through its build
+- add `test-engine-cross` to `make check-cxx`: 9600 walks with 884 rows parked under C and under C++, the park texts and every row column but `gen` compared, each store copied out at versions 4, 3, and 2 and as a format 1 table, every one resumed and claimed under both engines in both directions and held to the walk version 5 takes, and a course row parked by C taken by C and refused by C++ with the row kept
+- grow `test-engine-diff` with `diff_flow`, 8000 walks on a hand moved clock with every event, a pooled fulfillment letting its worker move the clock so lapses land inside retry and remedy waits, and a park segment of 2000 walks
+- add `stress_flow` and `stress_park` under ASan and TSan, fulfillments, signals, ticks, cancels, parks, claims, releases, and breaks racing with the ticker running
+- drain the pool's queue before an instance frees in every stress walk, one barrier instance for each worker since a body runs under its instance's lock
+- keep the park stores of these gates under `/dev/shm` where there is one, `ENGINE_STORE_DIR` naming the place
+- bring `CXX_GATES` to 39 of 77 and the TSan workflow parts to 8 of 21
+- answer `serverInfo` version 1.17.0, the VS Code extension at 1.17.0
+
 ## [v1.16.0] the second engine
 
 Geas now runs on a second engine. `runtime-cxx` is libgeasrt in C++23 behind the very same C ABI, the same headers, symbols, statuses, events, SQL text, and row bytes, built with no exceptions, no RTTI, and nothing from the C++ library that needs linking, so its shared library depends on libc and the loader alone. It lands under the same soname in its own directory, `target/geas-out/cxx/libgeasrt.so.0`, and a compiled module, a C host, a Python host, or a dusk host runs on it without a rebuild. This release carries its base, its leaves, its store, and its host driven core, a store backed contract and its transactional episodes among them; the terms, the remedy pass, signal delivery, park and the handoff, the course, and amendment follow over the next two releases, and until each lands the engine refuses it outright with `GEAS_ERR_STATE`, at sign when it would bind from the moment of signing. The C runtime and the frozen surface do not move: `make check` builds and runs exactly what it did, and no runtime call, header, row byte, hash, or mangled name changed.

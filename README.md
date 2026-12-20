@@ -376,7 +376,7 @@ What runs, end to end, host driven and engine driven: contracts with vows, pledg
 
 The roadmap after 1.0.0, every item one the stability promise already leaves room for, new calls, new tails, or new tooling beside the frozen surface:
 
-- A C++ engine beside the C runtime, speaking the same ABI: its values, store, and host driven core run today under `make ENGINE=cxx check`, transactional episodes and all, with the terms, the remedy pass, signals, park, and the course to follow, see [docs/engine.md](docs/engine.md).
+- A C++ engine beside the C runtime, speaking the same ABI: its values, store, host driven core, terms, remedy pass, signals, park, and handoff run today under `make ENGINE=cxx check`, a row parked under one engine resumed and claimed under the other, with the course and amendment to follow, see [docs/engine.md](docs/engine.md).
 
 Known limits, each one drawn on purpose and held by the compiler or the runtime rather than left to misbehave:
 

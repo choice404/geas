@@ -52,12 +52,7 @@ Result<GeasPledgeFn*> resolveRemedies(const GeasRuntime& rt, const GeasContractD
     return fns.release();
 }
 
-struct Resolved {
-    const GeasContractDesc* desc;
-    GeasPledgeFn* fns;
-    GeasPledgeFn* remedyFns;
-    Binding* bindings;
-};
+}  // namespace
 
 void resolvedFree(Resolved& r) {
     free(r.fns);
@@ -65,11 +60,7 @@ void resolvedFree(Resolved& r) {
     free(r.bindings);
 }
 
-// Phase one, under the runtime lock alone
-Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expectedHash) {
-    const GeasContractDesc* d = findDesc(rt, name);
-    if (!d) return Fail(Status::Name);
-    if (expectedHash != 0 && expectedHash != d->shape_hash) return Fail(Status::Version);
+Result<Resolved> resolveTables(GeasRuntime& rt, const GeasContractDesc* d) {
     Status st = validateWorkflow(*d);
     if (st != Status::Ok) return Fail(st);
     Resolved r{d, nullptr, nullptr, nullptr};
@@ -87,8 +78,12 @@ Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expec
 Result<GeasContract*> instanceNew(GeasRuntime& rt, Resolved& r) {
     auto* c = allocZeroed<GeasContract>();
     if (!c || c->mu.init(LockRank::Instance) != Status::Ok) {
+        // The dispatch stays the caller's to free
         free(c);
-        resolvedFree(r);
+        free(r.remedyFns);
+        free(r.bindings);
+        r.remedyFns = nullptr;
+        r.bindings = nullptr;
         return Fail(Status::OOM);
     }
     c->rt = &rt;
@@ -100,17 +95,33 @@ Result<GeasContract*> instanceNew(GeasRuntime& rt, Resolved& r) {
     return c;
 }
 
+Status copyDispatch(GeasContract* c, const GeasPledgeFn* fns) {
+    const GeasContractDesc& d = *c->desc;
+    if (d.npledges == 0) return Status::Ok;
+    size_t bytes = d.npledges * sizeof(GeasPledgeFn);
+    c->fns = reinterpret_cast<GeasPledgeFn*>(instanceBytes(c, bytes));
+    if (!c->fns) return Status::OOM;
+    memcpy(c->fns, fns, bytes);
+    return Status::Ok;
+}
+
+namespace {
+
+// Phase one, under the runtime lock alone
+Result<Resolved> resolveLocked(GeasRuntime& rt, const char* name, uint64_t expectedHash) {
+    const GeasContractDesc* d = findDesc(rt, name);
+    if (!d) return Fail(Status::Name);
+    if (expectedHash != 0 && expectedHash != d->shape_hash) return Fail(Status::Version);
+    return resolveTables(rt, d);
+}
+
 // Phase two, on an instance nothing else can reach yet
 Status buildInstance(GeasContract* c, const GeasPledgeFn* fns, const GeasVowBinding* vows,
                      size_t nvows) {
     const GeasContractDesc& d = *c->desc;
-    if (d.npledges > 0) {
-        size_t bytes = d.npledges * sizeof(GeasPledgeFn);
-        c->fns = reinterpret_cast<GeasPledgeFn*>(instanceBytes(c, bytes));
-        if (!c->fns) return Status::OOM;
-        memcpy(c->fns, fns, bytes);
-    }
-    Status st = bindVows(c, vows, nvows);
+    Status st = copyDispatch(c, fns);
+    if (st != Status::Ok) return st;
+    st = bindVows(c, vows, nvows);
     if (st != Status::Ok) return st;
     // Refused before the store opens, so a refused sign leaves no table behind
     st = signGate(d);
@@ -132,8 +143,7 @@ Status publishInstance(GeasRuntime& rt, GeasContract* c, bool isBodyOwned) {
     flowStart(c, now);
     lockInstance(c);
     rt.lock.lock();
-    c->slot = rt.instances.size();
-    Status st = rt.instances.push(c);
+    Status st = instanceAdd(rt, c, false);
     rt.lock.unlock();
     if (st == Status::Ok) emitEvent(c, GEAS_EVENT_STATE_CHANGED, nullptr, GEAS_UNSIGNED);
     // TODO: a course starts here
@@ -198,13 +208,14 @@ Status contractBreak(GeasContract* c) {
 namespace {
 
 // Whether nothing on any thread still uses the instance: its heap
-// reclaimed, no break call on its way out, no write back, body, or pass,
-// no event queued or delivering, and no receipt held or pending. TODO: a
-// release call and a course add their own counts here
+// reclaimed, no break or release call on its way out, no write back, body,
+// or pass, no event queued or delivering, and no receipt held or pending.
+// TODO: a course adds its own counts here
 Status freeReady(GeasContract* c) {
     const Flow& f = c->flow;
     if (!c->isReclaimed) return Status::State;
     if (__atomic_load_n(&c->breakCallers, __ATOMIC_SEQ_CST)) return Status::State;
+    if (__atomic_load_n(&c->releaseCallers, __ATOMIC_SEQ_CST)) return Status::State;
     if (c->writeBacks) return Status::State;
     if (f.inThunk || f.retrying || f.isRemedyActive || f.isReleasePending) return Status::State;
     if (c->eventHead || c->isEventEnqueued || c->isEventDelivering) return Status::State;
@@ -261,6 +272,8 @@ void instanceFree(GeasContract* c) {
     c->futures = nullptr;
     storeClose(c->store);
     c->store = nullptr;
+    free(c->autoparkDsn);
+    free(c->autoparkKey);
     c->heap.freeAll();
     free(c->subTxn);
     free(c->bindings);

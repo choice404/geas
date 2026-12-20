@@ -41,6 +41,39 @@ void setEventHook(GeasRuntime& rt, GeasEventFn fn, void* user) {
     __atomic_store_n(&rt.eventFn, fn, __ATOMIC_RELEASE);
 }
 
+namespace {
+
+// Room for the instances in the table, the held slots, and need more
+Status instanceRoom(GeasRuntime& rt, size_t need) {
+    size_t used = rt.instances.size() + rt.nreserved;
+    if (need > SIZE_MAX - used) return Status::OOM;
+    return rt.instances.reserve(used + need);
+}
+
+}  // namespace
+
+Status instanceReserve(GeasRuntime& rt) {
+    Status st = instanceRoom(rt, 1);
+    if (st == Status::Ok) rt.nreserved++;
+    return st;
+}
+
+void instanceUnreserve(GeasRuntime& rt) {
+    rt.nreserved--;
+}
+
+// A held slot is room already had, so its push cannot fail
+Status instanceAdd(GeasRuntime& rt, GeasContract* c, bool isReserved) {
+    if (isReserved) {
+        rt.nreserved--;
+    } else {
+        Status st = instanceRoom(rt, 1);
+        if (st != Status::Ok) return st;
+    }
+    c->slot = rt.instances.size();
+    return rt.instances.push(c);
+}
+
 Result<GeasRuntime*> runtimeCreate(uint32_t nworkers) {
     auto* rt = allocZeroed<GeasRuntime>();
     if (!rt) return Fail(Status::OOM);

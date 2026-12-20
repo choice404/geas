@@ -10,7 +10,7 @@ It takes no arguments. Faults in the server itself, a frame it could not read or
 
 ## Lifecycle
 
-`initialize` answers the capabilities below and `serverInfo` `{ "name": "geas", "version": "1.16.0" }`. A second `initialize` answers `-32600`. Any other request before `initialize` answers `-32002`, and any notification before it is dropped, except `exit`. `initialized` is read and needs nothing. The workspace root is the first of `workspaceFolders`, else `rootUri`, and `initializationOptions` may carry `workspaceMaxFiles` and `workspaceMaxFileBytes`, see Workspace below. `shutdown` answers `null`, and every request after it answers `-32600` until `exit`.
+`initialize` answers the capabilities below and `serverInfo` `{ "name": "geas", "version": "1.17.0" }`. A second `initialize` answers `-32600`. Any other request before `initialize` answers `-32002`, and any notification before it is dropped, except `exit`. `initialized` is read and needs nothing. The workspace root is the first of `workspaceFolders`, else `rootUri`, and `initializationOptions` may carry `workspaceMaxFiles` and `workspaceMaxFileBytes`, see Workspace below. `shutdown` answers `null`, and every request after it answers `-32600` until `exit`.
 
 ```json
 {

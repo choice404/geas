@@ -478,11 +478,15 @@ CXX_GATES += test-runtime test-thread test-iname test-partial test-lang test-std
 CXX_GATES += test-store-unit
 CXX_GATES += test-store test-store-txn test-store-fail test-store-crash test-store-python test-bin
 CXX_GATES += test-terms test-signal test-saga-python test-dispatch-python
+CXX_GATES += test-park test-lifecycle test-claim-stall test-workflow-park test-remedy-owed \
+    test-saga test-handoff-python test-remedy test-events-python test-dispatch test-bind-user \
+    test-foreign test-bytes test-bytes-python
 CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
 
 # The parts of tsan-workflow the C++ engine passes, run beside the gates
 # above until the whole group does
-CXX_TSAN_PARTS := tsan-terms tsan-signal
+CXX_TSAN_PARTS := tsan-terms tsan-signal tsan-remedy tsan-claim-stall tsan-bind-user \
+    tsan-workflow-park tsan-remedy-owed tsan-dispatch
 
 # The gates whose Python opens the shared library, each run under ENGINE_RUN
 PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
@@ -513,12 +517,27 @@ ENGINE_DIFF_CASES ?= 3000
 ENGINE_CORE_SRC := tests/engine/diff_core.c tests/engine/diff_coretxn.c
 ENGINE_CORE_ARGS := 600 0
 ENGINE_STORE_ARGS := 2000 instance
-ENGINE_FLOW_SRC := tests/engine/diff_flow.c tests/engine/diff_flowshape.c
+ENGINE_FLOW_SRC := tests/engine/diff_flow.c tests/engine/diff_flowwalk.c \
+    tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c
 ENGINE_FLOW_CASES := 2000
 ENGINE_FLOW_SEEDS := 0 1 2 3
+ENGINE_CROSS_SRC := tests/engine/cross_flow.c tests/engine/cross_course.c \
+    tests/engine/cross_rows.c tests/engine/cross_blob.c tests/engine/diff_flowwalk.c \
+    tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c
+ENGINE_CROSS_DEPS := $(ENGINE_CROSS_SRC) tests/engine/cross.h tests/engine/cross_flow.h \
+    tests/engine/diff_flow.h tests/engine/cross_flow.sh $(RT_HEADERS)
+ENGINE_CROSS_CASES := 400
+# The park stores the park walks write, a memory backed directory when the
+# system has one, since every park is a committed write the disk would sync
+ENGINE_STORE_DIR ?= $(if $(wildcard /dev/shm/.),/dev/shm/geas-engine-$(shell id -u),$(ENGINE_DIR))
+ENGINE_CROSS_SEEDS := 0 1 2 3
+# The status a resume and a claim of a contract with a course answer under
+# each engine, GEAS_OK under C and GEAS_ERR_STATE under C++
+ENGINE_CROSS_COURSE_C := 0
+ENGINE_CROSS_COURSE_CXX := 1
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
-check-cxx: test-cxx-link test-engine-diff test-engine-runtime-lib
+check-cxx: test-cxx-link test-engine-diff test-engine-cross test-engine-runtime-lib
 	@echo "[check-cxx] ok"
 
 test-cxx-link: $(RT_VERSIONED) $(CXX_VERSIONED)
@@ -574,21 +593,33 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	        -pthread -I runtime/include tests/engine/stress_flow.c \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_flow_$$flavour || exit 1; \
+	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
+	        -pthread -I runtime/include tests/engine/stress_park.c \
+	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_park_$$flavour || exit 1; \
 	done
+	mkdir -p $(ENGINE_STORE_DIR)/park
 	for seed in $(ENGINE_FLOW_SEEDS); do \
+	    for run in c cxx asan-ub tsan; do \
+	        : > $(ENGINE_STORE_DIR)/park/flow.$$run.$$seed.db || exit 1; \
+	    done; \
 	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
-	        > $(ENGINE_DIR)/flow.c.$$seed.txt || exit 1; \
+	        $(ENGINE_STORE_DIR)/park/flow.c.$$seed.db > $(ENGINE_DIR)/flow.c.$$seed.txt || exit 1; \
 	    LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
-	        > $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
+	        $(ENGINE_STORE_DIR)/park/flow.cxx.$$seed.db > $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
 	    cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
 	    for flavour in asan-ub tsan; do \
 	        ./$(ENGINE_DIR)/diff_flow_$$flavour $(ENGINE_FLOW_CASES) $$seed \
-	            > $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
+	            $(ENGINE_STORE_DIR)/park/flow.$$flavour.$$seed.db > $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
 	        cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
 	    done; \
 	done
 	./$(ENGINE_DIR)/stress_flow_asan-ub
 	./$(ENGINE_DIR)/stress_flow_tsan
+	for flavour in asan-ub tsan; do \
+	    : > $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
+	    ./$(ENGINE_DIR)/stress_park_$$flavour $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
+	done
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
 	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
 	    $(ENGINE_DIR)/core.c > $(ENGINE_DIR)/core.c.txt
@@ -636,11 +667,28 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    /^  sleep/ {w++} /^  remedy/ {r++} / kind 3 / {l++} / kind 9 / {t++} \
 	    END {print "[engine-diff] flow: " c " walks, " f " fulfillments, " s " signals, " \
 	    w " retry and remedy waits, " r " remedy runs, " l " lapses, " t " term lapses"}'
+	@cat $(ENGINE_DIR)/flow.c.*.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
+	    /^take claim.*: 0 fresh 1/ {k++} / kind 22 / {l++} /^autopark arm: 0/ {a++} \
+	    END {print "[engine-diff] flow park: " c " walks, " p " rows written, " r " resumed, " \
+	    k " of them claimed, " l " releases, " a " autoparks armed"}'
 	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
 	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
 	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \
 	    "$$(awk '/^shop sign/{on=1;next} /^shop break/{on=0} on && / -> /' $(ENGINE_DIR)/store.c.txt | wc -l)" \
 	    "Store calls on an instance"
+
+# Workflow instances parked under one engine and resumed under the other,
+# both ways, as they were written and as every older row version, and a
+# contract with a course held to the status each engine answers
+$(ENGINE_DIR)/cross_flow: $(ENGINE_CROSS_DEPS) $(RT_VERSIONED)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_CROSS_SRC) \
+	    -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
+
+test-engine-cross: $(ENGINE_DIR)/cross_flow $(RT_VERSIONED) $(CXX_VERSIONED)
+	tests/engine/cross_flow.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)) $(abspath $(OUT)/cxx) \
+	    $(ENGINE_STORE_DIR)/cross $(ENGINE_CROSS_CASES) "$(ENGINE_CROSS_SEEDS)" \
+	    $(ENGINE_CROSS_COURSE_C) $(ENGINE_CROSS_COURSE_CXX)
 
 # A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
 # names, and with the variable unset opens the path as it always has
@@ -2306,7 +2354,8 @@ clean:
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors test-lsp test-doc \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
-    install uninstall clean check-cxx test-cxx-link test-engine-diff test-engine-runtime-lib \
+    install uninstall clean check-cxx test-cxx-link test-engine-diff test-engine-cross \
+    test-engine-runtime-lib \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
     test-store-stress test-store-stress-tsan soak-conform soak-course-slots soak-reuse \

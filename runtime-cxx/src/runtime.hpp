@@ -93,6 +93,12 @@ struct GeasRuntime {
 
     // The registered store schemes under a leaf lock of their own
     geas::rt::StoreSchemes schemes;
+
+    // ---- the handoff's fields from here on ----
+
+    // Table slots held for claimed instances built but not yet published,
+    // counted against the table's room, under the lock
+    size_t nreserved;
 };
 
 namespace geas::rt {
@@ -135,6 +141,13 @@ void runtimeShutdown(GeasRuntime* rt);
 
 // The event hook registration, under the lock
 void setEventHook(GeasRuntime& rt, GeasEventFn fn, void* user);
+
+// The instance table with its reservations, under the lock: a slot held for
+// an instance not yet published, its release, and the add a sign or a
+// resume publishes through, which spends a held slot when isReserved
+Status instanceReserve(GeasRuntime& rt);
+void instanceUnreserve(GeasRuntime& rt);
+Status instanceAdd(GeasRuntime& rt, GeasContract* c, bool isReserved);
 
 // ---- the pool, pool.cpp ----
 
