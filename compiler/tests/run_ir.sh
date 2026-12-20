@@ -26,8 +26,9 @@ GOLDEN_DIR="$ROOT/compiler/tests/ir"
 SOURCES="$(ls skeleton/*.geas)
 $(ls compiler/tests/codegen/src/*.geas)
 $(ls compiler/tests/codegen/course/src/*.geas compiler/tests/codegen/amends/src/*.geas)
-$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions)
-$(printf 'tests/check/%s.geas ' remedy_ok signal_ok terms_ok foreign_ok term_attr_ok pledge_value amends_ok)"
+$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions fork)
+$(printf 'tests/check/%s.geas ' remedy_ok signal_ok terms_ok foreign_ok term_attr_ok pledge_value amends_ok \
+    course_branch_ok course_together_sub_ok)"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 
 if [ ! -x "$GEAS" ]; then

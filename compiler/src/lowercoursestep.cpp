@@ -23,6 +23,7 @@ LCourseStep BodyLowering::lowerCourseStep(const CourseResume& resume) {
         case CourseStepKind::Sleep: lowerCourseSleep(step, lowered); break;
         case CourseStepKind::Select: lowerCourseArms(step, lowered); break;
         case CourseStepKind::Together: lowerCourseTogether(step, lowered); break;
+        case CourseStepKind::Fork: lowerCourseFork(step, lowered); break;
     }
     return lowered;
 }
@@ -106,6 +107,18 @@ void BodyLowering::lowerCourseTogether(const CourseStep& step, LCourseStep& lowe
         lowered.calls.push_back(
             LCourseCall{call.pledge, lowerCourseArgs(call.pledge, call.arguments),
                         call.result.index});
+    }
+}
+
+// The lanes of a fork in statement order, each with its step range
+void BodyLowering::lowerCourseFork(const CourseStep& step, LCourseStep& lowered) {
+    for (const std::uint32_t index : step.lanes) {
+        if (index >= course_->lanes.size()) {
+            lowered.fault = courseFault("codegen: a course fork names no lane of the lane table");
+            return;
+        }
+        const CourseLane& lane = course_->lanes[index];
+        lowered.lanes.push_back(LCourseLaneRef{index, lane.firstStep, lane.lastStep});
     }
 }
 

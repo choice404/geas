@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_together_sub_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A together calls the pledges of the contract's subcontracts by bare
+  ^

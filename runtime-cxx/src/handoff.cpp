@@ -22,6 +22,7 @@
 #include <cstring>
 
 #include "core.hpp"
+#include "courselane.hpp"
 #include "course.hpp"
 #include "park.hpp"
 #include "runtime.hpp"
@@ -45,7 +46,10 @@ Status releaseBegin(GeasContract* c) {
         withdrawCancel(c, CancelRelease);
         return Status::State;
     }
-    if (eventsBlocked(c) || f.inThunk > 0) {
+    // Inside a body or a lane the heap is in use, and a delivery holds the
+    // instance; the fulfillment, the last lane, or the delivery carries the
+    // release out when it ends
+    if (eventsBlocked(c) || f.inThunk > 0 || lanesBusy(c)) {
         f.isReleasePending = 1;
         return Status::Ok;
     }
@@ -84,6 +88,9 @@ Status releaseLocked(GeasContract* c) {
 // A failure goes to a release caller still inside its call and to nobody
 // else: a break never answers for a release
 void releaseCarry(GeasContract* c) {
+    // A lane of a fork inside its function keeps the release pending; the
+    // last lane to end carries it
+    if (lanesBusy(c)) return;
     Status st = releaseLocked(c);
     if (st == Status::Ok) return;
     if (__atomic_load_n(&c->releaseCallers, __ATOMIC_SEQ_CST)) {

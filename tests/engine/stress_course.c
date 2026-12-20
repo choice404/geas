@@ -3,7 +3,8 @@
  * instances whose course is running, on the real clock, with the ticker
  * running, round after round, against one engine. The course calls a
  * pledge that retries, runs a together of three calls, one of them inside a
- * transactional subcontract, selects over a signal and a timeout, sleeps,
+ * transactional subcontract, forks three lanes whose bodies run at once
+ * (stress_lanes.c), selects over a signal and a timeout, sleeps,
  * awaits the signal with a within, and calls once more, so entries, waits,
  * joined calls, lapses, and remedy passes land while other threads call in.
  * A claimer that wins a row signals and waits on the course it got, then
@@ -20,7 +21,12 @@
  *     landing, SUSPENDED or an end, before the next entry; a course ends at
  *     most once, FINISHED, HALTED, or CANCELLED, and no course event
  *     follows its end
- *   - a hook reads the course and its wait on the course is refused
+ *   - a hook reads the course and its lanes and its wait on the course is
+ *     refused
+ *   - a lane enters at 0 or a step of its own, every read of a lane holds
+ *     to the lane states, its own steps, and a status only when stopped, no
+ *     lane is inside its function once the pool drained, and an instance
+ *     never claimed has every lane it launched ended
  *   - a park answers OK or the refusal of a running course, a claim OK,
  *     GEAS_ERR_NAME, or GEAS_ERR_STATE, a course read and a wait GEAS_OK
  *   - an ended instance frees once its course settled and the pool drained
@@ -32,6 +38,8 @@
  * instance for each worker, before any of them is freed
  *
  *   stress_course STORE [rounds] */
+#include "stress_lanes.h"
+
 #include <geas/geas.h>
 
 #include <pthread.h>
@@ -42,8 +50,7 @@
 #include <time.h>
 
 enum { NINST = 4, NTHREADS = 8, NOPS = 120, NWORKERS = 4, NKEPT = 48, MAX_TRACKS = 1024,
-       NSLOTS = 8 };
-enum { P0 = 0, P1, P2, SIG, P4, P5, NITEMS };
+       NSLOTS = 12 };
 
 typedef struct Track {
     GeasContract* c;
@@ -77,12 +84,12 @@ static atomic_int g_finished;
 static atomic_int g_cancelled;
 static atomic_int g_entries;
 
-#define CHECK(cond, what) do { \
-    if (!(cond)) { \
-        atomic_fetch_add(&g_failures, 1); \
-        fprintf(stderr, "[stress_course] FAIL: %s (%s:%d)\n", what, __FILE__, __LINE__); \
-    } \
-} while (0)
+#define CHECK(cond, what) SL_CHECK(cond, what)
+
+void sl_fail(const char* what, const char* file, int line) {
+    atomic_fetch_add(&g_failures, 1);
+    fprintf(stderr, "[stress_course] FAIL: %s (%s:%d)\n", what, file, line);
+}
 
 static GeasValue int_val(int64_t i) {
     GeasValue v;
@@ -142,9 +149,10 @@ static uint32_t course(void* ctx, GeasCourseFrame* f) {
     case 0: break;
     case 1: goto step_1;
     case 2: goto step_2;
-    case 3: goto step_3;
-    case 4: goto step_4;
-    case 5: goto step_5;
+    case 6: goto step_6;
+    case 7: goto step_7;
+    case 8: goto step_8;
+    case 9: goto step_9;
     default: return stop(f, GEAS_ERR_STATE);
     }
     {
@@ -169,10 +177,18 @@ step_1:
         f->slots[2] = outs[1];
         f->slots[3] = outs[2];
     }
-    f->step = 2;
+    f->step = SL_FORK_STEP;
     st = geas_course_checkpoint(ctx, f);
     if (st != GEAS_OK) return stop(f, st);
 step_2:
+    {
+        uint32_t end = sl_fork(ctx, f);
+        if (end != 0) return end;
+    }
+    f->step = 6;
+    st = geas_course_checkpoint(ctx, f);
+    if (st != GEAS_OK) return stop(f, st);
+step_6:
     {
         GeasCourseArm arms[2] = { { 0, SIG, 0 }, { 1, 0, 25 } };
         GeasValue payload = { 0 };
@@ -181,17 +197,17 @@ step_2:
         if (ready != GEAS_COURSE_READY) return GEAS_COURSE_SUSPENDED;
         f->slots[4] = int_val(chosen);
     }
-    f->step = 3;
+    f->step = 7;
     st = geas_course_checkpoint(ctx, f);
     if (st != GEAS_OK) return stop(f, st);
-step_3:
+step_7:
     st = geas_course_sleep(ctx, f, 4, &ready);
     if (st != GEAS_OK) return stop(f, st);
     if (ready != GEAS_COURSE_READY) return GEAS_COURSE_SUSPENDED;
-    f->step = 4;
+    f->step = 8;
     st = geas_course_checkpoint(ctx, f);
     if (st != GEAS_OK) return stop(f, st);
-step_4:
+step_8:
     {
         GeasValue out = { 0 };
         st = geas_course_await(ctx, f, SIG, 1, 15, &ready, &out);
@@ -199,10 +215,10 @@ step_4:
         if (ready != GEAS_COURSE_READY) return GEAS_COURSE_SUSPENDED;
         f->slots[5] = out;
     }
-    f->step = 5;
+    f->step = 9;
     st = geas_course_checkpoint(ctx, f);
     if (st != GEAS_OK) return stop(f, st);
-step_5:
+step_9:
     {
         GeasValue args[1] = { int_val(6) };
         GeasValue out = { 0 };
@@ -217,15 +233,20 @@ static const uint32_t k_retry_on[] = { 0 };
 static const GeasPledgeDesc k_pledges[NITEMS] = {
     { "p0", NULL, 1, body, -1 }, { "p1", NULL, 1, body, -1 }, { "p2", NULL, 1, body, -1 },
     { "sig", NULL, 1, NULL, -1 }, { "p4", NULL, 1, body, -1 }, { "p5", NULL, 1, body, 0 },
+    { "p6", NULL, 1, body, -1 }, { "p7", NULL, 1, body, 0 }, { "p8", NULL, 1, body, -1 },
 };
 static const uint8_t k_kinds[NITEMS] = { GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE,
-                                         GEAS_KIND_SIGNAL, GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE };
+                                         GEAS_KIND_SIGNAL, GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE,
+                                         GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE, GEAS_KIND_PLEDGE };
 static const GeasTermDesc k_terms[NITEMS] = {
     { .retry_count = 2, .retry_every_ms = 1, .retry_backoff = 2.0, .nretry_on = 1,
       .retry_on = k_retry_on },
     { .within_ms = 400 },
     { .retry_count = 1, .retry_every_ms = 2 },
     { .within_ms = 300 },
+    { 0 },
+    { 0 },
+    { .within_ms = 250, .retry_count = 2, .retry_every_ms = 1, .nretry_on = 1, .retry_on = k_retry_on },
     { 0 },
     { 0 },
 };
@@ -305,6 +326,7 @@ static void on_event(void* user, const GeasEvent* e) {
     pthread_mutex_unlock(&g_track_mu);
     GeasCourseInfo info = { .size = sizeof(info) };
     CHECK(geas_course_info(e->instance, &info) == GEAS_OK, "a hook reads the course");
+    sl_read_lanes(e->instance);
     CHECK(geas_course_wait(e->instance, 5, &info) == GEAS_ERR_STATE, "a hook's wait on the course is refused");
     CHECK(geas_contract_break(e->instance) == GEAS_ERR_STATE, "a hook's break is refused");
 }
@@ -322,7 +344,8 @@ static void read_course(GeasContract* c, int64_t timeout_ms) {
     GeasCourseInfo info = { .size = sizeof(info) };
     CHECK(geas_course_info(c, &info) == GEAS_OK, "a course read answers OK");
     CHECK(info.state >= GEAS_COURSE_RUNNING && info.state <= GEAS_COURSE_CANCELLED, "a course state");
-    CHECK(info.step <= 5, "a step of the course");
+    CHECK(info.step <= SL_LAST_STEP, "a step of the course");
+    sl_read_lanes(c);
     if (timeout_ms < 0) return;
     CHECK(geas_course_wait(c, timeout_ms, &info) == GEAS_OK, "a course wait answers OK");
 }
@@ -464,9 +487,9 @@ static void close_round(void) {
         for (int i = 0; i < g_kept[t].n; i++) settle_one(g_kept[t].c[i]);
     }
     drain_queue();
-    for (int i = 0; i < NINST; i++) retire(g_inst[i]);
+    for (int i = 0; i < NINST; i++) sl_check_settled(g_inst[i], 0), retire(g_inst[i]);
     for (int t = 0; t < NTHREADS; t++) {
-        for (int i = 0; i < g_kept[t].n; i++) retire(g_kept[t].c[i]);
+        for (int i = 0; i < g_kept[t].n; i++) sl_check_settled(g_kept[t].c[i], 1), retire(g_kept[t].c[i]);
         g_kept[t].n = 0;
     }
 }
@@ -507,5 +530,6 @@ int main(int argc, char** argv) {
     printf("[stress_course] ok: %d rounds, %d course entries, %d finished, %d cancelled, %d parks, %d claims won\n",
            rounds, atomic_load(&g_entries), atomic_load(&g_finished), atomic_load(&g_cancelled),
            atomic_load(&g_parks), atomic_load(&g_claims));
+    sl_print();
     return 0;
 }

@@ -1,0 +1,8 @@
+contract Flow {
+    pledge reserve(n: Int) -> Option<Int>
+    course {
+        branch {
+            reserve(1)?
+        }
+    }
+}

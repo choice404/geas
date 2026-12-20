@@ -378,11 +378,13 @@ typedef struct GeasCourseFrame {
 /* What a course function answers each time the runtime enters it: DONE when
  * the course reached its end, a return, or a ? on Err or None; SUSPENDED when
  * an operation asked to wait, with step naming where to enter again; STOPPED
- * when an operation failed, with status holding why. */
+ * when an operation failed, with status holding why. FIRED is a lane's
+ * answer alone, see GeasCourseLane: a ? on Err or None ended the lane. */
 enum {
     GEAS_COURSE_DONE      = 0,
     GEAS_COURSE_SUSPENDED = 1,
-    GEAS_COURSE_STOPPED   = 2
+    GEAS_COURSE_STOPPED   = 2,
+    GEAS_COURSE_FIRED     = 3
 };
 
 /* ctx is the contract instance, the same ctx a pledge body is handed */
@@ -412,6 +414,20 @@ typedef struct GeasCourseCall {
     const GeasValue* args;
     size_t           nargs;
 } GeasCourseCall;
+
+/* One lane of a fork, a branch of a together block: its own resumable
+ * function over a frame of its own whose slots are the course's, entered at
+ * step 0 the first time the way a course is, and the first and last step
+ * numbers its checkpoints record, 0 and 0 for a lane with none. A lane
+ * function runs to its end without suspending and answers DONE at its end,
+ * FIRED when a ? on Err or None ended it, or STOPPED with the frame's status
+ * when an operation failed; any other answer stops the lane on
+ * GEAS_ERR_TYPE. 16 bytes on LP64. */
+typedef struct GeasCourseLane {
+    GeasCourseFn fn;
+    uint32_t     first_step;
+    uint32_t     last_step;
+} GeasCourseLane;
 
 /* ---- amendment ---- */
 

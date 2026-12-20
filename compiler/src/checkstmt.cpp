@@ -185,6 +185,9 @@ void Checker::checkAssignedValue(ExprId value, TyId target) {
 }
 
 void Checker::checkAssign(const AssignStmt& assign) {
+    if (isInLane_) {
+        refuseLaneAssign(assign.target);
+    }
     checkAssignOrder(assign);
     const Expr& target = ast_.expr(assign.target);
     if (const auto* index = std::get_if<IndexExpr>(&target.kind)) {
@@ -198,6 +201,9 @@ void Checker::checkAssign(const AssignStmt& assign) {
 }
 
 void Checker::checkReturn(const ReturnStmt& statement) {
+    if (isInLane_) {
+        refuseInLane("return");
+    }
     const TyId ret = returnType_.isSet() ? returnType_ : unknown();
     const TyKind kind = kindOf(ret);
     if (!statement.value) {
@@ -254,6 +260,10 @@ void Checker::checkIf(const IfStmt& statement) {
 }
 
 void Checker::checkLoopExit(std::string_view keyword) {
+    if (isInLane_ && loopDepth_ == laneLoopDepth_) {
+        refuseInLane(keyword);
+        return;
+    }
     if (loopDepth_ == 0) {
         emitInBody(quoted(keyword) + " appears outside a loop");
     }
@@ -272,6 +282,7 @@ void Checker::checkStmt(StmtId id) {
                    [&](const ExprStmt& statement) { inferExpr(statement.expr, TyId{}); },
                    [&](const SleepStmt& sleep) { checkSleep(sleep); },
                    [&](const TogetherStmt& together) { checkTogether(together); },
+                   [&](const LaneStmt& lane) { checkLane(lane); },
                },
                ast_.stmt(id));
 }

@@ -867,6 +867,54 @@ the contract, and run the remedies, newest first, the same way the host driven
 saga did. A course is the order of the steps, the requirements are still the
 judge.
 
+Now look at the top of that course again. `plan` and `authorize` run one after
+the other before the `together`, however they have nothing to do with each
+other, the stock does not care about the card. What the order really has is
+two chains, the payment, authorize and then capture, and the stock, plan and
+then reserve, and a `branch` inside a `together` says exactly that:
+
+```text
+together {
+    let receipt = branch {
+        let auth = authorize(Card { number: card })?
+        capture(auth)?
+    }
+    let held = branch {
+        let window = plan(hold)?
+        reserve(sku, window)?
+    }
+}
+let tracking = ship(held)?
+```
+
+So each branch is a little course of its own, it runs its steps in order,
+while the other branch runs its steps beside it. Its `let`s stay inside it,
+`auth` and `window` are nobody else's business, and the value a branch ends
+on is what `let receipt = branch` hands out once the whole `together` is done,
+which is why `ship` can take `held` right after. A branch reads anything bound
+before the `together`, however it never reads what a sibling binds and never
+assigns to a name from outside, the two run at the same time so there is no
+order to read them in. And a branch never waits, `await`, `sleep`, and
+`select` belong before or after the `together`, not inside it.
+
+The `?`s are where it gets interesting. If `plan` says the hold is longer than
+the warehouse gives, its `?` ends the stock branch, and only that branch: the
+payment branch is not cancelled, it runs on and finishes its capture. Once
+both branches are done the course weighs them in statement order, and the
+fired `?` ends the course the way it would have anywhere else. `plan` is not
+in the requirements, so the contract just reads Partial with the payment in,
+and the week's term running out is what breaks it and hands `refund` the
+receipt. A failure the requirements do see is louder: if `reserve` answers
+`OutOfStock`, the break line fires the moment it latches, and a break cuts
+every branch at once, a capture already running finishes and latches, nothing
+new starts, and the remedy pass undoes whatever landed, the same as a break
+anywhere in the course.
+
+Each branch also keeps its own step count, so a saga parked or killed mid
+`together` comes back with a finished branch left finished and the other one
+picking up at the step it was on, its call in flight running again, still at
+least once, just per branch.
+
 ### From C
 
 The host binds the bodies the contract leaves abstract, signs, and that is it,

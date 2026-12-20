@@ -224,7 +224,8 @@ Status amendJoin(Course* k, const GeasAmendDesc& a, const AmendImage& img) {
 }
 
 // Step 9. A kept frame enters M's course at its saved step with its slots,
-// a together in flight naming M's pledges. A dropped frame leaves M's
+// a together in flight naming M's pledges, and a fork in flight with its
+// lanes where they stood. A dropped frame leaves M's
 // course, when there is one, to start at step 0 with the fresh frame
 Status amendCourse(GeasContract* c, const GeasAmendDesc& a, const AmendImage& img) {
     if (!frameKept(c, a, img)) return Status::Ok;
@@ -237,6 +238,9 @@ Status amendCourse(GeasContract* c, const GeasAmendDesc& a, const AmendImage& im
     if (f.nslots) memcpy(static_cast<void*>(f.slots), img.frame.slots, f.nslots * sizeof(GeasValue));
     k->state = img.courseState;
     k->isRestored = 1;
+    // A fork in flight crosses as it stood, its lanes owe no pledge index
+    Status st = forkRestore(k, img.fork);
+    if (st != Status::Ok) return st;
     return amendJoin(k, a, img);
 }
 

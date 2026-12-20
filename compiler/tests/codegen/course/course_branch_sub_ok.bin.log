@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_branch_sub_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A fork keeps the pledges of a transactional subcontract in one branch,
+  ^

@@ -232,6 +232,9 @@ TyId Checker::inferIdent(const Expr& expr, const Identifier& ident) {
     if (name.empty()) {
         return unknown();
     }
+    if (refuseSiblingRead(expr, name)) {
+        return unknown();
+    }
     if (const Binding* binding = lookup(name)) {
         if (binding->isPendingTogether) {
             emitAt(expr, "together arguments cannot use binding " + quoted(name) +

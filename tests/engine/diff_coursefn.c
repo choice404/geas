@@ -14,7 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { ADVANCE = 100 };
+enum { ADVANCE = DC_ADVANCE };
 
 typedef struct Script {
     atomic_int fail_left;
@@ -119,8 +119,10 @@ void dc_inside_fire(int where, GeasContract* c) {
     GeasStatus done = inside_call(what, c);
     GeasCourseInfo info = { .size = sizeof(info) };
     GeasStatus st = geas_course_info(c, &info);
-    printf("  inside %d do %d: %d info %d state %u step %u contract %d cancel %d\n", where, what,
+    printf("  inside %d do %d: %d info %d state %u step %u contract %d cancel %d", where, what,
            done, st, info.state, info.step, geas_contract_state(c), geas_cancel_requested(c));
+    dc_print_lanes(c);
+    printf("\n");
 }
 
 /* ---- the bodies ---- */
@@ -171,6 +173,7 @@ static GeasStatus body_at(uint32_t i, void* ctx, const GeasValue* args, size_t n
     printf("  body %u nargs %zu arg %" PRId64 " at %lld cancel %d\n", i, nargs, arg, dc_now(),
            geas_cancel_requested(ctx));
     dc_inside_fire(DC_AT_BODY, ctx);
+    if (dc_lane_calling()) dc_inside_fire(DC_AT_LANE_BODY, ctx);
     return play(&g_pledge[i], ctx, 40 + (int64_t)i, out);
 }
 
@@ -366,6 +369,7 @@ static uint32_t step_fault(void* ctx, GeasCourseFrame* f, const CourseStep* p) {
     case 4: st = geas_course_select(ctx, f, NULL, 0, &ready, &chosen, &out); break;
     case 5: st = geas_course_sleep(ctx, &copy, 10, &ready); break;
     case 6: st = geas_course_call(ctx, f, p->parts[0], NULL, 2, &out); break;
+    case 8: st = geas_course_fork(ctx, f, NULL, 0, &ready, &chosen); break;
     default: st = geas_course_sleep(ctx, f, 10, NULL); break;
     }
     printf("  step %u fault %u: %d ready %u\n", f->step, p->item, st, ready);
@@ -381,6 +385,7 @@ static uint32_t run_step(const CourseShape* s, void* ctx, GeasCourseFrame* f, ui
     case DC_SLEEP:
     case DC_AWAIT: return step_wait(ctx, f, p);
     case DC_LOOP: return step_loop(f, p, next);
+    case DC_FORK: return dc_step_fork(s, ctx, f, p, next);
     case DC_NOW:
         printf("  step %u now %" PRId64 " none %" PRId64 "\n", f->step, geas_course_now(ctx),
                geas_course_now(NULL));
@@ -471,7 +476,7 @@ static const GeasAmendVowsFn k_vows[DC_BOUND] = {
 };
 
 /* The slot a shape's thunks read it from, one for each shape of the run */
-static uint32_t bind(const CourseShape* s) {
+uint32_t dc_bind_index(const CourseShape* s) {
     for (uint32_t k = 0; k < g_nbound; k++) {
         if (g_bound[k] == s) return k;
     }
@@ -480,10 +485,14 @@ static uint32_t bind(const CourseShape* s) {
     return g_nbound++;
 }
 
+const CourseShape* dc_bound(uint32_t k) {
+    return k < g_nbound ? g_bound[k] : NULL;
+}
+
 GeasCourseFn dc_bind_course(const CourseShape* s) {
-    return k_courses[bind(s)];
+    return k_courses[dc_bind_index(s)];
 }
 
 GeasAmendVowsFn dc_bind_vows(const CourseShape* s) {
-    return k_vows[bind(s)];
+    return k_vows[dc_bind_index(s)];
 }

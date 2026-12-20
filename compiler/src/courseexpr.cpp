@@ -174,7 +174,7 @@ ExprId CourseBuilder::lowerMatch(ExprId expression, const MatchExpr& match) {
     const CourseSlotId result = addSlot(typeOf(expression), CourseSlotKind::Temporary);
     const CourseLabelId done = newLabel();
     CourseMatch dispatch{value, {}};
-    const std::size_t dispatchPosition = course_.instructions.size();
+    const std::size_t dispatchPosition = sink_->size();
     emit(dispatch);
     for (const MatchArm& arm : match.arms) {
         const CourseLabelId target = newLabel();
@@ -187,7 +187,7 @@ ExprId CourseBuilder::lowerMatch(ExprId expression, const MatchExpr& match) {
         emit(CourseJump{done});
         dispatch.arms.push_back(std::move(lowered));
     }
-    course_.instructions[dispatchPosition] = std::move(dispatch);
+    (*sink_)[dispatchPosition] = std::move(dispatch);
     emit(CourseLabel{done});
     return slotValue(result);
 }
@@ -213,7 +213,7 @@ ExprId CourseBuilder::lowerSelect(ExprId expression, const SelectExpr& select, b
     const CourseSlotId result = addSlot(typeOf(expression), CourseSlotKind::Temporary);
     const CourseLabelId done = newLabel();
     emit(CourseResume{number});
-    const std::size_t dispatchPosition = course_.instructions.size();
+    const std::size_t dispatchPosition = sink_->size();
     CourseSelect dispatch{number, {}};
     emit(dispatch);
     for (const SelectArm& arm : select.arms) {
@@ -230,7 +230,7 @@ ExprId CourseBuilder::lowerSelect(ExprId expression, const SelectExpr& select, b
         emit(CourseJump{done});
         dispatch.arms.push_back(std::move(lowered));
     }
-    course_.instructions[dispatchPosition] = std::move(dispatch);
+    (*sink_)[dispatchPosition] = std::move(dispatch);
     emit(CourseLabel{done});
     return slotValue(result);
 }

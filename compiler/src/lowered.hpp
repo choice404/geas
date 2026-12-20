@@ -201,11 +201,13 @@ struct LRecast { LExprId value; };
 // e?: when operand carries failTag the enclosing body returns it as
 // returnAs, its None or its Err seen as the body's own return type, or a
 // course ends; otherwise the value is operand's payload
+// In a lane of a fork the failure ends that lane alone, endsLane
 struct LPropagate {
     LExprId operand;
     std::int64_t failTag;
     TyId returnAs;
     bool endsCourse;
+    bool endsLane = false;
 };
 
 // Calls. Built in operations of a value, len and the Bytes conversions

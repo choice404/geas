@@ -14,11 +14,15 @@ enum { DC_ITEMS = 8, DC_SUBS = 2, DC_REMEDIES = 3, DC_VOWS = 3, DC_STEPS = 9,
 
 /* What one step of a course does */
 enum { DC_CALL = 0, DC_TOGETHER, DC_SELECT, DC_SLEEP, DC_AWAIT, DC_LOOP, DC_NOW, DC_HALT,
-       DC_FAULT, DC_STEP_KINDS };
+       DC_FAULT, DC_FORK, DC_STEP_KINDS };
+
+/* What a step answers when the course goes on to the next one */
+enum { DC_ADVANCE = 100 };
 
 /* One step: a call of item, a together over parts, a select over arms, a
  * sleep of ms, an await of item with or without a within of ms, a loop back
- * to target at most times, or a stop on status */
+ * to target at most times, a stop on status, or a fork of nparts lanes
+ * whose step counts are parts, their steps the ones that follow it */
 typedef struct CourseStep {
     uint8_t kind;
     uint8_t is_question;
@@ -72,6 +76,10 @@ typedef struct CourseShape {
     GeasVowDesc vows[DC_VOWS];
     CourseStep steps[DC_STEPS];
     uint32_t nsteps;
+    /* The fork's step plus one, 0 for a course with none, and for each
+     * step the lane it belongs to plus one, 0 for the course's own */
+    uint32_t fork_at;
+    uint8_t lane_of[DC_STEPS];
     CourseAmend amend;
     GeasContractDesc desc;
     int is_registered;
@@ -124,8 +132,10 @@ void dc_script_fail_once(void);
 void dc_print_scripts(const CourseShape* s);
 
 /* A call made once from inside the followed instance's next retry or remedy
- * wait, pledge body, remedy body, or course step */
-enum { DC_AT_NONE = 0, DC_AT_SLEEP, DC_AT_BODY, DC_AT_REMEDY, DC_AT_STEP, DC_AT_PLACES };
+ * wait, pledge body, remedy body, course step, lane step, or pledge body a
+ * lane called */
+enum { DC_AT_NONE = 0, DC_AT_SLEEP, DC_AT_BODY, DC_AT_REMEDY, DC_AT_STEP, DC_AT_LANE,
+       DC_AT_LANE_BODY, DC_AT_PLACES };
 enum { DC_DO_PARK = 0, DC_DO_RELEASE, DC_DO_BREAK, DC_DO_CANCEL, DC_DO_INFO, DC_DO_MISUSE,
        DC_DO_ARM, DC_DO_WAYS };
 void dc_inside(int where, int what, const char* dsn, const char* key);
@@ -133,6 +143,26 @@ int dc_inside_pending(void);
 void dc_inside_fire(int where, GeasContract* c);
 
 void dc_print_value(const GeasValue* v);
+
+/* The index a shape's thunks are bound under, and the shape at an index */
+uint32_t dc_bind_index(const CourseShape* s);
+const CourseShape* dc_bound(uint32_t k);
+
+/* ---- the lanes of a fork, diff_courselane.c ---- */
+
+/* The function of lane j of a shape's fork */
+GeasCourseFn dc_bind_lane(const CourseShape* s, uint32_t j);
+
+/* The fork step of the course function: polls the fork and answers what
+ * the course does next, DC_ADVANCE with next past every lane's steps */
+uint32_t dc_step_fork(const CourseShape* s, void* ctx, GeasCourseFrame* f, const CourseStep* p,
+                      uint32_t* next);
+
+/* Prints every lane of c's fork in flight, or the status the read answers */
+void dc_print_lanes(GeasContract* c);
+
+/* Whether a lane's call is under way, so its body counts as a lane's */
+int dc_lane_calling(void);
 
 /* ---- the host, diff_coursehost.c ---- */
 
@@ -184,6 +214,7 @@ typedef struct CourseWalk {
 } CourseWalk;
 
 void dc_op_info(CourseWalk* w);
+void dc_op_lane_sizes(CourseWalk* w);
 void dc_op_partial(CourseWalk* w);
 void dc_op_signal(CourseWalk* w);
 void dc_op_fulfill(CourseWalk* w);

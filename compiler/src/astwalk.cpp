@@ -97,6 +97,7 @@ NodeChildren stmtChildren(const BodyArena& ast, StmtId id) {
         [&](const ExprStmt& node) { children.exprs.push_back(node.expr); },
         [&](const SleepStmt& node) { children.exprs.push_back(node.duration); },
         [&](const TogetherStmt& node) { children.blocks.push_back(node.body); },
+        [&](const LaneStmt& node) { children.blocks.push_back(node.body); },
         [](const auto&) {},
     }, ast.stmt(id));
     return children;

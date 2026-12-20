@@ -8,8 +8,8 @@
 
 namespace geas {
 
-// Block ::= "{" { Stmt NL } "}"
-BlockId Parser::parseBlock() {
+// Block ::= "{" { Stmt NL } "}", each statement read by parseOne
+BlockId Parser::parseBlock(StmtId (Parser::*parseOne)()) {
     if (!enterNesting()) {
         leaveNesting();
         return emptyBlock();
@@ -19,7 +19,7 @@ BlockId Parser::parseBlock() {
     Block block;
     while (!at(TokenKind::RBrace) && !atEnd()) {
         const std::size_t before = pos_;
-        block.stmts.push_back(parseStmt());
+        block.stmts.push_back((this->*parseOne)());
         expectSeparator("expected a newline after the statement");
         guardProgress(before, "unexpected token in the block");
     }
@@ -40,7 +40,7 @@ StmtId Parser::parseStmt() {
         case TokenKind::KwTogether: return parseTogether();
         case TokenKind::KwBreak: bump(); return ast_.addStmt(BreakStmt{});
         case TokenKind::KwContinue: bump(); return ast_.addStmt(ContinueStmt{});
-        default: return parseSimpleStmt();
+        default: return atLane() ? parseStrayLane() : parseSimpleStmt();
     }
 }
 
@@ -128,10 +128,11 @@ StmtId Parser::parseSleep() {
     return ast_.addStmt(SleepStmt{duration});
 }
 
-// together Block, every statement inside starting concurrently
+// together Block, every statement inside starting concurrently, a lane
+// among them, see parselane.cpp
 StmtId Parser::parseTogether() {
     bump();
-    const BlockId body = parseBlock();
+    const BlockId body = parseBlock(&Parser::parseTogetherStmt);
     return ast_.addStmt(TogetherStmt{body});
 }
 

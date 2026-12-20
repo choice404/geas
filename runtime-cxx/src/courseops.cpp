@@ -10,6 +10,7 @@
 #include "clock.hpp"
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "desc.hpp"
 #include "fulfill.hpp"
 #include "runtime.hpp"
@@ -133,6 +134,7 @@ int64_t readyArm(GeasContract* c, const GeasCourseArm* arms, size_t narms,
 Status courseCall(GeasContract* c, GeasCourseFrame* f, uint32_t pledge, const GeasValue* args,
                   size_t nargs, GeasValue* out) {
     if (!courseOf(c, f)) return Status::State;
+    laneBeforeCall(c, pledge);
     Status st = courseOpBegin(c);
     if (st != Status::Ok) return st;
     st = courseFulfill(c, pledge, args, nargs, out);
@@ -145,7 +147,7 @@ Status courseCall(GeasContract* c, GeasCourseFrame* f, uint32_t pledge, const Ge
 Status courseAwait(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool hasWithin,
                    int64_t withinMs, uint32_t* ready, GeasValue* out) {
     *ready = GEAS_COURSE_WAIT;
-    if (!courseOf(c, f)) return Status::State;
+    if (!courseMainOf(c, f)) return Status::State;
     Status st = courseOpBegin(c);
     if (st != Status::Ok) return st;
     if (!isSignalIndex(c, signal)) return Status::Type;
@@ -169,7 +171,7 @@ Status courseAwait(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool ha
 
 Status courseSleep(GeasContract* c, GeasCourseFrame* f, int64_t durationMs, uint32_t* ready) {
     *ready = GEAS_COURSE_WAIT;
-    if (!courseOf(c, f)) return Status::State;
+    if (!courseMainOf(c, f)) return Status::State;
     Status st = courseOpBegin(c);
     if (st != Status::Ok) return st;
     int64_t due = waitDue(c, f, durationMs);
@@ -182,7 +184,7 @@ Status courseSleep(GeasContract* c, GeasCourseFrame* f, int64_t durationMs, uint
 Status courseSelect(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* arms, size_t narms,
                     uint32_t* ready, uint32_t* chosen, GeasValue* payload) {
     *ready = GEAS_COURSE_WAIT;
-    if (!courseOf(c, f)) return Status::State;
+    if (!courseMainOf(c, f)) return Status::State;
     Status st = courseOpBegin(c);
     if (st != Status::Ok) return st;
     st = checkArms(c, arms, narms);

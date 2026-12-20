@@ -60,11 +60,12 @@ def write(path, text):
 
 
 def lay_out():
-    """The workspace: the navigation sources, a file importing parts, the
-    two course versions with the recorded shape, and the program steps."""
+    """The workspace: the navigation sources, the lanes of a together, a
+    file importing parts, the two course versions with the recorded shape, and the program steps."""
     shutil.rmtree(SPACE, ignore_errors=True)
     for name in ("shop.geas", "parts.geas"):
         write(os.path.join(SPACE, name), read(os.path.join(HERE, "nav", name)))
+    write(os.path.join(SPACE, "lanes.geas"), read(os.path.join(HERE, "nav", "lane", "lanes.geas")))
     write(os.path.join(SPACE, "user.geas"), USER)
     for name in ("order_course_v2.geas", "steps.geas", "ledger.geas",
                  "shapes/OrderCourse.v1.shape"):
@@ -188,6 +189,14 @@ RENAMES = [
     ("attribute", "parts.geas", "attribute region", "region", "zone",
      ["parts.geas", "shop.geas"]),
     ("record in the importer", "user.geas", "record Wallet", "Wallet", "Purse", ["user.geas"]),
+    ("lane let", "lanes.geas", "confirm(held)", "held", "kept", ["lanes.geas"]),
+    ("lane let from its declaration", "lanes.geas", "let base", "base", "quoted",
+     ["lanes.geas"]),
+    ("binding read in the lanes", "lanes.geas", "reserve(order)", "order", "ticket",
+     ["lanes.geas"]),
+    ("bound lane", "lanes.geas", "let total", "total", "sum", ["lanes.geas"]),
+    ("bound lane from a use", "lanes.geas", "count + total", "total", "grand", ["lanes.geas"]),
+    ("mut bound lane", "lanes.geas", "count + total", "count", "tally", ["lanes.geas"]),
     ("column", "ledger.geas", "balance: Float", "balance", "funds", ["ledger.geas"]),
 ]
 
@@ -217,7 +226,8 @@ def case_renames(encoding, shard, shards):
     lay_out()
     client = start(encoding)
     opened = {}
-    for name in ("shop.geas", "parts.geas", "ledger.geas", "order_course_v2.geas", "steps.geas"):
+    for name in ("shop.geas", "parts.geas", "ledger.geas", "order_course_v2.geas", "steps.geas",
+                 "lanes.geas"):
         client.open(space(name))
         opened[space(name)] = 1
     client.barrier()
@@ -275,7 +285,7 @@ def case_workspace():
     client.stop()
     expect("file limit stops the scan", len(limited) < 3, str(limited))
     expect("file limit logged", b"stopped at 2 files" in client.stderr, client.stderr[-300:])
-    client = start(options={"workspaceMaxFiles": 6})
+    client = start(options={"workspaceMaxFiles": 7})
     client.open(space("parts.geas"))
     referencing(client)
     client.stop()

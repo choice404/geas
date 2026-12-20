@@ -61,10 +61,10 @@ WORKFLOW_DIR="$ROOT/compiler/tests/codegen/workflow"
 WORKFLOW_SOURCES="skeleton/saga.geas skeleton/flowdesk.geas skeleton/boundary.geas
 $(printf 'tests/check/%s.geas ' remedy_ok signal_ok term_attr_ok terms_ok foreign_ok)"
 COURSE_DIR="$ROOT/compiler/tests/codegen/course"
-COURSE_SOURCES="$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions)
+COURSE_SOURCES="$(printf 'tests/course/%s.geas ' straight_line while_head for_list if_match select_arms together questions fork)
 $(cd "$ROOT" && ls compiler/tests/codegen/course/src/*.geas)
 $(printf 'tests/check/%s.geas ' course_ok time_ok course_nested_ok course_together_ok course_local_ok course_body_context_ok \
-    vow_composite_ok pledge_value_course_ok)"
+    vow_composite_ok pledge_value_course_ok course_branch_ok course_branch_sub_ok course_together_sub_ok)"
 
 # The courses of tests/course whose build stops before any module C, held
 # by the syntax check to that one fault instead; every course there builds

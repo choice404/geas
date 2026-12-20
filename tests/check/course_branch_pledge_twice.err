@@ -1,0 +1,2 @@
+pledge 'value' is called in two branches of one together; a pledge runs in one branch at a time, so call it from one branch
+pledge 'other' is called in two branches of one together

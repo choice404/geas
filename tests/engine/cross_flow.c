@@ -20,13 +20,17 @@
  * older spelling, cross_rows.c, so every version a runtime ever wrote is
  * resumed by both. The course runs park one contract with a course and take
  * it under each engine, cross_course.c, and the courses and amend runs walk
- * seeded course contracts and amended rows the same two ways, cross_walks.c.
+ * seeded course contracts and amended rows the same two ways, cross_walks.c,
+ * and the fork runs park a course with its fork in flight, take it back,
+ * and hold malformed version 6 rows to the same refusals, cross_fork.c and
+ * cross_forkrow.c.
  *
  *   cross_flow park STORE CASES SEED
  *   cross_flow resume STORE CASES SEED
  *   cross_flow older SRC DST VERSION      4, 3, 2, or 1 for format 1
  *   cross_flow course-park STORE
  *   cross_flow course-take STORE
+ *   cross_flow fork-park|fork-take|fork-rows STORE
  *   cross_flow courses-park|courses-resume|amend-park|amend-resume STORE CASES SEED */
 #include "cross.h"
 #include "cross_flow.h"
@@ -172,6 +176,7 @@ static int usage(void) {
                     "       cross_flow older SRC DST VERSION\n"
                     "       cross_flow course-park STORE\n"
                     "       cross_flow course-take STORE\n"
+                    "       cross_flow fork-park|fork-take|fork-rows STORE\n"
                     "       cross_flow courses-park|courses-resume STORE CASES SEED\n"
                     "       cross_flow amend-park|amend-resume STORE CASES SEED\n");
     return 2;
@@ -186,6 +191,9 @@ int main(int argc, char** argv) {
     const char* mode = argv[1];
     if (strcmp(mode, "course-park") == 0) return cross_course_park(argv[2]);
     if (strcmp(mode, "course-take") == 0) return cross_course_take(argv[2]);
+    if (strcmp(mode, "fork-park") == 0) return cross_fork_park(argv[2]);
+    if (strcmp(mode, "fork-take") == 0) return cross_fork_take(argv[2]);
+    if (strcmp(mode, "fork-rows") == 0) return cross_fork_rows(argv[2]);
     if (argc < 5) return usage();
     if (strcmp(mode, "older") == 0) return cross_downgrade(argv[2], argv[3], atoi(argv[4]));
     uint32_t cases = (uint32_t)strtoul(argv[3], NULL, 10);

@@ -293,6 +293,7 @@ struct IRCourse {
     std::int64_t hi;
     LoweredCourse lowered;
     std::vector<LCourseOp> ops;
+    std::vector<LCourseLane> lanes;
 };
 
 enum class IRMemberKind { Vow, Pledge, Clause, Subcontract, Signal, Remedy };

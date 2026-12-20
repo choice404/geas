@@ -9,6 +9,7 @@
 
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "courseops.hpp"
 #include "events.hpp"
 
@@ -117,7 +118,8 @@ Status courseWait(GeasContract* c, int64_t timeoutMs, GeasCourseInfo* out) {
     return st;
 }
 
-// The emitted code stores the next step and calls this, so the step is
+// The step boundary, the course's or a lane's. The emitted code stores the
+// next step and calls this, so the step is
 // published at once and the row it writes enters the course after the step
 // that just finished. A delivery another thread holds is waited out before
 // the write; a break that landed during that wait is the cut, answered here
@@ -125,7 +127,9 @@ Status courseWait(GeasContract* c, int64_t timeoutMs, GeasCourseInfo* out) {
 Status courseCheckpoint(GeasContract* c, GeasCourseFrame* f) {
     Course* k = courseOf(c, f);
     if (!k) return Status::State;
-    coursePublishStep(k);
+    Lane* lane = laneOf(c, f);
+    if (lane) lanePublish(k, lane);
+    else coursePublishStep(k);
     if (k->held != GEAS_OK) return fromC(k->held);
     if (!c->autoparkDsn) return Status::Ok;
     if (settleDelivery(c) && courseCut(c)) {

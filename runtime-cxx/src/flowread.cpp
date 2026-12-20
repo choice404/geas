@@ -1,8 +1,9 @@
-// The flow blob read back, versions 2 through 5. Version 2 lacks the saved
+// The flow blob read back, versions 2 through 6. Version 2 lacks the saved
 // retries, which resume as zero with a full budget; version 3 ends after the
 // remedies; version 4 adds the course frame at the tail; version 5 spells an
 // item not yet eligible as INT64_MIN, every other stamp being the clock
-// reading it was, where version 4 and older spell it as any negative stamp.
+// reading it was, where version 4 and older spell it as any negative stamp;
+// version 6 is version 5 with the fork in flight after the together.
 // An empty blob is a row from before the workflow state, and the state is
 // rebuilt from the latches and the signing second the row does hold.
 //
@@ -12,11 +13,13 @@
 // written by another course, or on a contract with no course, is
 // GEAS_ERR_VERSION. Everything runs on an
 // instance nothing else can reach yet
+#include <cstdlib>
 #include <cstring>
 
 #include "clock.hpp"
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "desc.hpp"
 #include "owned.hpp"
 #include "park.hpp"
@@ -26,7 +29,7 @@ namespace geas::rt {
 
 namespace {
 
-constexpr uint32_t flowVersion = 5;
+constexpr uint32_t flowVersion = 6;
 
 // The last version whose stamps spell not eligible as any negative number
 constexpr uint32_t flowNegativeUnstamped = 4;
@@ -198,6 +201,18 @@ Status getJoin(GeasContract* c, FlowIn& in) {
     return in.isBad ? Status::Type : Status::Ok;
 }
 
+// The fork a version 6 row caught in flight. Its lanes come back with their
+// states and steps, and the course's next poll of the fork names their
+// functions
+Status getFork(GeasContract* c, FlowIn& in) {
+    Course* k = c->course;
+    ForkRow row{};
+    Status st = forkDecode(in.buf, in.len, in.off, k->frame.step, k->joinN, row);
+    if (st == Status::Ok) st = forkRestore(k, row);
+    free(row.lanes);
+    return st;
+}
+
 // The slots, every one present and decoded onto the instance heap
 Status getSlots(GeasContract* c, FlowIn& in, GeasCourseFrame& f) {
     for (uint32_t i = 0; i < f.nslots; i++) {
@@ -237,7 +252,9 @@ Status getCourse(GeasContract* c, FlowIn& in, uint32_t version) {
     if (st != Status::Ok) return st;
     k->state = state;
     k->isRestored = 1;
-    return getJoin(c, in);
+    st = getJoin(c, in);
+    if (st != Status::Ok || version < flowVersion) return st;
+    return getFork(c, in);
 }
 
 // The latest stamps of a row with no blob: an item that waits on nothing

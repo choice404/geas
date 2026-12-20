@@ -237,7 +237,8 @@ LExprId BodyLowering::lowerQuestion(const Expr& expr, const QuestionExpr& questi
     const std::int64_t failTag = node.kind == TyKind::Result ? resultFailTag : optionFailTag;
     const bool endsCourse = course_ != nullptr;
     return make(node.args[0],
-                LPropagate{operand, failTag, endsCourse ? TyId{} : returnType_, endsCourse});
+                LPropagate{operand, failTag, endsCourse ? TyId{} : returnType_, endsCourse,
+                           isInLane_});
 }
 
 }  // namespace geas

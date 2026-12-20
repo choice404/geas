@@ -1,6 +1,8 @@
 // Course statements and explicit loop control
 #include "coursebuilder.hpp"
 
+#include <algorithm>
+
 #include "overloaded.hpp"
 
 namespace geas {
@@ -37,6 +39,7 @@ void CourseBuilder::lowerStatement(StmtId statement) {
         [&](const ForStmt& loop) { lowerFor(loop); },
         [&](const SleepStmt& sleep) { lowerSleep(sleep); },
         [&](const TogetherStmt& together) { lowerTogether(together); },
+        [&](const LaneStmt&) {},
         [&](const ReturnStmt&) { emit(CourseReturn{}); },
         [&](const BreakStmt&) { emit(CourseJump{loops_.back().second}); },
         [&](const ContinueStmt&) { emit(CourseJump{loops_.back().first}); },
@@ -114,6 +117,14 @@ void CourseBuilder::lowerSleep(const SleepStmt& sleep) {
 // All arguments are captured before polling the group, then result bindings
 // and question operators run in statement order after the whole group finishes
 void CourseBuilder::lowerTogether(const TogetherStmt& together) {
+    const auto& statements = source_.block(together.body).stmts;
+    const bool isFork = std::ranges::any_of(statements, [&](StmtId statement) {
+        return std::holds_alternative<LaneStmt>(source_.stmt(statement));
+    });
+    if (isFork) {
+        lowerFork(together);
+        return;
+    }
     const std::uint32_t number = newStep(CourseStepKind::Together);
     std::vector<CourseInstruction> completions;
     for (const StmtId statement : source_.block(together.body).stmts) {

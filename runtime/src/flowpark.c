@@ -8,13 +8,16 @@
  * where each remedy stands.
  *
  * The blob is versioned. It opens with the four bytes "GFLW" and a version
- * number, and this file reads versions 2 through 5. Version 3 adds the
+ * number, and this file reads versions 2 through 6. Version 3 adds the
  * attempts completed and the absolute retry due time for each pledge.
  * Version 4 adds the course frame at the tail: the course state, the step,
  * the status, the wait fields, the course hash, every slot, and the outcomes
  * a together in flight already has. Version 5 spells an item not eligible
  * yet as GEAS_NOT_ELIGIBLE instead of a negative stamp, so a clock that
- * reads below zero stamps like any other. Version 1 is
+ * reads below zero stamps like any other. Version 6 is version 5 with the
+ * fork in flight at the tail, each lane's state and step, and is written
+ * only while a fork is in flight, every other blob staying version 5 byte
+ * for byte. Version 1 is
  * the row with no blob at all, the row every runtime before the workflow
  * state wrote, and an empty blob is how it reads here; such a row resumes
  * with the workflow state rebuilt from what the row does hold.
@@ -30,7 +33,11 @@
 #include <string.h>
 
 #define FLOW_MAGIC   "GFLW"
-#define FLOW_VERSION 5u
+#define FLOW_VERSION 6u
+
+/* The version a blob with no fork in flight is written at, byte for byte
+ * the blob it always was; FLOW_VERSION is written only with a fork */
+#define FLOW_PLAIN   5u
 
 /* The last version whose eligibility stamps spell "not eligible yet" as any
  * negative number; from version 5 the blob carries GEAS_NOT_ELIGIBLE itself
@@ -171,6 +178,22 @@ static GeasStatus encode_join(const GeasCourse* k, FlowOut* o) {
     return GEAS_OK;
 }
 
+/* The fork in flight, written only when there is one: its step, then each
+ * lane's state, step, and status, and the two wait fields no lane uses */
+static void encode_fork(const GeasCourse* k, FlowOut* o) {
+    out_u32(o, k->fork_step);
+    out_u32(o, k->fork_n);
+    for (uint32_t i = 0; i < k->fork_n; i++) {
+        const GeasLane* lane = &k->fork[i];
+        int is_stopped = lane->state == GEAS_LANE_STOPPED;
+        out_u8(o, (uint8_t)lane->state);
+        out_u32(o, lane->frame.step);
+        out_u32(o, is_stopped ? lane->frame.status : GEAS_OK);
+        out_i64(o, 0);
+        out_u32(o, 0);
+    }
+}
+
 /* The course frame, one presence byte first. A slot holding a value the
  * wire codec refuses, an instance handle, makes the park GEAS_ERR_TYPE */
 static GeasStatus encode_course(const GeasContract* c, FlowOut* o) {
@@ -189,7 +212,9 @@ static GeasStatus encode_course(const GeasContract* c, FlowOut* o) {
         GeasStatus st = out_value(o, &f->slots[i], 1);
         if (st != GEAS_OK) return st;
     }
-    return encode_join(k, o);
+    GeasStatus st = encode_join(k, o);
+    if (st == GEAS_OK && k->fork) encode_fork(k, o);
+    return st;
 }
 
 GeasStatus geas_rt_flow_encode(const GeasContract* c, uint8_t** buf_out,
@@ -198,7 +223,7 @@ GeasStatus geas_rt_flow_encode(const GeasContract* c, uint8_t** buf_out,
     FlowOut o;
     memset(&o, 0, sizeof(o));
     out_bytes(&o, FLOW_MAGIC, 4);
-    out_u32(&o, FLOW_VERSION);
+    out_u32(&o, c->course && c->course->fork ? FLOW_VERSION : FLOW_PLAIN);
     out_i64(&o, f->signed_ms);
     out_u8(&o, f->term_lapsed);
     out_u32(&o, f->next_seq);
@@ -417,6 +442,19 @@ static GeasStatus decode_join(GeasContract* c, FlowIn* in) {
     return in->bad ? GEAS_ERR_TYPE : GEAS_OK;
 }
 
+/* The fork a version 6 row caught in flight. Its lanes come back with
+ * their states and steps, and the course's next poll of the fork names
+ * their functions */
+static GeasStatus decode_fork(GeasContract* c, FlowIn* in) {
+    GeasCourse* k = c->course;
+    GeasForkRow row;
+    GeasStatus st = geas_rt_fork_decode(in->buf, in->len, &in->off, k->frame.step,
+                                        k->join_n, &row);
+    if (st == GEAS_OK) st = geas_rt_fork_restore(k, &row);
+    free(row.lanes);
+    return st;
+}
+
 /* The course frame. A frame written by a course other than the registered
  * one, or for a contract that has no course now, is GEAS_ERR_VERSION; a
  * frame that disagrees with the descriptor in any other way is
@@ -450,7 +488,9 @@ static GeasStatus decode_course(GeasContract* c, FlowIn* in, uint32_t version) {
     }
     k->state = state;
     k->restored = 1;
-    return decode_join(c, in);
+    GeasStatus st = decode_join(c, in);
+    if (st != GEAS_OK || version < FLOW_VERSION) return st;
+    return decode_fork(c, in);
 }
 
 GeasStatus geas_rt_flow_decode(GeasContract* c, const uint8_t* buf, size_t len,

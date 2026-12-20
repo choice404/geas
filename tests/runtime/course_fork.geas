@@ -1,0 +1,29 @@
+// The fork end to end: a course whose together holds two branches and a
+// call, the branches each a short sequence of the host's calls that runs
+// beside the others, their values handed on once every branch and call has
+// ended. The course waits on arm first so a host can set autopark before any
+// step runs; the C host in test_course_fork.c binds every body
+contract ForkFlow [version: 1] {
+    pledge reserve(n: Int) -> Result<Int, Int>
+    pledge confirm(n: Int) -> Result<Int, Int>
+    pledge quote(n: Int) -> Option<Int>
+    pledge audit(n: Int) -> Option<Int>
+    pledge settle(n: Int) -> Option<Int>
+    signal arm()
+
+    course {
+        await arm
+        let order = 7
+        together {
+            let held = branch {
+                let h = reserve(order)?
+                confirm(h)?
+            }
+            let total = branch {
+                quote(order)?
+            }
+            audit(order)?
+        }
+        settle(held + total)?
+    }
+}

@@ -16,10 +16,10 @@ namespace {
 
 // The labels some instruction jumps to; a label nothing names is marked so
 // a backend can leave it out
-std::unordered_map<std::int32_t, bool> referencedLabels(const LoweredCourse& course) {
-    std::unordered_map<std::int32_t, bool> labels;
+void markLabels(const std::vector<CourseInstruction>& instructions,
+                std::unordered_map<std::int32_t, bool>& labels) {
     const auto mark = [&](CourseLabelId label) { labels[label.index] = true; };
-    for (const CourseInstruction& instruction : course.instructions) {
+    for (const CourseInstruction& instruction : instructions) {
         std::visit(Overloaded{
             [&](const CourseJump& jump) { mark(jump.target); },
             [&](const CourseBranch& branch) {
@@ -39,6 +39,16 @@ std::unordered_map<std::int32_t, bool> referencedLabels(const LoweredCourse& cou
             [](const auto&) {},
         }, instruction);
     }
+}
+
+// Label numbers are unique across the course and its lanes, so one table
+// serves every function
+std::unordered_map<std::int32_t, bool> referencedLabels(const LoweredCourse& course) {
+    std::unordered_map<std::int32_t, bool> labels;
+    markLabels(course.instructions, labels);
+    for (const CourseLane& lane : course.lanes) {
+        markLabels(lane.instructions, labels);
+    }
     return labels;
 }
 
@@ -50,6 +60,15 @@ void BodyLowering::lowerCourse(IRCourse& course) {
     const std::unordered_map<std::int32_t, bool> labels = referencedLabels(course.lowered);
     for (const CourseInstruction& instruction : course.lowered.instructions) {
         course.ops.push_back(lowerCourseInstruction(instruction, labels));
+    }
+    for (const CourseLane& lane : course.lowered.lanes) {
+        LCourseLane lowered{lane.firstStep, lane.lastStep, {}};
+        isInLane_ = true;
+        for (const CourseInstruction& instruction : lane.instructions) {
+            lowered.ops.push_back(lowerCourseInstruction(instruction, labels));
+        }
+        isInLane_ = false;
+        course.lanes.push_back(std::move(lowered));
     }
     course_ = nullptr;
 }

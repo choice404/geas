@@ -288,7 +288,9 @@ private:
 
     // The course, emitcourse.cpp, emitcoursestep.cpp, and emitcoursematch.cpp
     std::string emitCourse(const IRContract& contract);
-    void emitCourseDispatch(const LoweredCourse& course);
+    void emitCourseDispatch(const std::vector<LCourseOp>& ops);
+    std::vector<std::string> emitCourseLanes(const IRCourse& course, std::string_view function);
+    void genCourseFork(const LCourseStep& step);
     void genCourseOp(const LCourseOp& op);
     void genCourseStore(const LCourseStore& store);
     void genCourseCheck(const LCourseCheck& check);
@@ -347,6 +349,8 @@ private:
     int indent_ = 0;
     const IRContract* contract_ = nullptr;
     const LoweredCourse* course_ = nullptr;
+    // The lane functions of the course being emitted, by lane index
+    std::vector<std::string> laneFunctions_;
     std::vector<std::size_t> courseBlockMarks_;
 };
 

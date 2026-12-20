@@ -80,7 +80,7 @@ IRContract IRBuilder::buildContract(ContractShape& shape) {
     contract.requirements = requirementsOf(shape);
     const auto course = checked_.tables.courses.find(shape.decl);
     if (shape.course != nullptr && course != checked_.tables.courses.end()) {
-        contract.course = IRCourse{shape.course->lo, shape.course->hi, std::move(course->second), {}};
+        contract.course = IRCourse{shape.course->lo, shape.course->hi, std::move(course->second), {}, {}};
     }
     contract.courseHash = contract.course ? contract.course->lowered.courseHash : 0;
     contract.amends = amendsOf(shape);

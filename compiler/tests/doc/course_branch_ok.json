@@ -1,0 +1,245 @@
+{
+  "format": 1,
+  "source": "tests/check/course_branch_ok.geas",
+  "intro": "Branches of a together: each runs its own sequence of calls beside the\nothers, may read what was bound before the together, keeps its lets to\nitself, and a bound branch hands its final value on once every branch\nand call of the together has ended",
+  "imports": [],
+  "records": [],
+  "sums": [],
+  "attributes": [],
+  "provisionals": [],
+  "contracts": [
+    {
+      "name": "Flow",
+      "line": 5,
+      "doc": "",
+      "internal": false,
+      "version": 1,
+      "termMs": null,
+      "attributes": [],
+      "incorporates": [],
+      "vows": [],
+      "pledges": [
+        {
+          "name": "reserve",
+          "line": 6,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_7reserve_a7c9229487606e8b_v1"
+        },
+        {
+          "name": "confirm",
+          "line": 7,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Result<Int, Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_7confirm_a7c9229487606e8b_v1"
+        },
+        {
+          "name": "quote",
+          "line": 8,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_5quote_1da73ef4d721fbeb_v1"
+        },
+        {
+          "name": "notify",
+          "line": 9,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_6notify_1da73ef4d721fbeb_v1"
+        },
+        {
+          "name": "audit",
+          "line": 10,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Option<Int>",
+          "terms": {
+            "withinMs": null,
+            "after": [],
+            "retry": null
+          },
+          "attributes": [],
+          "subcontract": null,
+          "transactional": false,
+          "body": "host",
+          "symbol": null,
+          "mangled": "__geas_ash_4Flow_5audit_1da73ef4d721fbeb_v1"
+        }
+      ],
+      "subcontracts": [],
+      "signals": [],
+      "remedies": [],
+      "clauses": [
+        {
+          "name": "double",
+          "line": 11,
+          "doc": "",
+          "params": [
+            {
+              "name": "n",
+              "type": "Int"
+            }
+          ],
+          "returns": "Int"
+        }
+      ],
+      "schemas": [],
+      "requirements": {
+        "written": false,
+        "line": null,
+        "fulfill": null,
+        "partial": null,
+        "break": null,
+        "defaultSubcontracts": [],
+        "defaultItems": [
+          "reserve",
+          "confirm",
+          "quote",
+          "notify",
+          "audit"
+        ]
+      },
+      "course": {
+        "line": 13,
+        "doc": "",
+        "steps": [
+          {
+            "step": 1,
+            "kind": "fork",
+            "text": "fork",
+            "line": 17,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": null
+          },
+          {
+            "step": 2,
+            "kind": "call",
+            "text": "reserve(order)?",
+            "line": 18,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": 0
+          },
+          {
+            "step": 3,
+            "kind": "call",
+            "text": "confirm(held)?",
+            "line": 19,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": 0
+          },
+          {
+            "step": 4,
+            "kind": "call",
+            "text": "quote(order)?",
+            "line": 22,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": 1
+          },
+          {
+            "step": 5,
+            "kind": "call",
+            "text": "audit(seen)?",
+            "line": 40,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": 2
+          },
+          {
+            "step": 6,
+            "kind": "call",
+            "text": "notify(order)?",
+            "line": 42,
+            "withinMs": null,
+            "arms": [],
+            "calls": [],
+            "lane": 3
+          }
+        ]
+      },
+      "amends": [],
+      "host": {
+        "shapeHash": "0x1ecaf37bfc74ea7e",
+        "courseHash": "0x3167df3f9a07d4cc",
+        "descriptor": "__geas_ash_4Flow_0_1ecaf37bfc74ea7e_v1"
+      }
+    }
+  ]
+}

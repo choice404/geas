@@ -6,6 +6,8 @@
 // '?' on any Option or Result just ends it
 #include "checker.hpp"
 
+#include <algorithm>
+
 #include "overloaded.hpp"
 
 namespace geas {
@@ -52,6 +54,7 @@ TyId Checker::inferAwait(const Expr& expr, const AwaitExpr& await) {
         emitAt(expr, "'await' appears outside a course");
         return unknown();
     }
+    refuseLaneWait(expr.lo, expr.hi, "await");
     const SignalDecl* signal = awaitedSignal(expr, await.signal);
     if (signal == nullptr) {
         return unknown();
@@ -70,6 +73,7 @@ TyId Checker::checkSelect(const Expr& expr, const SelectExpr& select, TyId want)
     if (select.arms.empty()) {
         emitAt(expr, "a select needs at least one arm");
     }
+    refuseLaneWait(expr.lo, expr.hi, "select");
     TyId first;
     for (const SelectArm& arm : select.arms) {
         const TyId armWant = want.isSet() ? want : first;
@@ -105,6 +109,7 @@ void Checker::checkSleep(const SleepStmt& sleep) {
     if (!isInCourse_) {
         emitAt(duration, "'sleep' appears outside a course");
     }
+    refuseLaneWait(duration.lo, duration.hi, "sleep");
     const TyId wanted = scalar(TyKind::Duration);
     const TyId actual = inferExpr(sleep.duration, wanted);
     if (!isCompatible(wanted, actual)) {
@@ -114,15 +119,31 @@ void Checker::checkSleep(const SleepStmt& sleep) {
 
 // The statements run side by side and the block ends when all of them have.
 // They check in the enclosing scope, so a binding made inside is visible
-// after the block
+// after the block. A together with a branch in it is a fork, each of its
+// statements a lane, see checklane.cpp
 void Checker::checkTogether(const TogetherStmt& together) {
     ++suspensionCount_;
     if (!isInCourse_) {
         emitInBody("'together' appears outside a course");
     }
-    for (const StmtId statement : ast_.block(together.body).stmts) {
-        checkTogetherStatement(statement);
+    if (isInLane_) {
+        refuseInLane("together");
+        return;
     }
+    const std::vector<StmtId>& statements = ast_.block(together.body).stmts;
+    const bool isFork = std::ranges::any_of(statements, [&](StmtId statement) {
+        return std::holds_alternative<LaneStmt>(ast_.stmt(statement));
+    });
+    if (isFork) {
+        beginFork(together);
+    }
+    for (std::size_t i = 0; i < statements.size(); ++i) {
+        if (fork_) {
+            fork_->lane = i;
+        }
+        checkTogetherStatement(statements[i]);
+    }
+    fork_.reset();
     for (auto& [name, binding] : scopes_.back()) {
         binding.isPendingTogether = false;
     }
@@ -204,6 +225,7 @@ std::string togetherStatementName(const Stmt& statement) {
         [](const ExprStmt&) { return "an expression"; },
         [](const SleepStmt&) { return "a sleep"; },
         [](const TogetherStmt&) { return "a together block"; },
+        [](const LaneStmt&) { return "a branch"; },
     }, statement);
 }
 
@@ -213,6 +235,9 @@ void Checker::checkTogetherStatement(StmtId statement) {
     const std::size_t beforeStatement = suspensionCount_;
     checkStmt(statement);
     const Stmt& node = ast_.stmt(statement);
+    if (std::holds_alternative<LaneStmt>(node)) {
+        return;
+    }
     ExprId value;
     if (const auto* binding = std::get_if<LetStmt>(&node)) {
         value = binding->value;

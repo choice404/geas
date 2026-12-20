@@ -197,6 +197,15 @@ void termsTick(GeasContract* c) {
     lapseDue(c, runtimeNow(*c->rt));
 }
 
+// The question the lanes of a fork ask before a call: a deadline a tick
+// would apply has come due while bodies in flight keep the tick standing
+// down
+bool deadlineDue(GeasContract* c) {
+    if (!isLive(c) || !hasClock(*c->desc)) return false;
+    Due due = nextDue(c);
+    return due.kind != DueKind::None && due.at <= runtimeNow(*c->rt);
+}
+
 int64_t pledgeDeadline(const GeasContract* c, uint32_t pidx) {
     const GeasTermDesc* t = pledgeTerm(*c->desc, pidx);
     if (!t || t->within_ms == 0) return INT64_MAX;

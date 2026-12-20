@@ -58,6 +58,7 @@ The course outline is the lowered course, one row per step in the numbering the 
 - `sleep`, the duration
 - `select`, every arm, `await SIGNAL` or `timeout DURATION`
 - `together`, every call the group runs at once
+- `fork`, a `together` that holds `branch` lanes, its calls listed as steps of their own under the lane that runs them
 
 and the line it sits on. From `skeleton/order_course.geas`:
 
@@ -71,6 +72,17 @@ and the line it sits on. From `skeleton/order_course.geas`:
 | 5 | select | `await delivered`, `timeout 2d` | 131 |
 | 6 | call | `chase(tracking, now() - shipped)?` | 134 |
 | 7 | await | `await delivered` | 135 |
+```
+
+A course with a fork reads differently in one place only. The fork is a step of kind `fork`, and each step inside a lane follows it, numbered in the order written, with the number of its lane, the lanes counted across the course from 0 in the order written. A step of the course itself leaves the cell empty. The table gains a Lane column between Kind and Operation, and one sentence above it says a step with a lane runs in that branch of its fork. A course with no fork has neither, so its table is the one above:
+
+```markdown
+| Step | Kind | Lane | Operation | Line |
+| --- | --- | --- | --- | --- |
+| 1 | fork | | `fork` | 17 |
+| 2 | call | 0 | `reserve(order)?` | 18 |
+| 3 | call | 0 | `confirm(held)?` | 19 |
+| 4 | call | 1 | `quote(order)?` | 22 |
 ```
 
 ## Markdown
@@ -100,11 +112,13 @@ The page opens with the file's name as its title, the introduction, and the sour
     schemas: [{ name, line, doc, columns }],
     requirements: { written, line, fulfill, partial, break, defaultSubcontracts,
                     defaultItems },
-    course: { line, doc, steps: [{ step, kind, text, line, withinMs, arms, calls }] },
+    course: { line, doc, steps: [{ step, kind, text, line, withinMs, arms, calls, lane? }] },
     amends: [{ version, line, items }],
     host: { shapeHash, courseHash, descriptor }
   }] }
 ```
+
+`lane?` is the lane index of a step inside a branch, `null` for a step of the course itself, and the key is written only on the steps of a course that holds a fork.
 
 `terms` is `{ withinMs, after, retry }` and `retry` is `{ count, everyMs, backoff, capMs, on }` or `null`. `body` is `geas`, `host`, or `foreign`, and `symbol` the foreign symbol or `null`. `course` is `null` for a contract with no course, `host` `null` for an internal one. `format` counts the shape of this object, and a key added later lands at the end of its object.
 

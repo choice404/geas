@@ -21,6 +21,7 @@ GOLDEN = os.path.join(HERE, "completion.json")
 BLESS = os.environ.get("BLESS") == "1"
 SHOP = os.path.join(HERE, "nav", "shop.geas")
 PARTS = os.path.join(HERE, "nav", "parts.geas")
+LANES = os.path.join(HERE, "nav", "lane", "lanes.geas")
 SKELETON = os.path.join(ROOT, "skeleton")
 COURSE = os.path.join(SKELETON, "order_course.geas")
 AMENDED = os.path.join(SKELETON, "order_course_v2.geas")
@@ -149,6 +150,20 @@ CASES = [
     ("course", COURSE, at("        |together {"),
      {"await", "select", "sleep", "together", "now", "authorize", "capture", "ship",
       "delivered"}, {"vow"}),
+    ("together statement start", LANES, at("            |notify(order)"),
+     {"branch", "let", "order", "notify", "reserve", "total"}, {"held", "base", "seen"}),
+    ("together start before a lane", LANES, at("            |branch {"),
+     {"branch", "let", "order", "confirm"}, {"held", "base"}),
+    ("lane body statement start", LANES, at("                |let held"),
+     {"let", "order", "reserve", "confirm"}, {"branch", "held", "base", "seen"}),
+    ("bound lane body statement start", LANES, at("                |let base"),
+     {"let", "order", "quote"}, {"branch", "held", "seen"}),
+    ("lane scope after a lane let", LANES, at("                |base + order"),
+     {"base", "order", "let"}, {"branch", "held", "seen"}),
+    ("course statement start after the together", LANES, at("        |count = count"),
+     {"let", "order", "total", "count", "now"}, {"branch", "held", "base", "seen"}),
+    ("course statement start before the together", LANES, at("        |together {"),
+     {"let", "together", "order"}, {"branch", "total", "count"}),
     ("select arm", COURSE, at("            |await delivered as parcel"),
      {"await", "timeout"}, set()),
     ("import line", SHOP, at("import |parts"), {"parts", "shop"}, {"Card"}),

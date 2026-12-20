@@ -1,0 +1,2 @@
+'break' cannot leave a branch; a branch ends at its closing brace, so only a loop inside it can be left early
+'continue' cannot leave a branch; a branch ends at its closing brace, so only a loop inside it can be left early

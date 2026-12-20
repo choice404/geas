@@ -176,7 +176,10 @@ Status instancePark(GeasContract* c, const char* dsn, const char* key) {
     InstanceGuard guard(c);
     awaitDelivery(c, Await::Park);
     tick(c);
-    Status st = parkReady(c);
+    // A release already accepted hands the instance off and writes its own
+    // last row once the body or the lane holding it ends; a park in between
+    // would write a row behind that one
+    Status st = c->flow.isReleasePending ? Status::State : parkReady(c);
     if (st == Status::Ok) st = parkWrite(c, dsn, key);
     if (st == Status::Ok) emitEvent(c, GEAS_EVENT_PARKED, nullptr, c->state);
     return st;

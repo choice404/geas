@@ -4,6 +4,29 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.19.0] the parted road
+
+A `together` now holds branches. A `branch` is a block of its own inside a `together`, with its own locals, its own `if`, `match`, and loops, and as many calls of the contract's pledges as it needs one after another, and the branches of one `together` run side by side the way its single calls always have. `let x = branch { ... }` binds what the block ends on once the `together` is through. A `?` that fires ends its own branch and no other, the siblings run to their own ends, and then the course weighs them in the order they were written. Each branch keeps its own count of steps on the park row, so after a resume or a claim a branch that ended stays ended, one that had started picks up at the step it saved, and one that never started begins at its top. Both engines carry it, and a fork parked under one resumes and claims under the other. The frozen surface grows at its tails and nowhere else: two calls and two structs join `geas.h`, the flow blob gains version 6 for a row parked with a fork in flight, every other row is the version 5 row byte for byte, and no existing call, header field, hash, mangled name, or golden output changed.
+
+- parse `branch Block` and `let [mut] NAME = branch Block` at a statement head directly inside a `together`, `branch` a plain name everywhere else
+- refuse in a branch an `await`, a `select`, a `sleep`, a nested `together`, a `return`, a `break` or `continue` that would leave it, an assignment to a binding made outside it, a read of a binding a sibling makes, a pledge another branch of the same `together` calls, the pledges of one transactional subcontract spread over two branches, and a value that holds an instance or a pledge, each with a fault of its own
+- lower a `together` with a branch to a fork step, every statement of it a lane with its own steps, numbered with the course's in the order written, and leave the text and the hash of every course without a branch as they are
+- emit each lane as its own course function beside the course's, the fork step handing the table of them to `geas_course_fork`
+- add `geas_course_fork`, `GeasCourseLane`, `GEAS_COURSE_FIRED`, and for a host `geas_course_lane_info` with `GeasCourseLaneInfo` and `GeasCourseLaneState`
+- run a lane on the pool with a frame of its own over the course's slots, the instance lock held through its code and let go around each pledge body, so lane code is serial and bodies overlap
+- end the course after the join on the first lane in order that stopped on a status, or else the way a fired `?` ends it at the first lane that fired
+- cut every lane at a break, a lapse that breaks the contract, or a cancel, a lane still queued never touching a slot, and hold the remedy pass, the reclaim, and a release until the last lane leaves its function
+- hold a lane from starting a call while a deadline is due and bodies are still in flight, so overlapping branches cannot starve a deadline
+- write the flow blob at version 6 while a fork is in flight, the version 5 bytes followed by the fork step and one record for each lane, write version 5 otherwise, and read versions 2 to 6
+- carry a fork across an amendment when the course hash holds, and drop it at `restart course`
+- answer `GEAS_ERR_STATE` to a park while a release is pending
+- show the lane of each step in `geas doc` for a course with a fork, and know `branch` in the language server, the formatter, and the vim and VS Code files
+- add `test-course-lanes`, `test-course-lanes-edge`, `test-course-lanes-park`, and `test-course-fork` with their ThreadSanitizer parts, the last one compiled from a `.geas` source and killed inside each branch body before its resume
+- grow `test-engine-diff` with fork walks on a one worker pool and `test-engine-cross` with forks parked under one engine and taken under the other, 20 malformed and edge version 6 rows answered alike by both
+- hold a plain `together` over subcontract members, transactional ones among them, with a golden of its own
+- bring `make check` to 81 gates and 25 ThreadSanitizer parts on either engine, 141 `geas_*` symbols exported by both
+- answer `serverInfo` version 1.19.0, the VS Code extension at 1.19.0
+
 ## [v1.18.0] the whole engine
 
 The C++ engine is whole. It drives a course, the nine course calls with `together`, `select`, sleeps, awaits, and checkpoints, parks and hands on a contract mid course, and brings an amended row forward on resume and on claim, so nothing is refused any more: every one of the 139 calls answers, and all 77 gates and all 21 ThreadSanitizer parts that hold the C runtime hold the C++ engine too, with the network gates, the soak, and the dusk demo beside them. A course or an amended contract parked under one engine resumes and claims under the other, in both directions. The C runtime and the frozen surface do not move: `make check` builds and runs exactly what it did, and no runtime call, header, row byte, hash, or mangled name changed.

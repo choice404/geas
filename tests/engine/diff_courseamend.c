@@ -128,9 +128,13 @@ static void gen_vows(CourseShape* next, const CourseShape* prior) {
 static void keep_course(CourseShape* next, const CourseShape* prior) {
     const int32_t* map = next->amend.item_map;
     next->nsteps = prior->nsteps;
+    next->fork_at = prior->fork_at;
+    memcpy(next->lane_of, prior->lane_of, sizeof(next->lane_of));
     for (uint32_t k = 0; k < prior->nsteps; k++) {
         CourseStep* st = &next->steps[k];
         *st = prior->steps[k];
+        /* A fork's parts are its lanes' step counts, no items */
+        if (st->kind == DC_FORK) continue;
         if (st->item < prior->desc.npledges && map[st->item] >= 0) st->item = (uint32_t)map[st->item];
         for (uint32_t i = 0; i < DC_PARTS; i++) {
             if (st->parts[i] < prior->desc.npledges && map[st->parts[i]] >= 0) st->parts[i] = (uint32_t)map[st->parts[i]];

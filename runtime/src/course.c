@@ -41,8 +41,9 @@
  * ticker thread's mutex is a leaf taken alone or below the runtime lock.
  *
  * coursejoin.c runs the calls of a together on the pool beside the course,
- * and coursepark.c writes the park row an armed autopark keeps; both work
- * over the engine state here under the same instance lock. */
+ * courselane.c runs the lanes of a fork the same way, and coursepark.c
+ * writes the park row an armed autopark keeps; all three work over the
+ * engine state here under the same instance lock. */
 
 #include "runtime_internal.h"
 
@@ -309,6 +310,7 @@ void geas_rt_course_unrelease(GeasContract* c) {
 void geas_rt_course_reclaimed(GeasContract* c) {
     c->course->frame.slots = NULL;
     c->course->frame.nslots = 0;
+    geas_rt_fork_reclaimed(c->course);
 }
 
 void geas_rt_course_redrive(GeasContract* c) {
@@ -324,6 +326,7 @@ void geas_rt_course_free(GeasContract* c) {
     GeasCourse* k = c->course;
     if (!k) return;
     geas_rt_join_clear(k);
+    geas_rt_fork_clear(k);
     pthread_cond_destroy(&k->cv);
     pthread_mutex_destroy(&k->mu);
     free(k);
@@ -440,25 +443,37 @@ void geas_rt_course_task(struct GeasFuture* node) {
         geas_rt_join_task((GeasJoinCall*)node);
         return;
     }
+    if (node->is_course == COURSE_NODE_LANE) {
+        geas_rt_lane_task((GeasLane*)node);
+        return;
+    }
     course_entry(node->c);
 }
 
 /* ---- the operations the course function calls ---- */
 
 /* The course of ctx when the caller is that course's own function on the
- * thread running it, NULL for any other caller: another thread, a pledge or
- * remedy body, or a frame that is not the course's own. The bodies of a
- * together run with the lock released on other threads and are no caller
- * here, so they are taken out of the count */
-GeasCourse* geas_rt_course_of(GeasContract* c, GeasCourseFrame* f) {
+ * thread running it with the course's frame, or a lane of its fork on the
+ * lane's worker with the lane's frame; NULL for any other caller: another
+ * thread, a pledge or remedy body, or a frame that is not the caller's own.
+ * The bodies of a together or of lanes run with the lock released on other
+ * threads and are no caller here, so they are taken out of the count. main
+ * answers the course function alone, for the operations a lane never runs */
+GeasCourse* geas_rt_course_main_of(GeasContract* c, GeasCourseFrame* f) {
     if (t_course != c || !c->course) return NULL;
     if (c->flow.in_thunk > c->course->join_unlocked) return NULL;
     if (f != &c->course->frame) return NULL;
     return c->course;
 }
 
+GeasCourse* geas_rt_course_of(GeasContract* c, GeasCourseFrame* f) {
+    if (!c->course || c->flow.in_thunk > c->course->join_unlocked) return NULL;
+    if (geas_rt_lane_of(c, f)) return c->course;
+    return geas_rt_course_main_of(c, f);
+}
+
 static GeasCourse* course_of(GeasContract* c, GeasCourseFrame* f) {
-    return geas_rt_course_of(c, f);
+    return geas_rt_course_main_of(c, f);
 }
 
 int geas_rt_course_running_here(const GeasContract* c) {
@@ -523,7 +538,8 @@ GeasStatus geas_course_call(void* ctx, GeasCourseFrame* f, uint32_t pledge,
                             const GeasValue* args, size_t nargs, GeasValue* out) {
     if (!ctx || !f || !out) return GEAS_ERR_TYPE;
     GeasContract* c = ctx;
-    if (!course_of(c, f)) return GEAS_ERR_STATE;
+    if (!geas_rt_course_of(c, f)) return GEAS_ERR_STATE;
+    geas_rt_lane_before_call(c, pledge);
     GeasStatus st = course_op_begin(c);
     if (st != GEAS_OK) return st;
     st = geas_rt_course_fulfill(c, pledge, args, nargs, out);

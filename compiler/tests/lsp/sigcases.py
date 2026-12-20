@@ -62,6 +62,29 @@ contract Main {
 }
 """
 
+# A course whose together opens lanes, the calls inside them answering like
+# any other call of the course
+LANES = """\
+contract Lanes {
+    pledge reserve(sku: Int, window: Int) -> Result<Int, Int>
+    pledge quote(n: Int) -> Option<Int>
+
+    course {
+        let order = 7
+        together {
+            branch {
+                let held = reserve(order, 3)?
+            }
+            let total = branch {
+                let base = quote(order)?
+                base + order
+            }
+            reserve(order, 5)?
+        }
+    }
+}
+"""
+
 
 def expect(name, ok, detail=""):
     global passed
@@ -124,6 +147,14 @@ CASES = [
      "clause add(", 1, None),
     ("cut in a nested call", marked("shop.charge(card, len", f"shop.charge(card, len(args, {MARK}"
                                     ).split(MARK)[0] + MARK, "len(", 1, None),
+    ("pledge in a branch", marked("reserve(order, 3)", f"reserve({MARK}order, 3)", LANES),
+     "pledge reserve(", 0, ["sku: Int", "window: Int"]),
+    ("pledge in a branch past a comma", marked("reserve(order, 3)", f"reserve(order, {MARK}3)",
+                                               LANES), "pledge reserve(", 1, None),
+    ("pledge in a bound branch", marked("quote(order)", f"quote({MARK}order)", LANES),
+     "pledge quote(", 0, ["n: Int"]),
+    ("pledge beside the branches", marked("reserve(order, 5)", f"reserve(order, {MARK}5)", LANES),
+     "pledge reserve(", 1, None),
     ("outer after nested", marked("shop.charge(card, len(args))?",
                                   f"shop.charge(len(args), card, {MARK}"
                                   ).split(MARK)[0] + MARK, "pledge charge(", 2, None),

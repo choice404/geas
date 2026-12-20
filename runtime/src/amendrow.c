@@ -8,7 +8,7 @@
  * The columns are the ones a plain resume reads: the vows back to back, one
  * latch byte per item, one presence byte and an optional Err payload per
  * item, one fate byte per subcontract, and the workflow blob of version 2
- * through 5, or none at all for a row from before the workflow state. The
+ * through 6, or none at all for a row from before the workflow state. The
  * checks are the ones a plain resume runs that need no descriptor: latch,
  * presence, and fate bytes in range, an open episode refused, a lapse only
  * on a broken latch, a due time only with attempts saved, a course state
@@ -145,6 +145,7 @@ void geas_rt_amend_image_free(GeasAmendImage* img) {
     free(img->remedy_err);
     free(img->frame.slots);
     free(img->join);
+    free(img->fork.lanes);
     memset(img, 0, sizeof(*img));
 }
 
@@ -302,7 +303,10 @@ static GeasStatus decode_frame(GeasContract* c, const GeasAmendDesc* a, RowIn* i
         if (st != GEAS_OK) return st;
         if (!is_present) return GEAS_ERR_TYPE;
     }
-    return decode_join(c, a, in, img);
+    GeasStatus st = decode_join(c, a, in, img);
+    if (st != GEAS_OK || version < 6) return st;
+    return geas_rt_fork_decode(in->buf, in->len, &in->off, img->frame.step, img->njoin,
+                               &img->fork);
 }
 
 static GeasStatus decode_flow(GeasContract* c, const GeasAmendDesc* a, GeasString b,
@@ -312,7 +316,7 @@ static GeasStatus decode_flow(GeasContract* c, const GeasAmendDesc* a, GeasStrin
     const uint8_t* magic = in_take(&in, 4);
     if (!magic || memcmp(magic, FLOW_MAGIC, 4) != 0) return GEAS_ERR_TYPE;
     uint32_t version = in_u32(&in);
-    if (in.bad || version < 2 || version > 5) return GEAS_ERR_TYPE;
+    if (in.bad || version < 2 || version > 6) return GEAS_ERR_TYPE;
     img->has_flow = 1;
     img->signed_ms = in_i64(&in);
     img->term_lapsed = in_u8(&in);

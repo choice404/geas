@@ -176,6 +176,10 @@ void addBodyWords(Items& items, const Scan& scan, const Spot& spot) {
     if (spot.isInCourse && spot.isStart) {
         addWords(items, {"sleep", "together"});
     }
+    const Frame& holder = scan.frames.back();
+    if (spot.isStart && holder.kind == FrameKind::Block && holder.name == "together") {
+        addWords(items, {word::branch});
+    }
     if (scan.frames.back().kind == FrameKind::Select) {
         addWords(items, {"await", word::timeout, word::as});
     }

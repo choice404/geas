@@ -1,0 +1,2 @@
+a branch cannot assign 'total', which is bound outside it; bind the branch's value with 'let NAME = branch' and assign it after the together
+a branch cannot assign 'seen', which is bound outside it

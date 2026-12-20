@@ -113,7 +113,8 @@ struct Requirements {
 };
 
 // One numbered course step: its kind, its operation as written, the
-// arms of a select, and the calls of a together
+// arms of a select, the calls of a together, and the lane of a fork it
+// runs in, none for a step of the course itself
 struct Step {
     std::uint32_t number = 0;
     std::string kind;
@@ -122,12 +123,16 @@ struct Step {
     std::optional<std::int64_t> withinMilliseconds;
     std::vector<std::string> arms;
     std::vector<std::string> calls;
+    std::optional<std::uint32_t> lane;
 };
 
+// hasFork says a together in the course holds a branch, the only course
+// whose steps name their lanes
 struct Course {
     int line = 0;
     std::string doc;
     std::vector<Step> steps;
+    bool hasFork = false;
 };
 
 struct Amends {

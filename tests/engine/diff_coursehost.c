@@ -112,6 +112,7 @@ static void print_course(const GeasEvent* e) {
     GeasStatus st = geas_course_info(e->instance, &info);
     printf(" info %d state %u step %u status %u due %" PRId64, st, info.state, info.step,
            info.status, info.wait_due_ms);
+    dc_print_lanes(e->instance);
 }
 
 static void on_event(void* user, const GeasEvent* e) {

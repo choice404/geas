@@ -35,6 +35,17 @@ struct Binding {
     bool isPendingTogether = false;
 };
 
+// A together with a lane in it: the names its statements bind, each by the
+// position of the statement that binds it, the pledges and transactional
+// subcontracts its statements call, each by the first statement that calls
+// it, and the position of the statement being checked
+struct ForkScope {
+    std::unordered_map<std::string, std::size_t> boundNames;
+    std::unordered_map<const PledgeDecl*, std::size_t> pledges;
+    std::unordered_map<const SubcontractDecl*, std::size_t> transactions;
+    std::size_t lane = 0;
+};
+
 // What the arms of one match cover so far
 struct Cover {
     bool hasCatchAll = false;
@@ -274,6 +285,19 @@ private:
     bool hasPledgeType(TyId type) const;
     TyId checkNow(const Expr& expr, const CallExpr& call);
 
+    // The lanes of a together, checklane.cpp
+    void beginFork(const TogetherStmt& together);
+    void checkLane(const LaneStmt& lane);
+    TyId laneValue(BlockId body);
+    void bindLane(const LaneStmt& lane, TyId value);
+    std::optional<std::size_t> scopeOf(std::string_view name) const;
+    bool isLaneLocal(std::string_view name) const;
+    bool refuseSiblingRead(const Expr& expr, const std::string& name);
+    void refuseLaneAssign(ExprId target);
+    void refuseInLane(std::string_view word);
+    void refuseLaneWait(std::int64_t lo, std::int64_t hi, std::string_view word);
+    void noteLanePledge(const Expr& expr, const std::string& name, const PledgeDecl& pledge);
+
     // Terms and ordering, checkterms.cpp
     void checkWorkflowRules(const ContractDecl& contract);
     void checkTermList(const std::vector<Term>& terms, const TermOwner& owner);
@@ -356,6 +380,12 @@ private:
     std::unordered_set<std::string> amendUnsetVows_;
     std::unordered_set<const AmendsDecl*> amendable_;
     std::size_t suspensionCount_ = 0;
+    std::optional<ForkScope> fork_;
+    bool isInLane_ = false;
+    std::size_t laneScopeFloor_ = 0;
+    int laneLoopDepth_ = 0;
+    std::int64_t laneLo_ = 0;
+    std::int64_t laneHi_ = 0;
 };
 
 }  // namespace geas

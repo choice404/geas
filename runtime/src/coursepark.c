@@ -102,8 +102,8 @@ void geas_rt_autopark_free(GeasContract* c) {
     c->autopark_key = NULL;
 }
 
-/* The step boundary. The emitted code stores the next step and calls this,
- * so the step is published to the readers at once and the row it writes
+/* The step boundary, the course's or a lane's. The emitted code stores the
+ * next step and calls this, so the step is published to the readers at once and the row it writes
  * enters the course after the step that just finished. A delivery another
  * thread holds is waited out before the write, with the lock given up for
  * the wait, so the row is written here and not deferred past it. A break
@@ -115,7 +115,9 @@ GeasStatus geas_course_checkpoint(void* ctx, GeasCourseFrame* f) {
     GeasContract* c = ctx;
     GeasCourse* k = geas_rt_course_of(c, f);
     if (!k) return GEAS_ERR_STATE;
-    geas_rt_course_publish_step(k);
+    GeasLane* lane = geas_rt_lane_of(c, f);
+    if (lane) geas_rt_lane_publish(k, lane);
+    else geas_rt_course_publish_step(k);
     if (k->held != GEAS_OK) return k->held;
     if (!c->autopark_dsn) return GEAS_OK;
     if (geas_rt_settle_delivery(c) && geas_rt_course_cut(c)) {

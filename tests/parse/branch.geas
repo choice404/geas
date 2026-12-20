@@ -1,0 +1,17 @@
+contract Flow {
+    pledge reserve(n: Int) -> Option<Int>
+    pledge quote(n: Int) -> Option<Int>
+    course {
+        together {
+            branch {
+                reserve(1)?
+            }
+            let mut total = branch {
+                let q = quote(2)?
+                q + 1
+            }
+            reserve(3)
+        }
+        let branch = total
+    }
+}

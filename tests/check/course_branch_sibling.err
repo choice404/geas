@@ -1,0 +1,2 @@
+a branch cannot read 'early', which a sibling statement of the same together binds; the siblings run side by side, so read it after the together
+a branch cannot read 'late', which a sibling statement of the same together binds

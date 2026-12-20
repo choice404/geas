@@ -11,6 +11,8 @@
 // block, so the labels the dispatch switch and the jumps reach all sit at
 // function scope with no C local in scope, and no goto ever crosses an
 // initialization. No array in the function has a runtime length
+#include <algorithm>
+
 #include "emitc.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
@@ -41,6 +43,7 @@ std::string CEmitter::emitCourse(const IRContract& contract) {
     }
     const LoweredCourse& course = contract.course->lowered;
     const std::string function = joined(contractStem(contract.name), "_course");
+    laneFunctions_ = emitCourseLanes(*contract.course, function);
     beginBody();
     course_ = &course;
     for (const LCourseOp& op : contract.course->ops) {
@@ -50,21 +53,30 @@ std::string CEmitter::emitCourse(const IRContract& contract) {
     top(joined("static uint32_t ", function, "(void* ctx, GeasCourseFrame* f) {"));
     top("    GeasContract* cc = (GeasContract*)ctx;");
     top("    (void)cc;");
-    emitCourseDispatch(course);
+    emitCourseDispatch(contract.course->ops);
     out_.append(body_);
     body_.clear();
     top("}");
     top("");
+    laneFunctions_.clear();
     return function;
 }
 
-// The switch on the saved step: 0 starts at the top, every resume point
-// jumps to its label, and a step the function never numbered stops the course
-void CEmitter::emitCourseDispatch(const LoweredCourse& course) {
+// The switch on the saved step: 0 starts at the top, every resume point the
+// ops hold jumps to its label in step order, and a step the function never
+// numbered stops the course. A lane's steps sit in the lane's own function
+void CEmitter::emitCourseDispatch(const std::vector<LCourseOp>& ops) {
+    std::vector<std::uint32_t> steps;
+    for (const LCourseOp& op : ops) {
+        if (const auto* resume = std::get_if<LCourseResume>(&op)) {
+            steps.push_back(resume->step.number);
+        }
+    }
+    std::ranges::sort(steps);
     top("    switch (f->step) {");
     top("        case 0: break;");
-    for (const CourseStep& step : course.steps) {
-        top(joined("        case ", decimal(step.number), ": goto ", stepLabel(step.number), ";"));
+    for (const std::uint32_t step : steps) {
+        top(joined("        case ", decimal(step), ": goto ", stepLabel(step), ";"));
     }
     top("        default: f->status = GEAS_ERR_STATE; return GEAS_COURSE_STOPPED;");
     top("    }");

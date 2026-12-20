@@ -1,0 +1,47 @@
+// Branches of a together: each runs its own sequence of calls beside the
+// others, may read what was bound before the together, keeps its lets to
+// itself, and a bound branch hands its final value on once every branch
+// and call of the together has ended
+contract Flow {
+    pledge reserve(n: Int) -> Result<Int, Int>
+    pledge confirm(n: Int) -> Result<Int, Int>
+    pledge quote(n: Int) -> Option<Int>
+    pledge notify(n: Int) -> Option<Int>
+    pledge audit(n: Int) -> Option<Int>
+    clause double(n: Int) -> Int { return n * 2 }
+
+    course {
+        let order = 7
+        let items = [1, 2, 3]
+        together {
+            branch {
+                let held = reserve(order)?
+                confirm(held)?
+            }
+            let total = branch {
+                let mut sum = quote(order)?
+                for item in items {
+                    if item > 2 {
+                        break
+                    }
+                    sum = sum + double(item)
+                }
+                let label = match sum {
+                    0 -> "none"
+                    _ -> "some"
+                }
+                sum
+            }
+            let mut count = branch {
+                let mut seen = 0
+                while seen < 2 {
+                    seen = seen + 1
+                }
+                audit(seen)?
+            }
+            notify(order)?
+        }
+        count = count + total
+        let stamp = now()
+    }
+}

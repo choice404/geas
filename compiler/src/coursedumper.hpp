@@ -56,6 +56,7 @@ private:
     void renderInstruction(const CourseInstruction& instruction);
     void renderMatch(const CourseMatch& match);
     void renderSelect(const CourseSelect& select);
+    void renderLane(std::size_t index, const CourseLane& lane);
 
     const LoweredCourse& course_;
     const TypeArena& types_;
@@ -63,6 +64,8 @@ private:
     std::vector<std::string> members_;
     const Sigs* sigs_;
     std::string output_;
+    // The extra indentation of a lane's statements
+    int depth_ = 0;
 };
 
 }  // namespace geas

@@ -40,6 +40,8 @@ _Static_assert(sizeof(GeasValue) == 40, "GeasValue is 40 bytes");
 _Static_assert(sizeof(GeasVowBinding) == 48, "GeasVowBinding is 48 bytes");
 _Static_assert(sizeof(GeasAttrInfo) == 32, "GeasAttrInfo is 32 bytes");
 _Static_assert(sizeof(GeasCourseInfo) == 24, "GeasCourseInfo is 24 bytes");
+_Static_assert(sizeof(GeasCourseLaneInfo) == 16, "GeasCourseLaneInfo is 16 bytes");
+_Static_assert(sizeof(GeasCourseLane) == 16, "GeasCourseLane is 16 bytes");
 
 /* ---- handles ---- */
 

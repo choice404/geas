@@ -81,6 +81,7 @@ private:
 
     // The lowered course ops, irdumpcourseops.cpp
     void dumpCourseOps(int level, const std::vector<LCourseOp>& ops);
+    void dumpCourseLanes(int level, const std::vector<LCourseLane>& lanes);
     void dumpCourseOp(int level, const LCourseOp& op);
     void dumpCourseStore(int level, const LCourseStore& store);
     void dumpCourseStep(int level, const LCourseStep& step);

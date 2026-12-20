@@ -44,6 +44,8 @@ One space between two tokens, except where the table says none:
 
 So binary operators, `=`, and `->` take a space on each side, `,` and `:` take one after, a brace takes one on each side, `{ return x }` included, and an attribute list takes one before it, `contract Order [version: 2]`. A `<` after `List`, `Map`, `Option`, `Result`, or `Tuple` opens type arguments and is tight; every other `<` compares and is spaced.
 
+A `branch` block of a `together` lays out like any other block: one space before its `{`, its statements one level in, and `let mut seen = branch { audit(order)? }` stays on one line the way a block written on one line elsewhere does. The golden `compiler/tests/fmt/branch.geas` pins it.
+
 ## Blank lines and comments
 
 A run of blank lines folds to one, a blank line just after an opening bracket or just before a closing one goes, the file starts at its first line of code or comment, and it ends in exactly one line break.

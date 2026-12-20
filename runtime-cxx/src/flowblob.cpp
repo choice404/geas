@@ -1,16 +1,18 @@
 // The flow blob written: the eleventh column of the park row, the workflow
 // state an instance keeps beside its latches. It opens with "GFLW" and the
-// version, 5, then the signing time in milliseconds, the term lapse, the
+// version, 6 while a fork is in flight and 5 otherwise, then the signing time in milliseconds, the term lapse, the
 // latch count, each pledge's eligibility stamp, lapse, latch order, Ok
 // value, and saved retry, each subcontract's stamp, each remedy's outcome,
 // and the course frame behind its presence byte: the course hash, state,
-// step, status, wait, every slot, and the together in flight. Integers are little endian at fixed widths and values the wire
-// codec's canonical bytes, the same the vows and errs columns hold
+// step, status, wait, every slot, the together in flight, and at version 6
+// the fork in flight. Integers are little endian at fixed widths and values
+// the wire codec's canonical bytes, the same the vows and errs columns hold
 #include <cstdlib>
 #include <cstring>
 
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "park.hpp"
 #include "wire.hpp"
 
@@ -18,7 +20,11 @@ namespace geas::rt {
 
 namespace {
 
-constexpr uint32_t flowVersion = 5;
+constexpr uint32_t flowVersion = 6;
+
+// The version a blob with no fork in flight is written at, byte for byte
+// the blob it always was; flowVersion is written only with a fork
+constexpr uint32_t flowPlain = 5;
 
 // A growable byte buffer. A failed growth sticks and every later put does
 // nothing, so the encoder checks once at the end
@@ -153,6 +159,22 @@ Status putJoin(const Course& k, FlowOut& o) {
     return Status::Ok;
 }
 
+// The fork in flight, written only when there is one: its step, then each
+// lane's state, step, and status, and the two wait fields no lane uses
+void putFork(const Course& k, FlowOut& o) {
+    o.u32(k.forkStep);
+    o.u32(k.forkN);
+    for (uint32_t i = 0; i < k.forkN; i++) {
+        const Lane& lane = k.fork[i];
+        bool isStopped = lane.state == GEAS_LANE_STOPPED;
+        o.u8(static_cast<uint8_t>(lane.state));
+        o.u32(lane.frame.step);
+        o.u32(isStopped ? lane.frame.status : static_cast<uint32_t>(GEAS_OK));
+        o.i64(0);
+        o.u32(0);
+    }
+}
+
 // The course frame, one presence byte first. A slot holding a value the
 // wire codec refuses, an instance handle, makes the park GEAS_ERR_TYPE
 Status putCourse(const GeasContract* c, FlowOut& o) {
@@ -171,13 +193,15 @@ Status putCourse(const GeasContract* c, FlowOut& o) {
         Status st = putValue(o, f.slots[i], true);
         if (st != Status::Ok) return st;
     }
-    return putJoin(*k, o);
+    Status st = putJoin(*k, o);
+    if (st == Status::Ok && k->fork) putFork(*k, o);
+    return st;
 }
 
 Status putFlow(const GeasContract* c, FlowOut& o) {
     const Flow& f = c->flow;
     o.bytes("GFLW", 4);
-    o.u32(flowVersion);
+    o.u32(c->course && c->course->fork ? flowVersion : flowPlain);
     o.i64(f.signedMs);
     o.u8(f.termLapsed);
     o.u32(f.nextSeq);

@@ -257,7 +257,9 @@ int geas_rt_remedy_pass_here(const GeasContract* c) {
  * then drives the pass, so the body's own pledge is undone with the rest. */
 void geas_rt_remedy_drive(GeasContract* c) {
     GeasFlow* f = &c->flow;
-    if (f->remedy_active || f->in_thunk > 0 || f->reclaimed) return;
+    /* Nor while a lane of a fork is inside its function: the last lane to
+     * end drives it */
+    if (f->remedy_active || f->in_thunk > 0 || f->reclaimed || geas_rt_lanes_busy(c)) return;
     /* A published release hands the pass to whoever claims the row, so no
      * pass starts here; a release a body left pending is carried out now that
      * no body runs. A break noted first keeps its pass */
@@ -319,9 +321,10 @@ GeasStatus geas_rt_break_explicit(GeasContract* c) {
     }
     geas_rt_event_cancel(c);
     /* Inside a body the heap is in use: the frame the body reads lives on
-     * it. Nothing is reclaimed here, whatever the state; the break is noted
-     * and the fulfillment the body runs in carries it out when it ends. */
-    if (f->in_thunk > 0) {
+     * it, and so it is while a lane of a fork runs. Nothing is reclaimed
+     * here, whatever the state; the break is noted and the fulfillment the
+     * body runs in, or the last lane to end, carries it out. */
+    if (f->in_thunk > 0 || geas_rt_lanes_busy(c)) {
         if (c->state == GEAS_SIGNED || c->state == GEAS_PARTIAL) {
             geas_rt_set_state(c, geas_rt_break_state(c));
         }

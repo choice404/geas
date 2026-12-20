@@ -182,7 +182,7 @@ Value courseValue(const std::optional<Course>& course) {
     }
     std::vector<Value> steps;
     for (const Step& step : course->steps) {
-        steps.push_back(json::makeObject({
+        Value entry = json::makeObject({
             {"step", number(step.number)},
             {"kind", text(step.kind)},
             {"text", text(step.text)},
@@ -190,7 +190,12 @@ Value courseValue(const std::optional<Course>& course) {
             {"withinMs", optionalNumber(step.withinMilliseconds)},
             {"arms", texts(step.arms)},
             {"calls", texts(step.calls)},
-        }));
+        });
+        // Only a course with a fork names each step's lane
+        if (course->hasFork) {
+            entry.set("lane", step.lane ? number(*step.lane) : json::makeNull());
+        }
+        steps.push_back(std::move(entry));
     }
     return json::makeObject({{"line", number(course->line)},
                              {"doc", text(course->doc)},

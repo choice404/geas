@@ -531,6 +531,13 @@ SleepStmt    ::= "sleep" Expr
 TogetherStmt ::= "together" Block
 ```
 
+Inside a `together` block, and only there, a statement may also be a lane:
+
+```text
+LaneStmt     ::= "branch" Block
+               | "let" [ "mut" ] IDENT "=" "branch" Block
+```
+
 The parser reads an assignment as an expression statement followed by `=` and the checker holds its left side to a place, which keeps the start of a statement decidable on one token.
 
 Bindings are immutable unless declared `let mut`. Assignment targets a `let mut` binding, a field of one, or an element of one. There are no compound assignment operators.
@@ -543,7 +550,18 @@ A pledge, clause, or remedy whose return type is not `Unit` ends every path thro
 
 `sleep` and `together` are course statements. `sleep d` takes a `Duration` and pauses the course durably: the deadline is fixed the first time the step runs, and a parked instance keeps it, so it wakes on time.
 
-`together { ... }` runs the contract's own pledges at the same time, as one step. Its block holds only single call statements of those pledges, in one of four forms, `name(args)`, `name(args)?`, `let x = name(args)`, and `let x = name(args)?`; anything else inside it, another statement, a nested block, a sleep, a return, is refused. The arguments are evaluated in order before any call starts, so an argument cannot read a binding made in the same block, and an argument cannot hold a suspending operation of its own; bind either with `let` before the block. Once every call has an outcome the `?`s apply in statement order, the first `Err` or `None` ending the course, and the bindings are visible after the block. A call that already latched before a `?` fires keeps its latch, and its remedy is due if the contract breaks.
+`together { ... }` runs the contract's own pledges at the same time, as one step. Without a `branch` in it, its block holds only single call statements of those pledges, in one of four forms, `name(args)`, `name(args)?`, `let x = name(args)`, and `let x = name(args)?`; anything else inside it, another statement, a nested block, a sleep, a return, is refused. The arguments are evaluated in order before any call starts, so an argument cannot read a binding made in the same block, and an argument cannot hold a suspending operation of its own; bind either with `let` before the block. Once every call has an outcome the `?`s apply in statement order, the first `Err` or `None` ending the course, and the bindings are visible after the block. A call that already latched before a `?` fires keeps its latch, and its remedy is due if the contract breaks.
+
+A `together` with at least one `branch` is a fork, and every statement in it is a lane: a `branch` block, or a single call statement, which is a lane of one step. `branch` is a contextual word, read as a lane only at the head of a statement directly inside a `together`, and after `let [mut] NAME =` there; anywhere else it is a plain identifier, and `branch {` at the head of any other statement is the parse fault `'branch' opens a lane only as a statement directly inside a together`. A lane runs its statements in order beside the others. Its `let`s stay local to it, it reads the bindings made before the `together`, and it may call the contract's own pledges, subcontract members by bare name included, call clauses, read `now()`, and use `if`, `match`, `while`, `for`, and `?`. A bound lane, `let x = branch { ... }`, binds `x` after the `together` ends, typed by the block's final expression statement, `Unit` when it ends with anything else. A `?` that fires inside a lane ends only that lane and its siblings run to their end; once every lane has joined, the first lane in statement order that stopped gives the course its status, and otherwise the first fired lane ends the course the way a fired `?` does. Each lane keeps a step counter of its own, and the steps are numbered across the course in lexical preorder, the fork step first and then the steps of each lane in order.
+
+A lane is held to what keeps its siblings independent:
+
+- `await`, `select`, and `sleep` are refused in a lane, since a lane runs its calls through without waiting, so the course awaits before or after the `together`.
+- A `together` cannot sit in a lane; its calls are sibling statements of the outer one.
+- `return` is refused in a lane, which ends at its closing brace, and `break` and `continue` cannot leave one, so only a loop inside it can be left early.
+- A lane cannot assign a name bound outside it, and cannot read a name a sibling statement of the same `together` binds; a bound lane hands its value out through `let NAME = branch`, and the course reads it after the `together`.
+- A pledge is called from one lane of a `together`, and the pledges of a transactional subcontract are all called from one lane, since a transaction runs in one lane.
+- A lane's value cannot hold a contract instance or a pledge value.
 
 A block used as a value takes the type of its final expression statement, and `Unit` when it ends with anything else. Match arms must agree on one type wherever the match sits, so a statement position match with mixed arms ends each arm in a statement or returns. `if` is a statement and never a value, `let x = if c { 1 } else { 2 }` does not parse; a value that depends on a condition comes from a `match` on the `Bool`, its arms `true -> 1` and `false -> 2`, or from a `let mut` the branches assign.
 

@@ -246,6 +246,18 @@ class GeasCourseInfo(C.Structure):
     ]
 
 
+class GeasCourseLaneInfo(C.Structure):
+    """Where one lane of the fork in flight stands, read the way
+    GeasCourseInfo is: size is the caller's sizeof of this header."""
+
+    _fields_ = [
+        ("size", C.c_uint32),
+        ("state", C.c_uint32),
+        ("step", C.c_uint32),
+        ("status", C.c_uint32),
+    ]
+
+
 class GeasRef(C.Structure):
     """A by-reference argument: host storage, its type, and the write back."""
 
@@ -267,3 +279,4 @@ assert C.sizeof(GeasRef) == 40
 assert C.sizeof(GeasInameEntry) == 48
 assert C.sizeof(GeasRuntimeConfig) == 8
 assert C.sizeof(GeasCourseInfo) == 24
+assert C.sizeof(GeasCourseLaneInfo) == 16

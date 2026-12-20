@@ -23,6 +23,7 @@
 #include "conform.hpp"
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "courseops.hpp"
 #include "desc.hpp"
 #include "events.hpp"
@@ -168,12 +169,12 @@ bool courseAwaitDelivery(GeasContract* c) {
     return awaitDelivery(c, Await::All);
 }
 
-// A together call on its worker or the course function at its own level
-// waits the way the course does; a host driven fulfillment waits out a
+// A together call on its worker, the course function at its own level, or a
+// lane at its own waits the way the course does; a host driven fulfillment waits out a
 // delivery but not another thread's remedy pass
 bool settleDelivery(GeasContract* c) {
     bool isCall = t_call && t_call->node.c == c;
-    bool isCourse = isCall || courseLevelHere(c);
+    bool isCourse = isCall || courseLevelHere(c) || laneLevelHere(c);
     return awaitDelivery(c, isCourse ? Await::All : Await::Live);
 }
 
@@ -181,7 +182,7 @@ bool settleDelivery(GeasContract* c) {
 
 bool joinRelease(GeasContract* c) {
     JoinCall* call = t_call;
-    if (!call || call->node.c != c || !call->canRelease) return false;
+    if (!call || call->node.c != c || !call->canRelease) return laneRelease(c);
     c->course->joinUnlocked++;
     t_released = call;
     t_call = nullptr;
@@ -192,6 +193,7 @@ bool joinRelease(GeasContract* c) {
 // The body has returned, so the wait below is the call's own and not a
 // body's, which is why t_released goes before it
 void joinRetake(GeasContract* c) {
+    if (laneRetake(c)) return;
     lockInstance(c);
     JoinCall* call = t_released;
     t_released = nullptr;
@@ -201,7 +203,7 @@ void joinRetake(GeasContract* c) {
 }
 
 bool inJoinBody() {
-    return t_released != nullptr;
+    return t_released != nullptr || laneBodyHere();
 }
 
 // ---- one call on its worker ----
@@ -243,7 +245,7 @@ void joinClear(Course* k) {
 Status courseTogether(GeasContract* c, GeasCourseFrame* f, const GeasCourseCall* calls,
                       size_t ncalls, uint32_t* ready, GeasValue* outs) {
     *ready = GEAS_COURSE_WAIT;
-    Course* k = courseOf(c, f);
+    Course* k = courseMainOf(c, f);
     if (!k) return Status::State;
     Status st = courseOpBegin(c);
     if (st != Status::Ok) return st;

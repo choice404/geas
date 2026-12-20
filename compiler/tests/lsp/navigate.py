@@ -20,8 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NAV = os.path.join(HERE, "nav")
 SHOP = os.path.join(NAV, "shop.geas")
 PARTS = os.path.join(NAV, "parts.geas")
+LANES = os.path.join(NAV, "lane", "lanes.geas")
 BLESS = os.environ.get("BLESS") == "1"
-HOVER_GOLDENS = [SHOP, PARTS, os.path.join(ROOT, "skeleton/saga.geas"),
+HOVER_GOLDENS = [SHOP, PARTS, LANES, os.path.join(ROOT, "skeleton/saga.geas"),
                  os.path.join(ROOT, "skeleton/order_course_v2.geas")]
 
 # A use: its file, a needle holding it, which occurrence of the needle, and
@@ -247,6 +248,119 @@ def case_overlay():
     client.stop()
 
 
+# A use inside the lanes of a together: a needle holding it, the name, and
+# the needle holding the declaration it lands on
+LANE_DEFINITIONS = [
+    ("lane let read in its lane", "confirm(held)", "held", "let held"),
+    ("lane let read in a bound lane", "base + order", "base", "let base"),
+    ("lane let in a mut lane", "audit(seen)", "seen", "let seen"),
+    ("binding before the together read in a lane", "reserve(order)", "order", "let order"),
+    ("binding before the together read in a bound lane", "base + order", "order", "let order"),
+    ("binding before the together read by a call", "notify(order)", "order", "let order"),
+    ("bound lane used after the together", "count + total", "total", "let total"),
+    ("mut lane assigned after the together", "count = count", "count", "let mut count"),
+    ("mut lane read after the together", "count + total", "count", "let mut count"),
+]
+
+
+def case_lane_definitions(encoding):
+    """Definitions across the lanes of a together: a lane's lets stay in
+    its lane, a bound lane's name lands on its let, and what the course
+    bound before the together reads inside every lane."""
+    client = Client(GEAS, [encoding], cwd=ROOT)
+    client.initialize()
+    uri = client.open(LANES)
+    client.barrier()
+    text = read(LANES)
+    for label, needle, name, target in LANE_DEFINITIONS:
+        index = spot(text, needle, 0, name) + len(name) // 2
+        got = client.definition(uri, position_of(text, index, encoding))
+        want = {"uri": uri, "range": span(text, spot(text, target, 0, name), len(name), encoding)}
+        expect(f"{encoding} definition {label}", got == want, f"{got} against {want}")
+    expect(f"{encoding} lanes exit", client.stop() == 0, "exit after shutdown was not 0")
+
+
+def case_lane_scopes():
+    """A lane's let is invisible outside its lane and to the lanes beside
+    it, so a read there lands nowhere."""
+    client = Client(GEAS, None, cwd=ROOT)
+    client.initialize()
+    for label, old, new, name in [
+            ("after the together", "count = count + total", "count = count + held", "held"),
+            ("in a lane beside", "let seen = 1", "let seen = base", "base")]:
+        text = read(LANES).replace(old, new, 1)
+        uri = client.open(LANES, text)
+        client.barrier()
+        index = spot(text, new, 0, name) + len(name) // 2
+        got = client.definition(uri, position_of(text, index, "utf-16"))
+        expect(f"lane let unseen {label}", got is None, str(got))
+        client.close_document(uri)
+        client.barrier()
+    client.stop()
+
+
+def case_lane_references():
+    client = Client(GEAS, None, cwd=ROOT)
+    client.initialize()
+    uri = client.open(LANES)
+    client.barrier()
+    text = read(LANES)
+
+    def places(needle, name, declaration=True):
+        position = position_of(text, spot(text, needle, 0, name), "utf-16")
+        return locations(client.references(uri, position, declaration))
+
+    def where(*pairs):
+        return sorted((uri, *position_of(text, spot(text, needle, 0, name), "utf-16"))
+                      for needle, name in pairs)
+
+    total = where(("let total", "total"), ("count + total", "total"))
+    expect("references of a bound lane", places("let total", "total") == total,
+           f"{places('let total', 'total')} against {total}")
+    expect("references of a bound lane from a use", places("count + total", "total") == total)
+    expect("references of a bound lane without the declaration",
+           places("let total", "total", False) == total[1:])
+    count = where(("let mut count", "count"), ("count = count", "count"),
+                  ("= count + total", "count"))
+    expect("references of a mut bound lane", places("let mut count", "count") == count,
+           f"{places('let mut count', 'count')} against {count}")
+    held = where(("let held", "held"), ("confirm(held)", "held"))
+    expect("references of a lane let", places("let held", "held") == held,
+           str(places("let held", "held")))
+    order = where(("let order", "order"), ("reserve(order)", "order"), ("quote(order)", "order"),
+                  ("base + order", "order"), ("notify(order)", "order"))
+    expect("references of a binding read in the lanes", places("let order", "order") == order,
+           f"{places('let order', 'order')} against {order}")
+    client.stop()
+
+
+def case_lane_hover():
+    """The hover of a bound lane is its let with the type of the block's
+    final value, and the word branch answers its builtin entry."""
+    client = Client(GEAS, None, cwd=ROOT)
+    client.initialize()
+    uri = client.open(LANES)
+    client.barrier()
+    text = read(LANES)
+    for label, needle, name, signature in [
+            ("bound lane", "let total", "total", "let total: Int"),
+            ("bound lane use", "count + total", "total", "let total: Int"),
+            ("mut bound lane", "let mut count", "count", "let mut count: Int"),
+            ("lane let", "let base", "base", "let base: Int")]:
+        index = spot(text, needle, 0, name)
+        reply = client.hover(uri, position_of(text, index + 1, "utf-16"))
+        value = reply["contents"]["value"] if reply else ""
+        expect(f"hover {label}", value.startswith(f"```geas\n{signature}\n```"), value)
+    for label, needle in [("plain branch", "branch {"), ("bound branch", "= branch {")]:
+        index = spot(text, needle, 0, "branch")
+        reply = client.hover(uri, position_of(text, index + 2, "utf-16"))
+        value = reply["contents"]["value"] if reply else ""
+        expect(f"hover the word branch of a {label}", "branch { ... }" in value, value)
+        expect(f"hover the word branch range of a {label}", reply is not None and
+               reply["range"] == span(text, index, 6, "utf-16"), str(reply))
+    client.stop()
+
+
 BROKEN = [
     ("a type fault", 'let label = "é😀 " + currency', 'let label: Int = "é😀 " + currency', True),
     ("a resolver fault", "    vow lines: List<Line>", "    vow lines: Int\n    vow lines: List<Line>",
@@ -308,7 +422,8 @@ def main():
     cases = [case_capabilities, lambda: case_definitions("utf-16"),
              lambda: case_definitions("utf-8"), lambda: case_hover_range("utf-16"),
              lambda: case_hover_range("utf-8"), case_hover_goldens, case_references,
-             case_overlay, case_broken, case_edges]
+             lambda: case_lane_definitions("utf-16"), lambda: case_lane_definitions("utf-8"),
+             case_lane_scopes, case_lane_references, case_lane_hover, case_overlay, case_broken, case_edges]
     for case in cases:
         try:
             case()

@@ -186,7 +186,9 @@ CValue CEmitter::genMapLookup(const LMapLookup& lookup, TyId type) {
 CValue CEmitter::genPropagate(const LPropagate& propagate, TyId type) {
     const CValue operand = genExpr(propagate.operand);
     const std::string failTag = decimal(propagate.failTag);
-    if (propagate.endsCourse) {
+    if (propagate.endsLane) {
+        line(joined("if (", operand.name, ".tag == ", failTag, ") return GEAS_COURSE_FIRED;"));
+    } else if (propagate.endsCourse) {
         line(joined("if (", operand.name, ".tag == ", failTag, ") return GEAS_COURSE_DONE;"));
     } else {
         line(joined("if (", operand.name, ".tag == ", failTag, ") { *out = ", operand.name,

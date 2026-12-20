@@ -2391,9 +2391,10 @@ GeasStatus geas_contract_break(GeasContract* c) {
 /* Whether nothing on any thread still uses the instance: its heap reclaimed
  * by a break or a release, no break or release call still on its way out,
  * no ref callback running, no body, retry wait, remedy pass, or pending
- * release, no event queued or being delivered, no course entry or together
- * call on the pool or running, no course reader, and no receipt the pool still holds or that
- * has not completed. Under the instance lock */
+ * release, no event queued or being delivered, no course entry, together
+ * call, or fork lane on the pool or running, no course reader, and no
+ * receipt the pool still holds or that has not completed. Under the
+ * instance lock */
 static GeasStatus free_ready(GeasContract* c) {
     const GeasFlow* f = &c->flow;
     if (!f->reclaimed) return GEAS_ERR_STATE;
@@ -2410,7 +2411,8 @@ static GeasStatus free_ready(GeasContract* c) {
         return GEAS_ERR_STATE;
     GeasCourse* k = c->course;
     if (k) {
-        if (k->queued || k->executing || k->join_inflight) return GEAS_ERR_STATE;
+        if (k->queued || k->executing || k->join_inflight || k->fork_inflight)
+            return GEAS_ERR_STATE;
         pthread_mutex_lock(&k->mu);
         uint32_t settling = k->settling + k->readers;
         pthread_mutex_unlock(&k->mu);
@@ -3867,7 +3869,10 @@ GeasStatus geas_instance_park(GeasContract* c, const char* dsn, const char* key)
      * during another thread's remedy wait goes ahead as before */
     geas_rt_await_delivery(c, GEAS_AWAIT_PARK);
     geas_rt_tick(c);
-    GeasStatus st = geas_rt_park_ready(c);
+    /* A release already accepted hands the instance off and writes its own
+     * last row once the body or the lane holding it ends; a park in between
+     * would write a row behind that one */
+    GeasStatus st = c->flow.release_pending ? GEAS_ERR_STATE : geas_rt_park_ready(c);
     if (st == GEAS_OK) st = geas_rt_park_write(c, dsn, key);
     if (st == GEAS_OK) geas_rt_event(c, GEAS_EVENT_PARKED, NULL, c->state);
     geas_rt_unlock(c);

@@ -114,6 +114,7 @@ private:
     void walkStmt(StmtId id);
     void walkLet(const LetStmt& let);
     void walkFor(const ForStmt& loop);
+    void walkLane(const LaneStmt& lane);
     int declareLocal(int nameToken, std::string signature, int anchor);
     int lookupLocal(std::string_view name) const;
     void walkIdent(const Expr& expr, const Identifier& ident);

@@ -274,6 +274,31 @@ GeasStatus geas_course_select(void* ctx, GeasCourseFrame* f, const GeasCourseArm
 GeasStatus geas_course_together(void* ctx, GeasCourseFrame* f, const GeasCourseCall* calls,
                                 size_t ncalls, uint32_t* ready, GeasValue* outs);
 
+/* Lanes of one step run at once, the branches of a together block. The
+ * first poll hands each lane to the runtime's pool and answers GEAS_OK with
+ * *ready GEAS_COURSE_WAIT; the course returns SUSPENDED. A lane runs its
+ * function on a pool worker under the instance lock with a frame of its own,
+ * step 0 on its first entry and slots the course's own, and gives
+ * the lock up around each pledge body the way a together call does, so
+ * lane code is serialized and bodies run at once. Inside a lane
+ * geas_course_call, geas_course_checkpoint, and geas_course_now take the
+ * lane's frame; every other course operation answers GEAS_ERR_STATE. Once
+ * every lane ended the course is entered again at the same step, and that
+ * poll answers the status of the first lane in lane order that stopped, the
+ * course stopping on it, or else GEAS_OK with *ready GEAS_COURSE_READY and
+ * *fired the index of the first lane that answered GEAS_COURSE_FIRED,
+ * UINT32_MAX when none did. A lane that fires or stops ends only itself;
+ * the others run to their own ends. A break or an automatic Broken while
+ * lanes run cancels the course: a lane meets the cut at its next operation,
+ * a lane not yet started never starts. A NULL or empty lanes, a lane with a
+ * NULL function or a first step past its last, or NULL out pointers is
+ * GEAS_ERR_TYPE, and so is a fork a park row brought back whose lane count
+ * disagrees with the lanes polled or whose owed lane stands at a step other
+ * than 0 outside its first and last. The poll must name the same
+ * lanes in the same order each time it runs at that step. */
+GeasStatus geas_course_fork(void* ctx, GeasCourseFrame* f, const GeasCourseLane* lanes,
+                            size_t nlanes, uint32_t* ready, uint32_t* fired);
+
 /* The runtime clock, 0 for a NULL ctx. */
 int64_t geas_course_now(void* ctx);
 
@@ -325,6 +350,37 @@ GeasStatus geas_course_info(GeasContract* c, GeasCourseInfo* out);
  * apart by state. A caller holding an instance lock or delivering events,
  * a body or a hook, is GEAS_ERR_STATE without waiting. */
 GeasStatus geas_course_wait(GeasContract* c, int64_t timeout_ms, GeasCourseInfo* out);
+
+/* Where one lane of the fork in flight stands. IDLE has not entered its
+ * function yet, ENTERED is inside it, DONE, FIRED, and STOPPED are its three
+ * ends, and CANCELLED was cut off by a break, a release, or the contract
+ * breaking, at the step it stood at */
+typedef enum GeasCourseLaneState {
+    GEAS_LANE_IDLE = 0,
+    GEAS_LANE_ENTERED,
+    GEAS_LANE_DONE,
+    GEAS_LANE_FIRED,
+    GEAS_LANE_STOPPED,
+    GEAS_LANE_CANCELLED
+} GeasCourseLaneState;
+
+/* size is set by the caller to sizeof(GeasCourseLaneInfo) of its header;
+ * the runtime fills only the fields that fit and leaves size as it was.
+ * status is nonzero only for a STOPPED lane. 16 bytes */
+typedef struct GeasCourseLaneInfo {
+    uint32_t size;
+    uint32_t state;
+    uint32_t step;
+    uint32_t status;
+} GeasCourseLaneInfo;
+
+/* Reads one lane of the fork in flight, by lane index, without waiting on
+ * the instance lock: the step is published at every lane checkpoint, the
+ * state whenever it moves. geas_course_info reads the fork's own step while
+ * the fork runs. A NULL argument or a size too small to hold state is
+ * GEAS_ERR_TYPE, a contract with no course or no fork in flight
+ * GEAS_ERR_STATE, a lane index past the fork GEAS_ERR_NAME. */
+GeasStatus geas_course_lane_info(GeasContract* c, uint32_t lane, GeasCourseLaneInfo* out);
 
 /* Names the store and key an instance parks itself into from now on. The
  * runtime keeps copies of both; a NULL dsn clears them and writes nothing
@@ -662,7 +718,10 @@ GeasStatus  geas_partial_remedy_error(GeasContract* c, size_t i,
  * its other calls run again. A slot the wire cannot carry, an instance
  * handle, is GEAS_ERR_TYPE and writes nothing. A course parks from its own
  * thread too, from a remedy body or the sleep a retry waits through. A
- * NULL argument is GEAS_ERR_TYPE; a backend that will not take the row is
+ * fork's lanes park the same way, each with its state and step. A release
+ * accepted while a body or a lane held the instance, and not yet carried
+ * out, makes a park GEAS_ERR_STATE: the release writes the last row. A NULL
+ * argument is GEAS_ERR_TYPE; a backend that will not take the row is
  * GEAS_ERR_STORE. */
 GeasStatus geas_instance_park(GeasContract* c, const char* dsn, const char* key);
 

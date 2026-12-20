@@ -1,0 +1,121 @@
+File {
+    imports: [],
+    decls: [
+        Contract {
+            internal: false,
+            name: "Flow",
+            attrs: [],
+            members: [
+                Pledge {
+                    name: "reserve",
+                    params: [
+                        Field {
+                            name: "n",
+                            ty: Named("Int"),
+                        },
+                    ],
+                    ret: Named("Option", [
+                        Named("Int"),
+                    ]),
+                    attrs: [],
+                    body: None,
+                },
+                Pledge {
+                    name: "quote",
+                    params: [
+                        Field {
+                            name: "n",
+                            ty: Named("Int"),
+                        },
+                    ],
+                    ret: Named("Option", [
+                        Named("Int"),
+                    ]),
+                    attrs: [],
+                    body: None,
+                },
+                Course {
+                    body: Block {
+                        stmts: [
+                            Together {
+                                body: Block {
+                                    stmts: [
+                                        Branch {
+                                            mutable: false,
+                                            name: None,
+                                            body: Block {
+                                                stmts: [
+                                                    Expr(
+                                                        Question(
+                                                            Call {
+                                                                callee: Ident("reserve"),
+                                                                args: [
+                                                                    Arg {
+                                                                        label: None,
+                                                                        expr: Int(1),
+                                                                    },
+                                                                ],
+                                                            },
+                                                        ),
+                                                    ),
+                                                ],
+                                            },
+                                        },
+                                        Branch {
+                                            mutable: true,
+                                            name: "total",
+                                            body: Block {
+                                                stmts: [
+                                                    Let {
+                                                        mutable: false,
+                                                        name: "q",
+                                                        ty: None,
+                                                        value: Question(
+                                                            Call {
+                                                                callee: Ident("quote"),
+                                                                args: [
+                                                                    Arg {
+                                                                        label: None,
+                                                                        expr: Int(2),
+                                                                    },
+                                                                ],
+                                                            },
+                                                        ),
+                                                    },
+                                                    Expr(
+                                                        Binary(
+                                                            Add,
+                                                            Ident("q"),
+                                                            Int(1),
+                                                        ),
+                                                    ),
+                                                ],
+                                            },
+                                        },
+                                        Expr(
+                                            Call {
+                                                callee: Ident("reserve"),
+                                                args: [
+                                                    Arg {
+                                                        label: None,
+                                                        expr: Int(3),
+                                                    },
+                                                ],
+                                            },
+                                        ),
+                                    ],
+                                },
+                            },
+                            Let {
+                                mutable: false,
+                                name: "branch",
+                                ty: None,
+                                value: Ident("total"),
+                            },
+                        ],
+                    },
+                },
+            ],
+        },
+    ],
+}

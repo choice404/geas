@@ -285,8 +285,19 @@ struct TogetherStmt {
     BlockId body;
 };
 
+// A lane of a together, written branch Block directly inside it, or let
+// [mut] NAME = branch Block, which binds the block's final expression after
+// the together ends. lo and hi span the branch word
+struct LaneStmt {
+    std::optional<std::string> name;
+    bool isMutable;
+    BlockId body;
+    std::int64_t lo;
+    std::int64_t hi;
+};
+
 using Stmt = std::variant<LetStmt, AssignStmt, ReturnStmt, IfStmt, WhileStmt, ForStmt, BreakStmt,
-                          ContinueStmt, ExprStmt, SleepStmt, TogetherStmt>;
+                          ContinueStmt, ExprStmt, SleepStmt, TogetherStmt, LaneStmt>;
 
 struct Block {
     std::vector<StmtId> stmts;

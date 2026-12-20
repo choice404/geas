@@ -1,0 +1,21 @@
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    pledge third(n: Int) -> Option<Int>
+    pledge fourth(n: Int) -> Option<Int>
+    course {
+        let late = 0
+        together {
+            let early = value(1)?
+            branch {
+                other(early)?
+            }
+            branch {
+                third(late)?
+            }
+            let late = branch {
+                fourth(2)?
+            }
+        }
+    }
+}

@@ -47,10 +47,18 @@ struct LCourseArm {
     std::int32_t payload;
 };
 
+// A lane a fork starts, by its index in the course's lane table, with the
+// range of step numbers inside it
+struct LCourseLaneRef {
+    std::uint32_t index;
+    std::uint32_t firstStep;
+    std::uint32_t lastStep;
+};
+
 // One suspending step: its number, checkpointed before the resume label,
 // then the operation. A call names its pledge row and pledge, an await its
 // signal row, a sleep its duration, a select its arms in source order, and
-// together its calls. A fault stops the step's lowering where it stands,
+// together its calls, and a fork its lanes. A fault stops the step's lowering where it stands,
 // after the calls of a together group that came before it
 struct LCourseStep {
     std::uint32_t number;
@@ -61,6 +69,7 @@ struct LCourseStep {
     std::vector<LCourseCall> calls;
     std::optional<LExprId> duration;
     std::vector<LCourseArm> arms;
+    std::vector<LCourseLaneRef> lanes;
     std::int32_t result = -1;
     std::optional<LFault> fault;
 };
@@ -130,5 +139,12 @@ using LCourseOp =
     std::variant<LCourseStore, LCourseAssign, LCourseCheck, LCourseEval, LCourseResume,
                  LCourseLabel, LCourseJump, LCourseBranch, LCourseReturn, LCourseMatch,
                  LCourseSelect, LCourseForNext, LFault>;
+
+// A lane of a fork, its ops spelled as a function of their own
+struct LCourseLane {
+    std::uint32_t firstStep;
+    std::uint32_t lastStep;
+    std::vector<LCourseOp> ops;
+};
 
 }  // namespace geas

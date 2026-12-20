@@ -11,6 +11,7 @@ namespace geas {
 
 CourseBuilder::CourseBuilder(CheckedProgram& checked, const ContractShape& contract)
     : checked_{checked}, source_{checked.program.ast}, contract_{contract} {
+    sink_ = &course_.instructions;
     course_.ast.types = source_.types;
     course_.ast.patterns = source_.patterns;
     for (Pattern& pattern : course_.ast.patterns) {
@@ -176,7 +177,7 @@ CourseStep& CourseBuilder::step(std::uint32_t number) {
 }
 
 void CourseBuilder::emit(CourseInstruction instruction) {
-    course_.instructions.push_back(std::move(instruction));
+    sink_->push_back(std::move(instruction));
 }
 
 /**

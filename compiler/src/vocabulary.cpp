@@ -15,7 +15,7 @@ constexpr std::array contextualWords{
     word::fulfill, word::partial, word::every,   word::backoff,   word::cap,
     word::on,      word::as,      word::timeout, word::rename,    word::retire,
     word::latch,   word::restart, word::prior,   word::fulfilled, word::pending,
-    word::broken,  word::attribute,
+    word::broken,  word::attribute, word::branch,
 };
 
 // The builtin contract methods, break aside since it is a hard keyword

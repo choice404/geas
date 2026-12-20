@@ -19,6 +19,7 @@
 
 #include <cstdint>
 
+#include "courselane.hpp"
 #include "status.hpp"
 
 namespace geas::rt {
@@ -62,6 +63,7 @@ struct AmendImage {
     uint32_t joinStep;
     uint32_t njoin;
     AmendCall* join;
+    ForkRow fork;
 };
 
 // The row decoded onto c's heap against a's old name lists, GEAS_ERR_TYPE

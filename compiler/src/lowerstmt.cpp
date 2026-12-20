@@ -41,6 +41,9 @@ LStmtId BodyLowering::lowerStmt(StmtId id) {
             [&](const TogetherStmt&) {
                 return stmtFault(spanLo_, spanHi_, "a workflow statement in a pledge body");
             },
+            [&](const LaneStmt&) {
+                return stmtFault(spanLo_, spanHi_, "a workflow statement in a pledge body");
+            },
         },
         arena().stmt(id));
 }

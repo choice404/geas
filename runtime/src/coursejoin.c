@@ -66,7 +66,7 @@ int geas_rt_course_await_delivery(GeasContract* c) {
  * refusal. Under the instance lock */
 int geas_rt_settle_delivery(GeasContract* c) {
     int is_call = t_call && t_call->node.c == c;
-    int is_course = is_call || geas_rt_course_level_here(c);
+    int is_course = is_call || geas_rt_course_level_here(c) || geas_rt_lane_level_here(c);
     return geas_rt_await_delivery(c, is_course ? GEAS_AWAIT_ALL : GEAS_AWAIT_LIVE);
 }
 
@@ -74,7 +74,7 @@ int geas_rt_settle_delivery(GeasContract* c) {
 
 int geas_rt_join_release(GeasContract* c) {
     GeasJoinCall* call = t_call;
-    if (!call || call->node.c != c || !call->can_release) return 0;
+    if (!call || call->node.c != c || !call->can_release) return geas_rt_lane_release(c);
     c->course->join_unlocked++;
     t_released = call;
     t_call = NULL;
@@ -85,6 +85,7 @@ int geas_rt_join_release(GeasContract* c) {
 /* The body has returned, so the wait below is the call's own and not a
  * body's, which is why t_released is let go before it */
 void geas_rt_join_retake(GeasContract* c) {
+    if (geas_rt_lane_retake(c)) return;
     geas_rt_lock(c);
     GeasJoinCall* call = t_released;
     t_released = NULL;
@@ -94,7 +95,7 @@ void geas_rt_join_retake(GeasContract* c) {
 }
 
 int geas_rt_in_join_body(void) {
-    return t_released != NULL;
+    return t_released != NULL || geas_rt_lane_body_here();
 }
 
 int geas_rt_in_body_here(void) {
@@ -264,7 +265,7 @@ GeasStatus geas_course_together(void* ctx, GeasCourseFrame* f, const GeasCourseC
     if (!ctx || !f || !ready) return GEAS_ERR_TYPE;
     *ready = GEAS_COURSE_WAIT;
     GeasContract* c = ctx;
-    GeasCourse* k = geas_rt_course_of(c, f);
+    GeasCourse* k = geas_rt_course_main_of(c, f);
     if (!k) return GEAS_ERR_STATE;
     GeasStatus st = geas_rt_course_op_begin(c);
     if (st != GEAS_OK) return st;

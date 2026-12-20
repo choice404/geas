@@ -8,6 +8,7 @@
 
 #include "conform.hpp"
 #include "core.hpp"
+#include "courselane.hpp"
 #include "owned.hpp"
 #include "runtime.hpp"
 
@@ -211,6 +212,7 @@ void courseUnrelease(GeasContract* c) {
 void courseReclaimed(GeasContract* c) {
     c->course->frame.slots = nullptr;
     c->course->frame.nslots = 0;
+    forkReclaimed(c->course);
 }
 
 void courseRedrive(GeasContract* c) {
@@ -226,6 +228,7 @@ void courseFree(GeasContract* c) {
     Course* k = c->course;
     if (!k) return;
     joinClear(k);
+    forkClear(k);
     courseDestroy(k);
     c->course = nullptr;
 }
@@ -239,7 +242,7 @@ bool courseCut(GeasContract* c) {
 bool courseIdle(GeasContract* c) {
     Course* k = c->course;
     if (!k) return true;
-    if (k->isQueued || k->isExecuting || k->joinInflight) return false;
+    if (k->isQueued || k->isExecuting || k->joinInflight || k->forkInflight) return false;
     Guard guard(k->mu);
     return k->settling + k->readers == 0;
 }
@@ -379,18 +382,28 @@ void courseTask(GeasFuture* node) {
         joinTask(reinterpret_cast<JoinCall*>(node));
         return;
     }
+    if (node->courseNode == CourseNodeLane) {
+        laneTask(reinterpret_cast<Lane*>(node));
+        return;
+    }
     courseEntry(node->c);
 }
 
 // ---- who is calling ----
 
-// The bodies of a together run with the lock released on other threads and
-// are no caller here, so they are taken out of the count
-Course* courseOf(GeasContract* c, GeasCourseFrame* f) {
+// The bodies of a together or of lanes run with the lock released on other
+// threads and are no caller here, so they are taken out of the count
+Course* courseMainOf(GeasContract* c, GeasCourseFrame* f) {
     if (t_course != c || !c->course) return nullptr;
     if (c->flow.inThunk > c->course->joinUnlocked) return nullptr;
     if (f != &c->course->frame) return nullptr;
     return c->course;
+}
+
+Course* courseOf(GeasContract* c, GeasCourseFrame* f) {
+    if (!c->course || c->flow.inThunk > c->course->joinUnlocked) return nullptr;
+    if (laneOf(c, f)) return c->course;
+    return courseMainOf(c, f);
 }
 
 bool courseRunningHere(const GeasContract* c) {

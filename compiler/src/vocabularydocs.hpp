@@ -101,6 +101,8 @@ inline constexpr auto builtinDocs = std::to_array<BuiltinDoc>({
     {"pending", "latch name as pending", "The item resumes pending."},
     {"broken", "latch name as broken", "The item resumes broken."},
     {"restart", "restart course", "Enters this version's course at step 0."},
+    {"branch", "branch { ... }",
+     "A lane of a together, its statements run in order beside the together's others."},
     {"attribute", "attribute name: Type on target", "Declares a host setting."},
 });
 

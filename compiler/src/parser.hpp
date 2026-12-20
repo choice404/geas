@@ -206,7 +206,7 @@ private:
     PatternId parseVariantPattern();
 
     // Blocks and statements, parsestmt.cpp
-    BlockId parseBlock();
+    BlockId parseBlock(StmtId (Parser::*parseOne)() = &Parser::parseStmt);
     StmtId parseStmt();
     StmtId parseSimpleStmt();
     StmtId parseLet();
@@ -217,6 +217,15 @@ private:
     StmtId parseFor();
     StmtId parseSleep();
     StmtId parseTogether();
+
+    // The lanes of a together, parselane.cpp
+    std::optional<TokenKind> kindAhead(std::size_t offset) const;
+    bool atLane() const;
+    bool atBoundLane() const;
+    StmtId parseTogetherStmt();
+    StmtId parseLane(std::optional<std::string> name, bool isMutable);
+    StmtId parseBoundLane();
+    StmtId parseStrayLane();
 
     std::string_view text_;
     const std::vector<Token>& tokens_;

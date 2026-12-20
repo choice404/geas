@@ -6,6 +6,7 @@ from ._abi import (
     GeasAttrInfo,
     GeasClockFn,
     GeasCourseInfo,
+    GeasCourseLaneInfo,
     GeasEventFn,
     GeasInameEntry,
     GeasPledgeFn,
@@ -158,6 +159,8 @@ def _declare(lib):
     lib.geas_course_info.restype = i
     lib.geas_course_wait.argtypes = [v, C.c_int64, C.POINTER(GeasCourseInfo)]
     lib.geas_course_wait.restype = i
+    lib.geas_course_lane_info.argtypes = [v, C.c_uint32, C.POINTER(GeasCourseLaneInfo)]
+    lib.geas_course_lane_info.restype = i
     lib.geas_contract_set_autopark.argtypes = [v, s, s]
     lib.geas_contract_set_autopark.restype = i
     # The store backend seam, a host's own backend under a scheme name

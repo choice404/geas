@@ -9,6 +9,7 @@
 
 #include "core.hpp"
 #include "course.hpp"
+#include "courselane.hpp"
 #include "future.hpp"
 #include "runtime.hpp"
 
@@ -69,7 +70,9 @@ GeasContractState breakState(const GeasContract* c) {
 }
 
 void remedyDrive(GeasContract* c) {
-    if (c->flow.isRemedyActive || c->flow.inThunk > 0 || c->isReclaimed) return;
+    // Nor while a lane of a fork is inside its function: the last lane to
+    // end drives it
+    if (c->flow.isRemedyActive || c->flow.inThunk > 0 || c->isReclaimed || lanesBusy(c)) return;
     // A published release hands the pass to whoever claims the row, and a
     // release a body left pending is carried out now that no body runs; a
     // break noted first keeps its pass
@@ -102,9 +105,10 @@ Status breakExplicit(GeasContract* c) {
     }
     eventCancel(c);
     bool isOpen = c->state == GEAS_SIGNED || c->state == GEAS_PARTIAL;
-    // Inside a body the frame lives on the heap, so the break is noted and
-    // the fulfillment the body runs in carries it out when it ends
-    if (c->flow.inThunk > 0) {
+    // Inside a body the frame lives on the heap, and so it is while a lane
+    // of a fork runs, so the break is noted and the fulfillment the body
+    // runs in, or the last lane to end, carries it out
+    if (c->flow.inThunk > 0 || lanesBusy(c)) {
         if (isOpen) setState(c, breakState(c));
         if (!c->isReclaimed) c->flow.isBreakPending = 1;
         return Status::Ok;

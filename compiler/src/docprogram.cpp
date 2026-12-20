@@ -29,6 +29,7 @@ std::string_view stepKind(CourseStepKind kind) {
         case CourseStepKind::Sleep: return "sleep";
         case CourseStepKind::Select: return "select";
         case CourseStepKind::Together: return "together";
+        case CourseStepKind::Fork: return "fork";
     }
     return "call";
 }
@@ -52,7 +53,8 @@ std::string armText(const IRContract& contract, const CourseWaitArm& arm) {
 }
 
 Step stepOf(const nav::TokenView& view, const IRContract& contract, const CourseStep& step) {
-    Step out{step.number, std::string{stepKind(step.kind)}, {}, 0, step.withinMilliseconds, {}, {}};
+    Step out{step.number, std::string{stepKind(step.kind)}, {}, 0, step.withinMilliseconds, {}, {},
+             std::nullopt};
     for (const CourseWaitArm& arm : step.arms) {
         out.arms.push_back(armText(contract, arm));
     }
@@ -125,6 +127,17 @@ void dropIntroDoc(File& file) {
     }
 }
 
+// The lane whose step range holds a step, none for a step of the course
+std::optional<std::uint32_t> laneOf(const LoweredCourse& course, std::uint32_t step) {
+    for (std::size_t i = 0; i < course.lanes.size(); ++i) {
+        const CourseLane& lane = course.lanes[i];
+        if (lane.firstStep != 0 && step >= lane.firstStep && step <= lane.lastStep) {
+            return static_cast<std::uint32_t>(i);
+        }
+    }
+    return std::nullopt;
+}
+
 }  // namespace
 
 std::string durationText(std::int64_t milliseconds) {
@@ -152,13 +165,15 @@ std::vector<nav::FileRange> rangesOf(const IRSource& source) {
 
 Course describeCourse(const ModuleIR& ir, const nav::TokenView& view, const IRContract& contract) {
     const std::vector<nav::FileRange> ranges = rangesOf(ir.source);
+    const LoweredCourse& lowered = contract.course->lowered;
     Course out{lineAt(ir.source.text, ranges, contract.course->lo),
-               docAt(view, contract.course->lo), {}};
-    for (const CourseStep& step : contract.course->lowered.steps) {
+               docAt(view, contract.course->lo), {}, !lowered.lanes.empty()};
+    for (const CourseStep& step : lowered.steps) {
         Step entry = stepOf(view, contract, step);
         const std::int64_t lo = step.lo >= 0 || step.calls.empty() ? step.lo
                                                                    : step.calls.front().lo;
         entry.line = lo >= 0 ? lineAt(ir.source.text, ranges, lo) : out.line;
+        entry.lane = laneOf(lowered, step.number);
         out.steps.push_back(std::move(entry));
     }
     return out;

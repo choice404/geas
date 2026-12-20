@@ -435,6 +435,15 @@ void geas_rt_tick(GeasContract* c) {
     if (c->course) geas_rt_course_tick(c);
 }
 
+/* The question the lanes of a fork ask before a call: a deadline a tick
+ * would apply has come due while bodies in flight keep the tick standing
+ * down */
+int geas_rt_deadline_due(GeasContract* c) {
+    if (!geas_rt_live(c) || !has_clock(c->desc)) return 0;
+    Due due = next_due(c);
+    return due.kind != DUE_NONE && due.at <= geas_rt_now(c->rt);
+}
+
 /* A host thread's tick waits out another thread's delivery first, so the
  * deadlines it applies are the instance's as it settled; a hook or a body
  * ticking keeps the stand down geas_rt_tick makes during a delivery */

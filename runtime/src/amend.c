@@ -320,7 +320,8 @@ static GeasStatus amend_eligibility(GeasContract* c, const GeasAmendImage* img, 
 /* ---- the course frame ---- */
 
 /* Step 9. A kept frame enters M's course at its saved step with its slots,
- * a together in flight naming M's pledges. A dropped frame leaves M's course,
+ * a together in flight naming M's pledges, and a fork in flight with its
+ * lanes where they stood. A dropped frame leaves M's course,
  * when there is one, to start at step 0 with the fresh frame course_init
  * built */
 static GeasStatus amend_course(GeasContract* c, const GeasAmendDesc* a, const GeasAmendImage* img) {
@@ -334,7 +335,9 @@ static GeasStatus amend_course(GeasContract* c, const GeasAmendDesc* a, const Ge
     if (f->nslots) memcpy(f->slots, img->frame.slots, f->nslots * sizeof(GeasValue));
     k->state = img->course_state;
     k->restored = 1;
-    if (img->njoin == 0) return GEAS_OK;
+    /* A fork in flight crosses as it stood, its lanes owe no pledge index */
+    GeasStatus st = geas_rt_fork_restore(k, &img->fork);
+    if (st != GEAS_OK || img->njoin == 0) return st;
     GeasJoinCall* calls = calloc(img->njoin, sizeof(GeasJoinCall));
     if (!calls) return GEAS_ERR_OOM;
     k->join = calls;

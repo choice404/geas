@@ -26,6 +26,11 @@ void renderSteps(Markdown& out, const Contract& contract) {
     out.paragraph("Written at line " + std::to_string(contract.course->line) +
                   ". Steps are numbered the way `geas_course_info` reports them, in the order "
                   "they are written.");
+    const bool hasFork = contract.course->hasFork;
+    if (hasFork) {
+        out.paragraph("A step with a lane runs in that branch of its fork, the lanes numbered "
+                      "across the course in the order they are written.");
+    }
     std::vector<std::vector<std::string>> rows;
     for (const Step& step : contract.course->steps) {
         std::string operation = operationOf(step);
@@ -33,10 +38,18 @@ void renderSteps(Markdown& out, const Contract& contract) {
                                                                    std::string::npos) {
             operation.append(", within ").append(code(durationText(*step.withinMilliseconds)));
         }
-        rows.push_back({std::to_string(step.number), step.kind, operation,
-                        std::to_string(step.line)});
+        std::vector<std::string> row{std::to_string(step.number), step.kind, operation,
+                                     std::to_string(step.line)};
+        if (hasFork) {
+            row.insert(row.begin() + 2, step.lane ? std::to_string(*step.lane) : "");
+        }
+        rows.push_back(std::move(row));
     }
-    out.table({"Step", "Kind", "Operation", "Line"}, rows);
+    if (hasFork) {
+        out.table({"Step", "Kind", "Lane", "Operation", "Line"}, rows);
+    } else {
+        out.table({"Step", "Kind", "Operation", "Line"}, rows);
+    }
     if (rows.empty()) {
         out.paragraph("The course has no steps.");
     }

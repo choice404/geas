@@ -128,6 +128,10 @@ void lapsePledge(GeasContract* c, uint32_t i);
 // Every deadline that passed, earliest first, while the contract is live
 void termsTick(GeasContract* c);
 
+// Whether a deadline of the instance's terms has come due and not been
+// applied yet. Under the instance lock
+bool deadlineDue(GeasContract* c);
+
 // Eligibility, the lapse, and the retry wait of one pledge
 Status termsGate(GeasContract* c, uint32_t pidx);
 

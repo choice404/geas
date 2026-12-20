@@ -219,6 +219,7 @@ private:
     void lowerCourseSleep(const CourseStep& step, LCourseStep& lowered);
     void lowerCourseArms(const CourseStep& step, LCourseStep& lowered);
     void lowerCourseTogether(const CourseStep& step, LCourseStep& lowered);
+    void lowerCourseFork(const CourseStep& step, LCourseStep& lowered);
     std::vector<LExprId> lowerCourseArgs(std::uint32_t pledge, const std::vector<ExprId>& args);
     TyId slotType(CourseSlotId slot) const;
     LFault courseFault(std::string message) const;
@@ -228,6 +229,8 @@ private:
     IRLookup lookup_;
     const IRContract* contract_ = nullptr;
     const LoweredCourse* course_ = nullptr;
+    // Set while a lane of a fork lowers, where a fired ? ends the lane alone
+    bool isInLane_ = false;
     const IRAmends* amend_ = nullptr;
     std::vector<std::unordered_map<std::string, LocalId>> scopes_;
     TyId returnType_;

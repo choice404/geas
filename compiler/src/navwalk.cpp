@@ -149,6 +149,7 @@ void Builder::walkStmt(StmtId id) {
                            walkStmt(inner);
                        }
                    },
+                   [&](const LaneStmt& s) { walkLane(s); },
                    [](const auto&) {},
                },
                ast_.stmt(id));
@@ -169,6 +170,32 @@ void Builder::walkLet(const LetStmt& let) {
         signature.append(": ").append(type);
     }
     if (view_.text(name) == let.name) {
+        declareLocal(name, std::move(signature), keyword);
+    }
+}
+
+// A lane's block is a scope of its own; a bound lane's name lands in the
+// scope around the together once the block is walked, typed by the block's
+// final expression
+void Builder::walkLane(const LaneStmt& lane) {
+    walkBlock(lane.body);
+    if (!lane.name) {
+        return;
+    }
+    const int keyword = keywordBefore(view_, lane.lo, TokenKind::KwLet);
+    if (keyword < 0) {
+        return;
+    }
+    const int name = view_.kind(keyword + 1) == TokenKind::KwMut ? keyword + 2 : keyword + 1;
+    std::string signature = lane.isMutable ? "let mut " + *lane.name : "let " + *lane.name;
+    const std::vector<StmtId>& statements = ast_.block(lane.body).stmts;
+    const auto* last =
+        statements.empty() ? nullptr : std::get_if<ExprStmt>(&ast_.stmt(statements.back()));
+    const std::string type = last == nullptr ? std::string{"Unit"} : typeText(exprType(last->expr));
+    if (!type.empty()) {
+        signature.append(": ").append(type);
+    }
+    if (view_.text(name) == *lane.name) {
         declareLocal(name, std::move(signature), keyword);
     }
 }

@@ -143,7 +143,9 @@ std::string IRDumper::loweredHead(const LExprKind& kind) const {
             [](const LRecast&) { return std::string{"recast"}; },
             [this](const LPropagate& n) {
                 return joined("propagate fail tag ", decimal(n.failTag),
-                              n.endsCourse ? " ends course" : joined(" returns as ", typeText(n.returnAs)));
+                              n.endsLane     ? " ends lane"
+                              : n.endsCourse ? " ends course"
+                                             : joined(" returns as ", typeText(n.returnAs)));
             },
             [](const LLen& n) { return std::string{lenName(n.mode)}; },
             [](const LBytesConvert& n) { return joined("convert ", bytesOpName(n.op)); },

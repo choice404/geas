@@ -133,6 +133,7 @@ void AstDumper::renderStmt(StmtId id, int level) {
                    [&](const ExprStmt& s) { renderWrapped("Expr", s.expr, level); },
                    [&](const SleepStmt& s) { renderWrapped("Sleep", s.duration, level); },
                    [&](const TogetherStmt& s) { renderTogether(s, level); },
+                   [&](const LaneStmt& s) { renderLane(s, level); },
                },
                ast_.stmt(id));
 }
@@ -150,6 +151,25 @@ void AstDumper::renderTogether(const TogetherStmt& together, int level) {
     openStruct("Together");
     key(level + 1, "body");
     renderBlock(together.body, level + 1);
+    endField();
+    closeStruct(level);
+}
+
+// A lane spells its bound name, None when it binds nothing
+void AstDumper::renderLane(const LaneStmt& lane, int level) {
+    openStruct("Branch");
+    key(level + 1, "mutable");
+    boolean(lane.isMutable);
+    endField();
+    key(level + 1, "name");
+    if (lane.name) {
+        quoted(*lane.name);
+    } else {
+        write("None");
+    }
+    endField();
+    key(level + 1, "body");
+    renderBlock(lane.body, level + 1);
     endField();
     closeStruct(level);
 }

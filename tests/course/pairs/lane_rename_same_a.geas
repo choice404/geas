@@ -1,0 +1,14 @@
+contract Flow {
+    pledge first(value: Int) -> Option<Int>
+    pledge second(value: Int) -> Option<Int>
+    course {
+        together {
+            let total = branch {
+                let held = first(1)?
+                held + 1
+            }
+            second(2)?
+        }
+        first(total)?
+    }
+}

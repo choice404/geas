@@ -1,0 +1,21 @@
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    signal ready(n: Int)
+    course {
+        let mut more = true
+        while more {
+            more = false
+            together {
+                branch {
+                    value(1)?
+                    break
+                }
+                branch {
+                    other(1)?
+                    continue
+                }
+            }
+        }
+    }
+}

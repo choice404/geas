@@ -123,6 +123,7 @@ void IRDumper::dumpCourse(const IRContract& contract) {
     line(2, joined("course ", decimal(contract.course->lo), " ", decimal(contract.course->hi)));
     out_.append(CourseDumper{contract.course->lowered, ir_.types}.run(contract.name));
     dumpCourseOps(2, contract.course->ops);
+    dumpCourseLanes(2, contract.course->lanes);
 }
 
 std::string dumpShapes(const ModuleIR& ir) {

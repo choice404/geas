@@ -50,8 +50,24 @@ void dc_op_info(CourseWalk* w) {
     printf("info %d state %u step %u status %u due %" PRId64 " size %u | small %d %u %u %u | tiny %d",
            st, info.state, info.step, info.status, info.wait_due_ms, info.size, small_st,
            small.state, small.step, small.size, tiny_st);
-    printf(" | wait %" PRId64 " %d state %u step %u | contract %d amended %u\n", timeout, wait_st,
+    printf(" | wait %" PRId64 " %d state %u step %u | contract %d amended %u", timeout, wait_st,
            waited.state, waited.step, geas_contract_state(w->c), geas_contract_amended_from(w->c));
+    dc_print_lanes(w->c);
+    dc_op_lane_sizes(w);
+    printf("\n");
+}
+
+/* A lane read into a struct that holds the state alone, one too small for
+ * it, and a lane past any fork */
+void dc_op_lane_sizes(CourseWalk* w) {
+    GeasCourseLaneInfo small = { .size = 8, .step = 77, .status = 78 };
+    GeasCourseLaneInfo tiny = { .size = 4 };
+    GeasCourseLaneInfo past = { .size = sizeof(past) };
+    GeasStatus small_st = geas_course_lane_info(w->c, 0, &small);
+    GeasStatus tiny_st = geas_course_lane_info(w->c, 0, &tiny);
+    GeasStatus past_st = geas_course_lane_info(w->c, 9, &past);
+    printf(" | lane small %d %u %u %u %u tiny %d past %d", small_st, small.size, small.state,
+           small.step, small.status, tiny_st, past_st);
 }
 
 static void read_items(GeasContract* c, const CourseShape* s) {
@@ -198,7 +214,10 @@ void dc_op_inside(CourseWalk* w, int with_park) {
     static const int k_places[] = { DC_AT_SLEEP, DC_AT_SLEEP, DC_AT_SLEEP, DC_AT_BODY, DC_AT_BODY,
                                     DC_AT_REMEDY, DC_AT_STEP };
     int where = k_places[dc_below(7)];
-    int what = where == DC_AT_BODY ? k_body[dc_below(5)] : k_mild[dc_below(4)];
+    /* A course with a fork aims half its calls at a lane */
+    if (w->s->fork_at && dc_chance(50)) where = dc_chance(50) ? DC_AT_LANE : DC_AT_LANE_BODY;
+    int is_body = where == DC_AT_BODY || where == DC_AT_LANE_BODY;
+    int what = is_body ? k_body[dc_below(5)] : k_mild[dc_below(4)];
     if (with_park && dc_chance(55)) what = dc_chance(85) ? DC_DO_PARK : DC_DO_ARM;
     printf("inside arm %d do %d\n", where, what);
     if (where == DC_AT_SLEEP && dc_chance(50)) dc_script_fail_once();

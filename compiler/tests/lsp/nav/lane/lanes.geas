@@ -1,0 +1,30 @@
+// Lanes of a together: a plain branch, bound branches, and a single call
+// run side by side, each branch keeping its lets to itself
+contract Lanes {
+    pledge reserve(n: Int) -> Result<Int, Int>
+    pledge confirm(n: Int) -> Result<Int, Int>
+    pledge quote(n: Int) -> Option<Int>
+    pledge audit(n: Int) -> Option<Int>
+    pledge notify(n: Int) -> Option<Int>
+
+    course {
+        let order = 7
+        together {
+            branch {
+                let held = reserve(order)?
+                confirm(held)?
+            }
+            let total = branch {
+                let base = quote(order)?
+                base + order
+            }
+            let mut count = branch {
+                let seen = 1
+                audit(seen)?
+            }
+            notify(order)?
+        }
+        count = count + total
+        let stamp = now()
+    }
+}

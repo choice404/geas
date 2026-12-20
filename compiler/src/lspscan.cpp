@@ -189,6 +189,12 @@ FrameKind Walker::bodyBrace(const Frame& parent, int i, std::string& name) {
         name = "together";
         return FrameKind::Block;
     }
+    // A branch directly inside a together is a block with a scope of its own
+    const bool isInTogether = parent.kind == FrameKind::Block && parent.name == "together";
+    if (isInTogether && tokenText(scan_, i - 1) == word::branch) {
+        name = std::string{word::branch};
+        return FrameKind::Block;
+    }
     if (last == TokenKind::KwMatch) {
         return FrameKind::Match;
     }

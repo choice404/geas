@@ -24,6 +24,7 @@ std::string_view stepKindName(CourseStepKind kind) {
         case CourseStepKind::Sleep: return "sleep";
         case CourseStepKind::Select: return "select";
         case CourseStepKind::Together: return "together";
+        case CourseStepKind::Fork: return "fork";
     }
     return "call";
 }
@@ -34,6 +35,19 @@ void IRDumper::dumpCourseOps(int level, const std::vector<LCourseOp>& ops) {
     line(level, "lowered ops");
     for (const LCourseOp& op : ops) {
         dumpCourseOp(level + 1, op);
+    }
+}
+
+// Each lane's ops under its index and step range, listed only for a course
+// with a fork
+void IRDumper::dumpCourseLanes(int level, const std::vector<LCourseLane>& lanes) {
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        line(level, joined("lane ", decimal(static_cast<std::int64_t>(i)), " steps ",
+                           decimal(static_cast<std::int64_t>(lanes[i].firstStep)), "..",
+                           decimal(static_cast<std::int64_t>(lanes[i].lastStep))));
+        for (const LCourseOp& op : lanes[i].ops) {
+            dumpCourseOp(level + 1, op);
+        }
     }
 }
 
@@ -97,6 +111,9 @@ void IRDumper::dumpCourseStep(int level, const LCourseStep& step) {
     }
     if (step.duration) {
         dumpLowered(level + 1, *step.duration);
+    }
+    for (const LCourseLaneRef& lane : step.lanes) {
+        line(level + 1, joined("lane ", decimal(static_cast<std::int64_t>(lane.index))));
     }
     for (const LCourseArm& arm : step.arms) {
         line(level + 1, arm.isTimeout

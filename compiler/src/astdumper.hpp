@@ -122,6 +122,7 @@ private:
     void renderStmt(StmtId id, int level);
     void renderReturn(const ReturnStmt& returnStmt, int level);
     void renderTogether(const TogetherStmt& together, int level);
+    void renderLane(const LaneStmt& lane, int level);
     void renderLet(const LetStmt& let, int level);
     void renderIf(const IfStmt& ifStmt, int level);
     void renderWhile(const WhileStmt& whileStmt, int level);

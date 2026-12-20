@@ -1,0 +1,17 @@
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    signal ready(n: Int)
+    course {
+        let mut total = 0
+        let mut seen = [0]
+        together {
+            branch {
+                total = value(1)?
+            }
+            branch {
+                seen[0] = other(1)?
+            }
+        }
+    }
+}

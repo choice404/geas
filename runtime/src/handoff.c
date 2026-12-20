@@ -156,6 +156,9 @@ void geas_rt_break_last_row(GeasContract* c) {
 /* A failure goes to a release caller still inside its call and to nobody
  * else: a break never answers for a release */
 void geas_rt_release_carry(GeasContract* c) {
+    /* A lane of a fork inside its function keeps the release pending; the
+     * last lane to end carries it */
+    if (geas_rt_lanes_busy(c)) return;
     GeasStatus st = geas_rt_release_locked(c);
     if (st == GEAS_OK) return;
     if (__atomic_load_n(&c->release_callers, __ATOMIC_SEQ_CST)) {
@@ -175,9 +178,10 @@ static GeasStatus release_begin(GeasContract* c) {
         geas_rt_withdraw_cancel(c, CANCEL_RELEASE);
         return GEAS_ERR_STATE;
     }
-    /* Inside a body the heap is in use, and a delivery holds the instance;
-     * the fulfillment or the delivery carries the release out when it ends */
-    if (geas_rt_events_blocked(c) || f->in_thunk > 0) {
+    /* Inside a body or a lane the heap is in use, and a delivery holds the
+     * instance; the fulfillment, the last lane, or the delivery carries the
+     * release out when it ends */
+    if (geas_rt_events_blocked(c) || f->in_thunk > 0 || geas_rt_lanes_busy(c)) {
         f->release_pending = 1;
         return GEAS_OK;
     }

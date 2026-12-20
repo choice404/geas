@@ -278,14 +278,16 @@ Status decodeFrame(GeasContract* c, const GeasAmendDesc& a, RowIn& in, uint32_t 
     if (version <= 4 && img.frame.wait_due_ms < 0) return Status::Type;
     Status st = decodeSlots(c, in, nslots, img);
     if (st != Status::Ok) return st;
-    return decodeJoin(c, a, in, img);
+    st = decodeJoin(c, a, in, img);
+    if (st != Status::Ok || version < 6) return st;
+    return forkDecode(in.buf, in.len, in.off, img.frame.step, img.njoin, img.fork);
 }
 
 Status decodeHeader(RowIn& in, uint32_t& version, AmendImage& img) {
     const uint8_t* magic = in.take(4);
     if (!magic || memcmp(magic, "GFLW", 4) != 0) return Status::Type;
     version = in.u32();
-    if (in.isBad || version < 2 || version > 5) return Status::Type;
+    if (in.isBad || version < 2 || version > 6) return Status::Type;
     img.hasFlow = 1;
     img.signedMs = in.i64();
     img.termLapsed = in.u8();
@@ -329,6 +331,7 @@ void amendImageFree(AmendImage& img) {
     free(img.remedyErr);
     free(img.frame.slots);
     free(img.join);
+    free(img.fork.lanes);
     memset(static_cast<void*>(&img), 0, sizeof(img));
 }
 

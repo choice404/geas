@@ -1,0 +1,372 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0x1ecaf37bfc74ea7e
+    shape contract Flow;pledge reserve:(I)->R(I,I);pledge confirm:(I)->R(I,I);pledge quote:(I)->O(I);pledge notify:(I)->O(I);pledge audit:(I)->O(I);course;
+    course hash 0x3167df3f9a07d4cc
+    pledge row 0 reserve(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Flow_7reserve_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      abstract
+    pledge row 1 confirm(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Flow_7confirm_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      abstract
+    pledge row 2 quote(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5quote_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 3 notify(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_6notify_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 4 audit(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5audit_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    clause double(n: Int) -> Int
+      lowered
+        param %0 n
+        return
+          checked mul : Int
+            local %0 n : Int
+            int 2 : Int
+    members
+      audit pledge 4 loose
+      confirm pledge 1 loose
+      double clause 0 loose
+      notify pledge 3 loose
+      quote pledge 2 loose
+      reserve pledge 0 loose
+    requirements default
+      atom 0 reserve fulfilled sub -1 row 0
+      atom 1 confirm fulfilled sub -1 row 1
+      atom 2 quote fulfilled sub -1 row 2
+      atom 3 notify fulfilled sub -1 row 3
+      atom 4 audit fulfilled sub -1 row 4
+      atom 5 reserve broken sub -1 row 0
+      atom 6 confirm broken sub -1 row 1
+      atom 7 quote broken sub -1 row 2
+      atom 8 notify broken sub -1 row 3
+      atom 9 audit broken sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and
+      partial
+      break atom 5 atom 6 and atom 7 and atom 8 and atom 9 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 0]
+      node 2 GEAS_TY_OPTION [0]
+      node 3 GEAS_TY_LIST [0]
+      node 4 GEAS_TY_STRING []
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> 2
+      item [0] -> 2
+      item [0] -> 2
+      vows []
+      course slots [0, 3, 0, 1, 0, 0, 1, 0, 2, 0, 3, 0, 0, 4, 4, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0]
+    course 545 1450
+    Course "Flow" {
+        hash: 0x3167df3f9a07d4cc,
+        entry: 0,
+        slots: [
+            Slot(0) "order": Int (local),
+            Slot(1) "items": List<Int> (local),
+            Slot(2) "$hidden2": Int (temporary),
+            Slot(3) "$hidden3": Result<Int, Int> (temporary),
+            Slot(4) "held": Int (local),
+            Slot(5) "$hidden5": Int (temporary),
+            Slot(6) "$hidden6": Result<Int, Int> (temporary),
+            Slot(7) "$hidden7": Int (temporary),
+            Slot(8) "$hidden8": Option<Int> (temporary),
+            Slot(9) "sum": Int (local, mut),
+            Slot(10) "$hidden10": List<Int> (collection),
+            Slot(11) "$hidden11": Int (position),
+            Slot(12) "item": Int (local),
+            Slot(13) "$hidden13": String (temporary),
+            Slot(14) "label": String (local),
+            Slot(15) "$hidden15": Int (temporary),
+            Slot(16) "seen": Int (local, mut),
+            Slot(17) "$hidden17": Int (temporary),
+            Slot(18) "$hidden18": Option<Int> (temporary),
+            Slot(19) "$hidden19": Int (temporary),
+            Slot(20) "$hidden20": Int (temporary),
+            Slot(21) "$hidden21": Option<Int> (temporary),
+            Slot(22) "total": Int (local),
+            Slot(23) "count": Int (local, mut),
+            Slot(24) "stamp": Time (local),
+        ],
+        steps: [
+            Step 1 fork {
+                arguments: [],
+                result: None,
+                question: false,
+                Lane(0),
+                Lane(1),
+                Lane(2),
+                Lane(3),
+            },
+            Step 2 call {
+                pledge: 0,
+                arguments: [Slot(2)],
+                result: Slot(3),
+                question: true,
+            },
+            Step 3 call {
+                pledge: 1,
+                arguments: [Slot(5)],
+                result: Slot(6),
+                question: true,
+            },
+            Step 4 call {
+                pledge: 2,
+                arguments: [Slot(7)],
+                result: Slot(8),
+                question: true,
+            },
+            Step 5 call {
+                pledge: 4,
+                arguments: [Slot(17)],
+                result: Slot(18),
+                question: true,
+            },
+            Step 6 call {
+                pledge: 3,
+                arguments: [Slot(20)],
+                result: Slot(21),
+                question: true,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Int(7),
+            Store Slot(1) = List([Int(1), Int(2), Int(3)]),
+            Resume 1,
+            Store Slot(22) = Slot(15),
+            Store Slot(23) = Slot(19),
+            CheckTarget Slot(23) (insert: true),
+            Assign Slot(23) = Add(Slot(23), Slot(22)),
+            Store Slot(24) = Call(Ident("now"), []),
+            Return,
+        ],
+        lanes: [
+            Lane 0 {
+                steps: 2..3,
+                value: None,
+                statements: [
+                    Store Slot(2) = Slot(0),
+                    Resume 2,
+                    Store Slot(4) = Question(Slot(3)),
+                    Store Slot(5) = Slot(4),
+                    Resume 3,
+                    Evaluate Question(Slot(6)),
+                    Return,
+                ],
+            },
+            Lane 1 {
+                steps: 4..4,
+                value: Slot(15),
+                statements: [
+                    Store Slot(7) = Slot(0),
+                    Resume 4,
+                    Store Slot(9) = Question(Slot(8)),
+                    Store Slot(10) = Slot(1),
+                    Store Slot(11) = Int(0),
+                    Label(0):
+                    ForNext(collection: Slot(10), position: Slot(11), variable: Slot(12), body: Label(1), done: Label(2)),
+                    Label(1):
+                    Branch Gt(Slot(12), Int(2)) ? Label(3) : Label(4),
+                    Label(3):
+                    Jump Label(2),
+                    Jump Label(5),
+                    Label(4):
+                    Label(5):
+                    CheckTarget Slot(9) (insert: true),
+                    Assign Slot(9) = Add(Slot(9), Call(Ident("double"), [Slot(12)])),
+                    Jump Label(0),
+                    Label(2):
+                    Match Slot(9) {
+                        Int(0) -> Label(7) [],
+                        _ -> Label(8) [],
+                    },
+                    Label(7):
+                    Store Slot(13) = Str("none"),
+                    Jump Label(6),
+                    Label(8):
+                    Store Slot(13) = Str("some"),
+                    Jump Label(6),
+                    Label(6):
+                    Store Slot(14) = Slot(13),
+                    Store Slot(15) = Slot(9),
+                    Return,
+                ],
+            },
+            Lane 2 {
+                steps: 5..5,
+                value: Slot(19),
+                statements: [
+                    Store Slot(16) = Int(0),
+                    Label(9):
+                    Branch Lt(Slot(16), Int(2)) ? Label(10) : Label(11),
+                    Label(10):
+                    CheckTarget Slot(16) (insert: true),
+                    Assign Slot(16) = Add(Slot(16), Int(1)),
+                    Jump Label(9),
+                    Label(11):
+                    Store Slot(17) = Slot(16),
+                    Resume 5,
+                    Store Slot(19) = Question(Slot(18)),
+                    Return,
+                ],
+            },
+            Lane 3 {
+                steps: 6..6,
+                value: None,
+                statements: [
+                    Store Slot(20) = Slot(0),
+                    Resume 6,
+                    Evaluate Question(Slot(21)),
+                    Return,
+                ],
+            },
+        ],
+    },
+    lowered ops
+      store s0
+        int 7 : Int
+      store s1
+        deep copy : List<Int>
+          list new tag Int : List<Int>
+            int 1 : Int
+            int 2 : Int
+            int 3 : Int
+      step 1 fork
+        lane 0
+        lane 1
+        lane 2
+        lane 3
+      store s22
+        slot 15 : Int
+      store s23
+        slot 19 : Int
+      check place
+      assign
+        place slot 23 : Int
+        checked add : Int
+          slot 23 : Int
+          slot 22 : Int
+      store s24
+        now : Time
+      return
+    lane 0 steps 2..3
+      store s2
+        slot 0 : Int
+      step 2 call reserve into s3
+        call row 0 into s3
+          slot 2 : Int
+      store s4
+        propagate fail tag 1 ends lane : Int
+          slot 3 : Result<Int, Int>
+      store s5
+        slot 4 : Int
+      step 3 call confirm into s6
+        call row 1 into s6
+          slot 5 : Int
+      eval
+        propagate fail tag 1 ends lane : Int
+          slot 6 : Result<Int, Int>
+      return
+    lane 1 steps 4..4
+      store s7
+        slot 0 : Int
+      step 4 call quote into s8
+        call row 2 into s8
+          slot 7 : Int
+      store s9
+        propagate fail tag 0 ends lane : Int
+          slot 8 : Option<Int>
+      store s10
+        deep copy : List<Int>
+          slot 1 : List<Int>
+      store s11
+        int 0 : Int
+      label L0
+      for next list s10 at s11 into s12 body L1 done L2
+      label L1
+      branch L3 else L4
+        compare gt on Int : Bool
+          slot 12 : Int
+          int 2 : Int
+      label L3
+      jump L2
+      jump L5
+      label L4
+      label L5
+      check place
+      assign
+        place slot 9 : Int
+        checked add : Int
+          slot 9 : Int
+          clause call double : Int
+            slot 12 : Int
+      jump L0
+      label L2
+      dispatch match
+        slot 9 : Int
+        arm to L7
+          test equal scalar v0 on Int
+            int 0 : Int
+        arm to L8
+          always
+      label L7
+      store s13
+        string "none" : String
+      jump L6
+      label L8
+      store s13
+        string "some" : String
+      jump L6
+      label L6
+      store s14
+        slot 13 : String
+      store s15
+        slot 9 : Int
+      return
+    lane 2 steps 5..5
+      store s16
+        int 0 : Int
+      label L9
+      branch L10 else L11
+        compare lt on Int : Bool
+          slot 16 : Int
+          int 2 : Int
+      label L10
+      check place
+      assign
+        place slot 16 : Int
+        checked add : Int
+          slot 16 : Int
+          int 1 : Int
+      jump L9
+      label L11
+      store s17
+        slot 16 : Int
+      step 5 call audit into s18
+        call row 4 into s18
+          slot 17 : Int
+      store s19
+        propagate fail tag 0 ends lane : Int
+          slot 18 : Option<Int>
+      return
+    lane 3 steps 6..6
+      store s20
+        slot 0 : Int
+      step 6 call notify into s21
+        call row 3 into s21
+          slot 20 : Int
+      eval
+        propagate fail tag 0 ends lane : Int
+          slot 21 : Option<Int>
+      return

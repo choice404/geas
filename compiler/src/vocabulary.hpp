@@ -29,6 +29,9 @@ inline constexpr std::string_view on = "on";
 inline constexpr std::string_view as = "as";
 inline constexpr std::string_view timeout = "timeout";
 
+// A lane of a together
+inline constexpr std::string_view branch = "branch";
+
 // Amends items, the parked version, and the latch states
 inline constexpr std::string_view rename = "rename";
 inline constexpr std::string_view retire = "retire";

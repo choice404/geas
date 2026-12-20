@@ -16,7 +16,7 @@ namespace geas {
 namespace {
 
 constexpr std::array slotNames = {"local", "temporary", "collection", "position", "choice", "payload"};
-constexpr std::array stepNames = {"call", "await", "sleep", "select", "together"};
+constexpr std::array stepNames = {"call", "await", "sleep", "select", "together", "fork"};
 constexpr std::size_t indentationWidth = 4;
 
 std::string slotText(CourseSlotId slot) {
@@ -34,7 +34,7 @@ std::string boolText(bool isTrue) {
 }  // namespace
 
 void CourseDumper::line(int level, const std::string& text) {
-    output_.append(static_cast<std::size_t>(level) * indentationWidth, ' ');
+    output_.append(static_cast<std::size_t>(level + depth_) * indentationWidth, ' ');
     output_ += text + "\n";
 }
 
@@ -99,6 +99,22 @@ void CourseDumper::renderStep(const CourseStep& step) {
     for (const CourseCall& call : step.calls) {
         renderCall(call);
     }
+    for (const std::uint32_t lane : step.lanes) {
+        line(4, "Lane(" + std::to_string(lane) + "),");
+    }
+    line(3, "},");
+}
+
+// A lane's step range and its own statements, one level in from the course's
+void CourseDumper::renderLane(std::size_t index, const CourseLane& lane) {
+    line(3, "Lane " + std::to_string(index) + " {");
+    line(4, "steps: " + std::to_string(lane.firstStep) + ".." + std::to_string(lane.lastStep) + ",");
+    line(4, "value: " + slotText(lane.value) + ",");
+    line(4, "statements: [");
+    depth_ += 2;
+    for (const CourseInstruction& instruction : lane.instructions) { renderInstruction(instruction); }
+    depth_ -= 2;
+    line(4, "],");
     line(3, "},");
 }
 
@@ -178,6 +194,13 @@ void CourseDumper::renderBody() {
     line(2, "],");
     line(2, "statements: [");
     for (const CourseInstruction& instruction : course_.instructions) { renderInstruction(instruction); }
+    line(2, "],");
+    // Only a course with a fork lists lanes, so every other course reads as before
+    if (course_.lanes.empty()) {
+        return;
+    }
+    line(2, "lanes: [");
+    for (std::size_t i = 0; i < course_.lanes.size(); ++i) { renderLane(i, course_.lanes[i]); }
     line(2, "],");
 }
 

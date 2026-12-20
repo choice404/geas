@@ -1,0 +1,31 @@
+// A together calls the pledges of the contract's subcontracts by bare
+// name the way it calls its own, a single call each, the pledges of a
+// transactional subcontract among them
+contract Shop {
+    vow dsn: String = "file:shop.db"
+
+    schema Orders {
+        id: Int
+        total: Float
+    }
+
+    subcontract Stock {
+        pledge hold(id: Int) -> Result<Int, ShopError>
+    }
+
+    subcontract Pay transactional {
+        pledge charge(id: Int) -> Result<Unit, ShopError>
+        pledge settle(id: Int) -> Result<Unit, ShopError>
+    }
+
+    course {
+        together {
+            let held = hold(1)?
+            charge(1)?
+            settle(1)?
+        }
+        let next = held + 1
+    }
+}
+
+ShopError is either Missing or Declined

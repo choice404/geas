@@ -89,6 +89,7 @@ add_executable(geas
     src/parseprimary.cpp
     src/parsematch.cpp
     src/parsestmt.cpp
+    src/parselane.cpp
     src/astdumper.cpp
     src/astdump.cpp
     src/astdumpmember.cpp
@@ -115,9 +116,11 @@ add_executable(geas
     src/checkstore.cpp
     src/checkmatch.cpp
     src/checkcourse.cpp
+    src/checklane.cpp
     src/course.cpp
     src/courseexpr.cpp
     src/coursestmt.cpp
+    src/courselane.cpp
     src/coursedump.cpp
     src/checkterms.cpp
     src/checkworkflow.cpp
@@ -185,6 +188,7 @@ add_executable(geas
     src/smallest.cpp
     src/typedump.cpp
     src/emitcoursestep.cpp
+    src/emitcourselane.cpp
     src/emitcoursematch.cpp
     src/emitheader.cpp
     src/emitbin.cpp

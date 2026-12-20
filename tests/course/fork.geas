@@ -1,0 +1,32 @@
+contract Flow {
+    pledge first(value: Int) -> Option<Int>
+    pledge third(value: Int) -> Result<Int, Int>
+    subcontract Second {
+        signal ready(value: Int)
+        pledge second(value: Int) -> Option<Int>
+    }
+    clause argument() -> Int { return 2 }
+    course {
+        let base = argument()
+        together {
+            branch {
+                let held = first(base)?
+                if held > 1 {
+                    third(held)?
+                }
+            }
+            let right = branch {
+                let mut sum = 0
+                for item in [1, 2] {
+                    sum = sum + item
+                }
+                second(sum)?
+            }
+            let later = branch {
+                now()
+            }
+        }
+        await ready
+        first(right)?
+    }
+}

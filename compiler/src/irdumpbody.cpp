@@ -133,6 +133,13 @@ void IRDumper::dumpStmt(int level, StmtId id) {
                 line(level, "together");
                 dumpBlock(level + 1, together.body);
             },
+            [&](const LaneStmt& lane) {
+                const std::string binding =
+                    lane.name ? joined("let ", lane.isMutable ? "mut " : "", *lane.name, " = ")
+                              : std::string{};
+                line(level, joined(binding, "branch"));
+                dumpBlock(level + 1, lane.body);
+            },
         },
         ir_.bodies.stmt(id));
 }

@@ -25,7 +25,7 @@
 // geas_course_wait, read the published block under the course's own leaf
 // mutex. Files: course.cpp the run and the hooks, courseops.cpp the waits,
 // coursehost.cpp the host surface and the checkpoint, coursejoin.cpp the
-// together
+// together, courselane.cpp the lanes of a fork
 #pragma once
 
 #include <geas/geas.h>
@@ -44,7 +44,10 @@ enum : uint8_t {
     CourseNodeNone = 0,
     CourseNodeEntry = 1,
     CourseNodeJoin = 2,
+    CourseNodeLane = 3,
 };
+
+struct Lane;
 
 // Where one call of a together stands. Idle has not been handed to the
 // pool, a call a park row brought back without its outcome reads Idle too
@@ -86,6 +89,14 @@ struct JoinCall {
 // released; they are inside inThunk like any body, and the course's own
 // check for a caller inside a body subtracts them.
 //
+// The fork in flight, at most one, the lanes of a together with branches:
+// fork holds its forkN lanes for the step forkStep. forkInflight counts
+// lanes on the pool or on a worker and forkRunning the lanes inside their
+// function, a lane whose body runs with the lock released among them.
+// isForkRestored marks lanes a park row brought back, whose functions the
+// next poll supplies. The fork is written under the instance lock and mu
+// both, so geas_course_lane_info reads it under mu alone.
+//
 // pub is what the readers see, under mu, a leaf: the state, the step, the
 // status, and the deadline. settling counts runs whose events are still
 // being delivered, readers the host calls inside geas_course_info or
@@ -110,6 +121,13 @@ struct Course {
     uint32_t joinDone;
     uint32_t joinInflight;
     uint32_t joinUnlocked;
+
+    Lane* fork;
+    uint32_t forkStep;
+    uint32_t forkN;
+    uint32_t forkInflight;
+    uint32_t forkRunning;
+    uint8_t isForkRestored;
 
     Mutex mu;
     CondVar cv;
@@ -140,7 +158,7 @@ void courseUnrelease(GeasContract* c);
 void courseReclaimed(GeasContract* c);
 // An entry that found another thread delivering is queued again
 void courseRedrive(GeasContract* c);
-// The pool's entry for a course node, an entry or a together call
+// The pool's entry for a course node, an entry, a together call, or a lane
 void courseTask(GeasFuture* node);
 void courseFree(GeasContract* c);
 
@@ -154,8 +172,11 @@ bool courseRunningHere(const GeasContract* c);
 bool courseLevelHere(const GeasContract* c);
 
 // The course of c when the caller is its own function on the thread
-// running it and f its frame, nullptr for any other caller
+// running it with f its frame, or a lane of its fork on the lane's worker
+// with the lane's frame; nullptr for any other caller. courseMainOf answers
+// the course function alone, for the operations a lane never runs
 Course* courseOf(GeasContract* c, GeasCourseFrame* f);
+Course* courseMainOf(GeasContract* c, GeasCourseFrame* f);
 
 // What every operation does first: another thread's delivery waited out,
 // the tick, a held autopark failure, then the cut

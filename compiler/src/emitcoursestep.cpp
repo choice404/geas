@@ -38,6 +38,7 @@ void CEmitter::genCourseResume(const LCourseStep& step) {
         case CourseStepKind::Sleep: genCourseSleep(step); break;
         case CourseStepKind::Select: genCourseSelect(step); break;
         case CourseStepKind::Together: genCourseTogether(step); break;
+        case CourseStepKind::Fork: genCourseFork(step); break;
     }
     closeCourseBlock();
 }

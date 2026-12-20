@@ -2,6 +2,7 @@
 // calls into courseops.hpp, mapping the status back
 #include <geas/geas.h>
 
+#include "courselane.hpp"
 #include "courseops.hpp"
 #include "status.hpp"
 
@@ -61,4 +62,17 @@ GEAS_EXPORT GeasStatus geas_course_info(GeasContract* c, GeasCourseInfo* out) {
 GEAS_EXPORT GeasStatus geas_course_wait(GeasContract* c, int64_t timeout_ms, GeasCourseInfo* out) {
     if (!c || !out || !courseInfoFits(out)) return GEAS_ERR_TYPE;
     return toC(courseWait(c, timeout_ms, out));
+}
+
+GEAS_EXPORT GeasStatus geas_course_fork(void* ctx, GeasCourseFrame* f, const GeasCourseLane* lanes,
+                                        size_t nlanes, uint32_t* ready, uint32_t* fired) {
+    if (!ctx || !f || !ready || !fired) return GEAS_ERR_TYPE;
+    auto* c = static_cast<GeasContract*>(ctx);
+    return toC(courseFork(c, f, lanes, nlanes, ready, fired));
+}
+
+GEAS_EXPORT GeasStatus geas_course_lane_info(GeasContract* c, uint32_t lane,
+                                             GeasCourseLaneInfo* out) {
+    if (!c || !out || !laneInfoFits(out)) return GEAS_ERR_TYPE;
+    return toC(laneInfo(c, lane, out));
 }

@@ -1,0 +1,128 @@
+Courses [
+    Course "Flow" {
+        hash: 0x2dc82066e1fd735b,
+        entry: 0,
+        slots: [
+            Slot(0) "base": Int (local),
+            Slot(1) "$hidden1": Int (temporary),
+            Slot(2) "$hidden2": Option<Int> (temporary),
+            Slot(3) "held": Int (local),
+            Slot(4) "$hidden4": Int (temporary),
+            Slot(5) "$hidden5": Result<Int, Int> (temporary),
+            Slot(6) "sum": Int (local, mut),
+            Slot(7) "$hidden7": List<Int> (collection),
+            Slot(8) "$hidden8": Int (position),
+            Slot(9) "item": Int (local),
+            Slot(10) "$hidden10": Int (temporary),
+            Slot(11) "$hidden11": Option<Int> (temporary),
+            Slot(12) "$hidden12": Int (temporary),
+            Slot(13) "$hidden13": Time (temporary),
+            Slot(14) "right": Int (local),
+            Slot(15) "later": Time (local),
+            Slot(16) "$hidden16": Int (temporary),
+            Slot(17) "$hidden17": Int (temporary),
+            Slot(18) "$hidden18": Option<Int> (temporary),
+        ],
+        steps: [
+            Step 1 fork {
+                arguments: [],
+                result: None,
+                question: false,
+                Lane(0),
+                Lane(1),
+                Lane(2),
+            },
+            Step 2 call {
+                pledge: 0,
+                arguments: [Slot(1)],
+                result: Slot(2),
+                question: true,
+            },
+            Step 3 call {
+                pledge: 1,
+                arguments: [Slot(4)],
+                result: Slot(5),
+                question: true,
+            },
+            Step 4 call {
+                pledge: 2,
+                arguments: [Slot(10)],
+                result: Slot(11),
+                question: true,
+            },
+            Step 5 await {
+                signal: 3,
+                arguments: [],
+                result: Slot(16),
+                question: false,
+                within: None,
+            },
+            Step 6 call {
+                pledge: 0,
+                arguments: [Slot(17)],
+                result: Slot(18),
+                question: true,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Call(Ident("argument"), []),
+            Resume 1,
+            Store Slot(14) = Slot(12),
+            Store Slot(15) = Slot(13),
+            Resume 5,
+            Evaluate Slot(16),
+            Store Slot(17) = Slot(14),
+            Resume 6,
+            Evaluate Question(Slot(18)),
+            Return,
+        ],
+        lanes: [
+            Lane 0 {
+                steps: 2..3,
+                value: None,
+                statements: [
+                    Store Slot(1) = Slot(0),
+                    Resume 2,
+                    Store Slot(3) = Question(Slot(2)),
+                    Branch Gt(Slot(3), Int(1)) ? Label(0) : Label(1),
+                    Label(0):
+                    Store Slot(4) = Slot(3),
+                    Resume 3,
+                    Evaluate Question(Slot(5)),
+                    Jump Label(2),
+                    Label(1):
+                    Label(2):
+                    Return,
+                ],
+            },
+            Lane 1 {
+                steps: 4..4,
+                value: Slot(12),
+                statements: [
+                    Store Slot(6) = Int(0),
+                    Store Slot(7) = List([Int(1), Int(2)]),
+                    Store Slot(8) = Int(0),
+                    Label(3):
+                    ForNext(collection: Slot(7), position: Slot(8), variable: Slot(9), body: Label(4), done: Label(5)),
+                    Label(4):
+                    CheckTarget Slot(6) (insert: true),
+                    Assign Slot(6) = Add(Slot(6), Slot(9)),
+                    Jump Label(3),
+                    Label(5):
+                    Store Slot(10) = Slot(6),
+                    Resume 4,
+                    Store Slot(12) = Question(Slot(11)),
+                    Return,
+                ],
+            },
+            Lane 2 {
+                steps: 0..0,
+                value: Slot(13),
+                statements: [
+                    Store Slot(13) = Call(Ident("now"), []),
+                    Return,
+                ],
+            },
+        ],
+    },
+]

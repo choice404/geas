@@ -217,6 +217,10 @@
           "match": "\\btimeout\\b(?=\\s+[0-9])"
         },
         {
+          "name": "keyword.control.course.geas",
+          "match": "\\bbranch\\b(?=\\s*\\{)"
+        },
+        {
           "match": "^\\s*(rename|retire|restart)\\b",
           "captures": {
             "1": {

@@ -13,7 +13,9 @@
 # engine, version 2 taking version 1's rows through its amends block, the
 # four texts of one seed the same bytes again. Last, one contract with a
 # course parked by the C engine is resumed and claimed under each engine,
-# the two texts compared, the row in the store afterwards.
+# the two texts compared, the row in the store afterwards, and one contract
+# whose course forks is parked mid fork under each engine, taken back under
+# each, and its malformed version 6 rows held to the same refusals by both.
 #
 #   tests/engine/cross_flow.sh HOST C_DIR CXX_DIR WORK CASES SEEDS WALK_CASES
 set -eu
@@ -153,6 +155,32 @@ course_check() {
     same "$work/course.c.txt" "$work/course.cxx.txt"
 }
 
+# The fork contract parked mid fork under each engine, the two texts and
+# rows the same bytes; every parked store then taken, and its malformed
+# version 6 rows taken, under each engine, the texts of one kind the same
+fork_check() {
+    for engine in c cxx; do
+        run $engine fork-park "$work/fork.$engine.db" > "$work/fork.park.$engine.txt" ||
+            fail "fork park under $engine"
+    done
+    same "$work/fork.park.c.txt" "$work/fork.park.cxx.txt"
+    for parked in c cxx; do
+        for engine in c cxx; do
+            for mode in take rows; do
+                cp "$work/fork.$parked.db" "$work/fork.$mode.$parked.$engine.db"
+                run $engine fork-$mode "$work/fork.$mode.$parked.$engine.db" \
+                    > "$work/fork.$mode.$parked.$engine.txt" || fail "fork $mode of $parked under $engine"
+            done
+        done
+    done
+    for parked in c cxx; do
+        for engine in c cxx; do
+            same "$work/fork.take.c.c.txt" "$work/fork.take.$parked.$engine.txt"
+            same "$work/fork.rows.c.c.txt" "$work/fork.rows.$parked.$engine.txt"
+        done
+    done
+}
+
 [ -n "$work" ] || fail "no work directory"
 rm -rf "$work"
 mkdir -p "$work"
@@ -167,6 +195,7 @@ for pid in $seed_pids; do
     wait $pid || fail "a seed failed"
 done
 course_check
+fork_check
 
 count() {
     pattern=$1
@@ -205,3 +234,11 @@ echo "[engine-cross] amend: $(count '^case' "$work"/*/amend.park.c.txt) walks pa
     "$(count '^  vows_fn' "$work"/*/amend.resume.*.txt) vows_fn calls," \
     "$(count '^  step ' "$work"/*/amend.resume.*.txt) course steps"
 echo "[engine-cross] one course row resumed and claimed alike under both engines"
+echo "[engine-cross] fork: $(count '^scenario' "$work"/fork.park.c.txt) scenarios parked under each engine," \
+    "$(sed -n '/^done$/,$p' "$work"/fork.park.c.txt | grep -c 'blob v6$') rows of version 6 and" \
+    "$(sed -n '/^done$/,$p' "$work"/fork.park.c.txt | grep -c 'blob v5$') of version 5 left;" \
+    "$(count '^variant' "$work"/fork.rows.c.c.txt) malformed or edge rows," \
+    "$(count '^ resume [1-9]' "$work"/fork.rows.c.c.txt) refused at resume," \
+    "$(count '^  course fork: [1-9]' "$work"/fork.rows.c.c.txt) refused at the fork's poll;" \
+    "$(count '^  step [0-9]* fork' "$work"/*/courses.resume.c.c.txt "$work"/*/amend.resume.c.c.txt) fork polls" \
+    "and $(count ' blob v6$' "$work"/*/courses.park.c.txt "$work"/*/amend.park.c.txt) version 6 rows in the course walks"

@@ -108,10 +108,21 @@ static void null_probes(void) {
            geas_course_select(NULL, &frame, NULL, 0, &ready, &chosen, &out),
            geas_course_together(NULL, &frame, NULL, 0, &ready, &out),
            (long long)geas_course_now(NULL), geas_contract_amended_from(NULL));
-    printf("no course %d %d state %u | host %d %d\n", geas_course_info(g_first.drain, &info),
+    GeasCourseLane lane = { NULL, 0, 0 };
+    GeasCourseLaneInfo lane_info = { .size = sizeof(lane_info) };
+    uint32_t fired = 0;
+    printf("null fork %d %d %d %d | lane info %d %d %d\n",
+           geas_course_fork(NULL, &frame, &lane, 1, &ready, &fired),
+           geas_course_fork(g_first.drain, NULL, &lane, 1, &ready, &fired),
+           geas_course_fork(g_first.drain, &frame, &lane, 1, NULL, &fired),
+           geas_course_fork(g_first.drain, &frame, &lane, 1, &ready, NULL),
+           geas_course_lane_info(NULL, 0, &lane_info), geas_course_lane_info(g_first.drain, 0, NULL),
+           geas_course_lane_info(g_first.drain, 0, &lane_info));
+    printf("no course %d %d state %u | host %d %d %d\n", geas_course_info(g_first.drain, &info),
            geas_course_wait(g_first.drain, -1, &info), info.state,
            geas_course_sleep(g_first.drain, &frame, 1, &ready),
-           geas_course_checkpoint(g_first.drain, &frame));
+           geas_course_checkpoint(g_first.drain, &frame),
+           geas_course_fork(g_first.drain, &frame, &lane, 1, &ready, &fired));
 }
 
 /* Every shape of the run is drawn before either runtime registers one, so

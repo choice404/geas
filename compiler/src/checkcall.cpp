@@ -199,6 +199,7 @@ std::optional<TyId> Checker::callMemberName(const Expr& expr, const CallExpr& ca
             const CallableSig& sig = pledgeSig(*pledge);
             checkArgs(sig.params, call, expr, "pledge", name);
             markUse(expr, ExprUse::CoursePledgeCall);
+            noteLanePledge(expr, name, *pledge);
             return sig.ret;
         }
     }

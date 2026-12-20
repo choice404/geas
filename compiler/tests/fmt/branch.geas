@@ -1,0 +1,27 @@
+// The branches of a together: a branch block, a bound branch, a mutable
+// one, a single call beside them, comments inside, and a branch on one line
+contract Fulfil {
+    pledge reserve(n: Int) -> Result<Int, String>
+    pledge confirm(n: Int) -> Result<Int, String>
+    pledge quote(n: Int) -> Result<Int, String>
+    pledge notify(n: Int) -> Result<Unit, String>
+    pledge audit(n: Int) -> Result<Int, String>
+
+    course{
+        let order=7
+        together{
+            branch{
+                // Hold the stock first
+                let held=reserve( order )?
+                confirm( held )?
+            }
+            let   total =   branch   {
+                let q=quote(order)?
+                q*2
+            }
+            let mut   seen=branch{ audit( order )? }
+            notify( order )?
+        }
+        seen=seen+total
+    }
+}

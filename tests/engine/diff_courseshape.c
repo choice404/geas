@@ -5,7 +5,10 @@
  * without a question mark, togethers of two or three calls, selects over
  * signal and timeout arms, sleeps, awaits with and without a within, loops
  * back to an earlier step, a read of the clock, a stop on a status or on an
- * answer no course gives, and a call the runtime refuses outright */
+ * answer no course gives, a call the runtime refuses outright, and in
+ * about half the courses one fork of two or three lanes, each of up to two
+ * steps that call, read the clock, stop, or try an operation a lane is
+ * refused */
 #include "diff_course.h"
 
 #include <stdio.h>
@@ -242,17 +245,77 @@ static void gen_step(CourseStep* st, Pool* p, uint32_t k) {
         st->status = k_stops[dc_below(4)];
     } else if (k > 0) {
         st->kind = DC_FAULT;
-        st->item = dc_below(8);
+        st->item = dc_below(9);
         st->parts[0] = p->pledges[0];
     } else {
         gen_wait(st, p, 1);
     }
 }
 
+/* A step inside a lane: a call, a now, a stop, or an operation a lane is
+ * refused */
+static void gen_lane_step(CourseStep* st, Pool* p) {
+    static const uint32_t k_stops[] = { 0, GEAS_ERR_STATE, GEAS_ERR_TYPE, GEAS_ERR_NAME };
+    uint32_t pick = dc_below(100);
+    memset(st, 0, sizeof(*st));
+    if (pick < 64) {
+        st->kind = DC_CALL;
+        st->item = next_pledge(p);
+        st->is_question = dc_chance(45);
+    } else if (pick < 76) {
+        st->kind = DC_NOW;
+    } else if (pick < 84) {
+        st->kind = DC_HALT;
+        st->status = k_stops[dc_below(4)];
+    } else {
+        st->kind = DC_FAULT;
+        st->item = dc_below(8);
+        st->parts[0] = p->nsignals ? p->signals[0] : p->pledges[0];
+    }
+}
+
+/* The fork at step k, two or three lanes of up to two steps each in the
+ * steps that follow; answers how many steps the lanes take */
+static uint32_t gen_fork(CourseShape* s, Pool* p, uint32_t k) {
+    CourseStep* st = &s->steps[k];
+    memset(st, 0, sizeof(*st));
+    st->kind = DC_FORK;
+    st->nparts = (uint8_t)(2 + dc_below(2));
+    uint32_t room = s->nsteps - k - 1;
+    uint32_t taken = 0;
+    for (uint32_t j = 0; j < st->nparts; j++) {
+        uint32_t len = dc_below((room - taken < 2 ? room - taken : 2) + 1);
+        st->parts[j] = len;
+        for (uint32_t i = 0; i < len; i++) {
+            uint32_t g = k + 1 + taken + i;
+            gen_lane_step(&s->steps[g], p);
+            s->lane_of[g] = (uint8_t)(j + 1);
+        }
+        taken += len;
+    }
+    s->fork_at = k + 1;
+    return taken;
+}
+
+/* A loop never lands inside a lane: one aimed there goes back to the fork */
+static void aim_loop(CourseShape* s, CourseStep* st) {
+    if (st->kind == DC_LOOP && s->lane_of[st->target]) st->target = s->fork_at - 1;
+}
+
 void dc_gen_course(CourseShape* s, uint64_t hash) {
     Pool p = pool_of(s);
     s->nsteps = 2 + dc_below(DC_STEPS - 1);
-    for (uint32_t k = 0; k < s->nsteps; k++) gen_step(&s->steps[k], &p, k);
+    s->fork_at = 0;
+    memset(s->lane_of, 0, sizeof(s->lane_of));
+    uint32_t fork_at = dc_chance(45) ? dc_below(s->nsteps - 1) : DC_STEPS;
+    for (uint32_t k = 0; k < s->nsteps; k++) {
+        if (k == fork_at) {
+            k += gen_fork(s, &p, k);
+            continue;
+        }
+        gen_step(&s->steps[k], &p, k);
+        aim_loop(s, &s->steps[k]);
+    }
     s->desc.course_fn = dc_bind_course(s);
     s->desc.course_nslots = s->nsteps * DC_STEP_SLOTS;
     s->desc.course_hash = hash;
@@ -287,8 +350,14 @@ void dc_gen_shape(CourseShape* s, const char* prefix, uint32_t k, int has_course
 
 static void print_step(const CourseStep* st) {
     static const char* const k_kinds[DC_STEP_KINDS] = { "call", "together", "select", "sleep",
-                                                        "await", "loop", "now", "halt", "fault" };
+                                                        "await", "loop", "now", "halt", "fault",
+                                                        "fork" };
     printf(" %s", k_kinds[st->kind]);
+    if (st->kind == DC_FORK) {
+        for (uint32_t j = 0; j < st->nparts; j++) printf("%c%u", j ? ',' : '(', st->parts[j]);
+        printf(")");
+        return;
+    }
     if (st->kind == DC_CALL) printf("(%u%s)", st->item, st->is_question ? "?" : "");
     if (st->kind == DC_AWAIT) printf("(%u,%d,%lld)", st->item, st->has_within, (long long)st->ms);
     if (st->kind == DC_SLEEP) printf("(%lld)", (long long)st->ms);
@@ -312,6 +381,9 @@ void dc_register(GeasRuntime* rt, CourseShape* s) {
            (unsigned long long)d->term_ms, d->namends, st);
     if (!d->course_fn) return;
     printf("course %s hash %llx:", s->name, (unsigned long long)d->course_hash);
-    for (uint32_t k = 0; k < s->nsteps; k++) print_step(&s->steps[k]);
+    for (uint32_t k = 0; k < s->nsteps; k++) {
+        if (s->lane_of[k]) printf(" L%u", s->lane_of[k] - 1);
+        print_step(&s->steps[k]);
+    }
     printf("\n");
 }

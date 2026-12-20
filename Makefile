@@ -74,6 +74,7 @@ RT_UNITS := runtime/src/runtime.c runtime/src/wire.c runtime/src/store.c \
     runtime/src/events.c runtime/src/terms.c runtime/src/remedy.c runtime/src/signal.c \
     runtime/src/flowpark.c runtime/src/attrs.c runtime/src/bytes.c runtime/src/process.c \
     runtime/src/course.c runtime/src/coursejoin.c runtime/src/coursepark.c \
+    runtime/src/courselane.c runtime/src/courselanerow.c \
     runtime/src/amendrow.c runtime/src/amend.c runtime/src/handoff.c runtime/src/conform.c \
     runtime/src/courseslot.c runtime/src/foreign.c
 RT_HEADERS := runtime/src/runtime_internal.h runtime/src/store_internal.h runtime/include/geas/geas.h \
@@ -284,6 +285,7 @@ endef
 
 T := tests/runtime
 WRAP_MALLOC := -Wl,--wrap=malloc
+WRAP_CALLOC := -Wl,--wrap=calloc
 WRAP_TIMEDWAIT := -Wl,--wrap=pthread_cond_timedwait
 HELLO_HEADER := $(OUT)/hello.geas.h
 REQ_HEADER := $(OUT)/requirements.geas.h
@@ -320,6 +322,10 @@ $(eval $(call rt_test,test_claim_stall,$(T)/test_claim_stall.c,asan-ub))
 $(eval $(call rt_test,test_bind_user,$(T)/test_bind_user.c,asan-ub))
 $(eval $(call rt_test,test_course,$(T)/test_course.c,asan-ub))
 $(eval $(call rt_test,test_course_park,$(T)/test_course_park.c,asan-ub))
+$(eval $(call rt_test,test_course_lanes,$(T)/test_course_lanes.c,asan-ub))
+$(eval $(call rt_test,test_course_lanes_edge,$(T)/test_course_lanes_edge.c,asan-ub,$(WRAP_CALLOC)))
+$(eval $(call rt_test,test_course_lanes_park,$(T)/test_course_lanes_park.c,asan-ub))
+$(eval $(call rt_test,test_course_fork,$(T)/test_course_fork.c,asan-ub,-rdynamic))
 $(eval $(call rt_test,test_amend,$(T)/test_amend.c,asan-ub))
 $(eval $(call rt_test,test_signal,$(T)/test_signal.c,asan-ub))
 $(eval $(call rt_test,test_conform,$(T)/test_conform.c,asan-ub))
@@ -367,6 +373,10 @@ $(eval $(call rt_test,test_park_inflight_tsan,$(T)/test_park_inflight.c,tsan))
 $(eval $(call rt_test,test_remedy_owed_tsan,$(T)/test_remedy_owed.c,tsan))
 $(eval $(call rt_test,test_course_tsan,$(T)/test_course.c,tsan))
 $(eval $(call rt_test,test_course_park_tsan,$(T)/test_course_park.c,tsan))
+$(eval $(call rt_test,test_course_lanes_tsan,$(T)/test_course_lanes.c,tsan))
+$(eval $(call rt_test,test_course_lanes_edge_tsan,$(T)/test_course_lanes_edge.c,tsan,$(WRAP_CALLOC)))
+$(eval $(call rt_test,test_course_lanes_park_tsan,$(T)/test_course_lanes_park.c,tsan))
+$(eval $(call rt_test,test_course_fork_tsan,$(T)/test_course_fork.c,tsan,-rdynamic))
 $(eval $(call rt_test,test_amend_tsan,$(T)/test_amend.c,tsan))
 $(eval $(call rt_test,test_conform_tsan,$(T)/test_conform.c,tsan))
 $(eval $(call rt_test,test_events_tsan,$(T)/test_events.c,tsan-events))
@@ -461,6 +471,8 @@ $(HOST): skeleton/host.c $(ENGINE_SO) $(HELLO_HEADER)
 
 # ---- make check, every test once ----
 
+# The fork's lanes, handwritten and compiled, live and across a park
+LANE_GATES := test-course-lanes test-course-lanes-edge test-course-lanes-park test-course-fork
 FRONT_GATES := test-golden test-codegen test-ir test-fmt test-editors test-lsp test-doc
 LANG_GATES := smoke test-soname test-iname test-partial test-lang test-std test-bin \
     test-header test-proto test-determinism test-requirements test-python test-arith
@@ -474,7 +486,7 @@ WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-c
     test-bind-user test-signal test-workflow-park test-park-inflight test-remedy-owed test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
     test-amend-saga test-amend-python test-hardening test-cart test-cart-python \
-    test-dispatch test-dispatch-python
+    test-dispatch test-dispatch-python $(LANE_GATES)
 TSAN_GATES := tsan tsan-workflow tsan-hardening tsan-process
 CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
     $(WORKFLOW_GATES) $(TSAN_GATES)
@@ -490,7 +502,8 @@ CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
 CXX_TSAN_PARTS := tsan-terms tsan-remedy tsan-cancel tsan-handoff tsan-claim-stall \
     tsan-bind-user tsan-signal tsan-workflow-park tsan-park-inflight tsan-remedy-owed \
     tsan-events tsan-course tsan-course-park tsan-amend tsan-course-saga tsan-amend-saga \
-    tsan-conform tsan-store-seam tsan-store-seam-fault tsan-cart tsan-dispatch
+    tsan-conform tsan-store-seam tsan-store-seam-fault tsan-cart tsan-dispatch \
+    tsan-course-lanes tsan-course-lanes-edge tsan-course-lanes-park tsan-course-fork
 
 # The gates whose Python opens the shared library, each run under ENGINE_RUN
 PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
@@ -528,13 +541,14 @@ ENGINE_FLOW_SEEDS := 0 1 2 3
 # The course walks: the host, the course function, the shapes, the amended
 # shapes, and the ops, shared with the cross engine walks
 ENGINE_COURSE_LIB := tests/engine/diff_coursehost.c tests/engine/diff_coursefn.c \
-    tests/engine/diff_courseshape.c tests/engine/diff_courseamend.c \
-    tests/engine/diff_coursewalk.c tests/engine/diff_coursepark.c
+    tests/engine/diff_courselane.c tests/engine/diff_courseshape.c \
+    tests/engine/diff_courseamend.c tests/engine/diff_coursewalk.c tests/engine/diff_coursepark.c
 ENGINE_COURSE_SRC := tests/engine/diff_course.c $(ENGINE_COURSE_LIB) \
     tests/engine/cross_rows.c tests/engine/cross_blob.c
 ENGINE_COURSE_CASES := 400
 ENGINE_COURSE_SEEDS := 0 1 2 3
 ENGINE_CROSS_SRC := tests/engine/cross_flow.c tests/engine/cross_course.c \
+    tests/engine/cross_fork.c tests/engine/cross_forkrow.c \
     tests/engine/cross_rows.c tests/engine/cross_blob.c tests/engine/diff_flowwalk.c \
     tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c tests/engine/cross_walks.c \
     $(ENGINE_COURSE_LIB)
@@ -618,7 +632,7 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_course_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/stress_course.c \
+	        -pthread -I runtime/include tests/engine/stress_course.c tests/engine/stress_lanes.c \
 	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_course_$$flavour || exit 1; \
 	done
@@ -726,6 +740,11 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    END {print "[engine-diff] course park: " c " walks, " p " rows written, " w " of them inside a retry wait, " r " resumed, " \
 	    k " of them claimed, " l " releases; amend: " a " walks, " m " rows amended, " \
 	    d " takes refused, " v " vows_fn calls"}'
+	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^  step [0-9]* fork / {k++} /^  lane [0-9]* of / {e++} \
+	    /^  lane [0-9]* ends 0 / {d++} /^  lane [0-9]* ends 3 / {f++} /^  lane [0-9]* ends 2 / {s++} \
+	    /^  inside [56] / {i++} / blob v6$$/ {v++} \
+	    END {print "[engine-diff] fork: " k " fork polls, " e " lane entries, " d " lanes done, " \
+	    f " fired, " s " stopped, " i " calls from inside a lane, " v " version 6 rows printed"}'
 	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
 	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
 	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \
@@ -1012,6 +1031,36 @@ test-course: $(BIN)/test_course
 # a remedy body, a together's outcomes across a park, and host driven rows.
 test-course-park: $(BIN)/test_course_park
 	./$(BIN)/test_course_park
+
+# The lanes of a fork over handwritten course and lane functions: a fork run
+# through with its bodies at once, a stopped lane against a fired one, a
+# break and a cancel while lanes run, a retry inside a lane, the drain
+# barrier, the host's lane reads, and the events in order, under ASan and
+# UBSan
+test-course-lanes: $(BIN)/test_course_lanes
+	./$(BIN)/test_course_lanes
+
+# The edges of a fork: a transactional pledge in a lane, what a lane and a
+# course are refused, the answers a lane must not give, a fork whose
+# allocation fails, and many forks at once on many workers
+test-course-lanes-edge: $(BIN)/test_course_lanes_edge
+	./$(BIN)/test_course_lanes_edge
+
+# A fork across a park: killed at each lane's checkpoint and inside bodies
+# then resumed, claimed in another process from a lane's retry wait, carried
+# through an amends block and dropped by a restarted course, version 6 rows
+# that do not hold up, a version 4 row, and the version 5 bytes of a course
+# with no fork in flight
+test-course-lanes-park: $(BIN)/test_course_lanes_park
+	./$(BIN)/test_course_lanes_park
+
+# The fork compiled from tests/runtime/course_fork.geas and driven by a C
+# host: a run through, a branch that fires, the host's lane reads, and a
+# child killed inside each branch's body then resumed here
+MODULE_COURSE_FORK := $(OUT)/libcourse_fork.geas.so
+
+test-course-fork: $(BIN)/test_course_fork $(MODULE_COURSE_FORK)
+	./$(BIN)/test_course_fork
 
 # The course slot types: a fresh frame at the smallest value of each slot's
 # type, a row whose list slot carries a String refused at resume and claim,
@@ -1635,7 +1684,7 @@ $(HARDENING_GATES) tsan-thread tsan-future tsan-host tsan-hardening-threads \
 # each; soak repeats the ones whose races want many rounds
 TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
-    cart dispatch
+    cart dispatch course_lanes course_lanes_edge course_lanes_park course_fork
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
@@ -1645,7 +1694,7 @@ tsan-$(subst _,-,$(1)): $(BIN)/test_$(1)_tsan $(2)
 	./$(BIN)/test_$(1)_tsan $(3)
 endef
 $(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
-    events course course_park amend,$(eval $(call tsan_gate,$(name))))
+    events course course_park amend course_lanes course_lanes_edge course_lanes_park,$(eval $(call tsan_gate,$(name))))
 $(eval $(call tsan_gate,course_saga,course-saga-modules))
 $(eval $(call tsan_gate,amend_saga,amend-saga-modules))
 $(eval $(call tsan_gate,conform,,$(TSAN_CONFORM_ROUNDS)))
@@ -1653,6 +1702,7 @@ $(eval $(call tsan_gate,store_seam,store-seam-modules))
 $(eval $(call tsan_gate,store_seam_fault,store-seam-modules))
 $(eval $(call tsan_gate,cart,$(CART_MODULES)))
 $(eval $(call tsan_gate,dispatch,$(MODULE_DISPATCH)))
+$(eval $(call tsan_gate,course_fork,$(MODULE_COURSE_FORK)))
 
 # ---- make soak, the long tail ----
 
@@ -1689,6 +1739,10 @@ $(eval $(call soak_test,tsan-remedy-owed,test_remedy_owed_tsan,20))
 $(eval $(call soak_test,tsan-events,test_events_tsan,20))
 $(eval $(call soak_test,tsan-course,test_course_tsan,30))
 $(eval $(call soak_test,tsan-course-park,test_course_park_tsan,30))
+$(eval $(call soak_test,tsan-course-lanes,test_course_lanes_tsan,30))
+$(eval $(call soak_test,tsan-course-lanes-edge,test_course_lanes_edge_tsan,20))
+$(eval $(call soak_test,tsan-course-lanes-park,test_course_lanes_park_tsan,10))
+$(eval $(call soak_test,tsan-course-fork,test_course_fork_tsan,20,,$(MODULE_COURSE_FORK)))
 $(eval $(call soak_test,tsan-amend,test_amend_tsan,20))
 $(eval $(call soak_test,tsan-course-saga,test_course_saga_tsan,30,,course-saga-modules))
 $(eval $(call soak_test,tsan-amend-saga,test_amend_saga_tsan,30,,amend-saga-modules))

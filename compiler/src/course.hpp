@@ -20,7 +20,7 @@ using CourseSlotId = NodeId<struct CourseSlotTag>;
 using CourseLabelId = NodeId<struct CourseLabelTag>;
 
 enum class CourseSlotKind { Local, Temporary, Collection, Position, Choice, Payload };
-enum class CourseStepKind { Call, Await, Sleep, Select, Together };
+enum class CourseStepKind { Call, Await, Sleep, Select, Together, Fork };
 
 struct CourseSlot {
     CourseSlotId id;
@@ -59,6 +59,8 @@ struct CourseStep {
     std::optional<std::int64_t> withinMilliseconds;
     std::vector<CourseWaitArm> arms;
     std::vector<CourseCall> calls;
+    // A fork's lanes, by their index in the course's lane table
+    std::vector<std::uint32_t> lanes;
     // The source span of the operation, read by geas doc and never hashed
     std::int64_t lo = -1;
     std::int64_t hi = -1;
@@ -118,6 +120,17 @@ struct CourseForNext {
 using CourseInstruction = std::variant<CourseStore, CourseAssign, CourseCheckTarget, CourseEvaluate, CourseResume,
     CourseLabel, CourseJump, CourseBranch, CourseReturn, CourseMatch, CourseSelect, CourseForNext>;
 
+// A lane of a fork, a together with a branch in it. Its instructions end
+// in a return and run as a function of their own, its steps numbered from
+// firstStep through lastStep, both 0 for a lane with no step. value is the
+// slot a bound lane leaves its value in
+struct CourseLane {
+    std::uint32_t firstStep = 0;
+    std::uint32_t lastStep = 0;
+    std::vector<CourseInstruction> instructions;
+    CourseSlotId value;
+};
+
 struct LoweredCourse {
     // Expression and pattern ids address this arena, never the original AST
     // Literal patterns point to copied literals in the same expression arena
@@ -128,6 +141,7 @@ struct LoweredCourse {
     std::vector<CourseSlot> slots;
     std::vector<CourseStep> steps;
     std::vector<CourseInstruction> instructions;
+    std::vector<CourseLane> lanes;
     std::uint64_t courseHash = 0;
 };
 
@@ -142,7 +156,9 @@ std::expected<void, std::string> lowerCourses(CheckedProgram& checked);
 // CourseDumpMode in coursedumper.hpp, then the layout segments of every
 // declared record and sum a slot type reaches, then the schema segments of
 // the contract, see shape.hpp. Comments and spacing never reach it
-// Steps are numbered in lexical preorder, before their operands and arms
+// Steps are numbered in lexical preorder, before their operands and arms; a
+// fork's number comes before the steps of its lanes, which follow in lane
+// order
 // Execution follows instructions and can visit those numbers in another order
 // A step result holds the raw operation value; Select holds the chosen arm
 // index and copies the payload to that arm's typed slot before dispatch

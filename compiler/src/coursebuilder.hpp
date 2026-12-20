@@ -61,6 +61,12 @@ private:
     void lowerSleep(const SleepStmt& sleep);
     void lowerTogether(const TogetherStmt& together);
 
+    // The lanes of a fork, courselane.cpp
+    void lowerFork(const TogetherStmt& together);
+    void spanFork(std::uint32_t number, StmtId first);
+    CourseLane lowerLane(StmtId statement);
+    CourseSlotId lowerLaneValue(const std::vector<StmtId>& statements, bool isBound);
+
     // Arm bodies and pattern bindings
     void bindPattern(PatternId pattern, std::vector<CoursePatternSlot>& bindings);
     void lowerArm(const ArmBody& body, CourseSlotId result);
@@ -74,6 +80,8 @@ private:
     LoweredCourse course_;
     std::vector<std::unordered_map<std::string, CourseSlotId>> scopes_;
     std::vector<std::pair<CourseLabelId, CourseLabelId>> loops_;
+    // Where emit appends, the course's instructions or a lane's
+    std::vector<CourseInstruction>* sink_ = nullptr;
     std::int32_t labelCount_ = 0;
     std::string error_;
 };

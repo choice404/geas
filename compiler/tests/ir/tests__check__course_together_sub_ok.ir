@@ -1,0 +1,128 @@
+module
+  record 0 Orders { id: Int, total: Float }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 ShopError
+    tag 0 Missing
+    tag 1 Declined
+  globals
+    Declined variant 0 tag 1 package 0
+    Missing variant 0 tag 0 package 0
+    Orders record 0 package 0
+    PartialResult record 1 package 0
+    Shop contract 0 package 0
+    ShopError sum 0 package 0
+  contract Shop version 1 package 0
+    shape hash 0x19f561086911afa6
+    shape contract Shop;vow dsn:S;pledge hold:(I)->R(I,NShopError);pledge charge:(I)->R(V,NShopError);pledge settle:(I)->R(V,NShopError);schema Orders:id:I,total:F;course;sub Stock:hold;sub Pay:transactional:charge,settle;type ShopError=Missing|Declined;
+    course hash 0x37e120dfa321e875
+    layout ShopError =Missing|Declined
+    vow 0 dsn: String default
+      string "file:shop.db" : String
+    pledge row 0 hold(id: Int) -> Result<Int, ShopError> sub 0
+      mangled __geas_ash_4Shop_4hold_31eb6537d664551c_v1
+      signature (I)->R(I,NShopError) hash 0x31eb6537d664551c
+      abstract
+    pledge row 1 charge(id: Int) -> Result<Unit, ShopError> sub 1
+      mangled __geas_ash_4Shop_6charge_55f00125c85e44bd_v1
+      signature (I)->R(V,NShopError) hash 0x55f00125c85e44bd
+      abstract
+    pledge row 2 settle(id: Int) -> Result<Unit, ShopError> sub 1
+      mangled __geas_ash_4Shop_6settle_55f00125c85e44bd_v1
+      signature (I)->R(V,NShopError) hash 0x55f00125c85e44bd
+      abstract
+    sub 0 Stock
+    sub 1 Pay transactional
+    schema Orders row record 0
+    members
+      Pay subcontract 1 loose
+      Stock subcontract 0 loose
+      dsn vow 0 loose
+    requirements default
+      atom 0 Stock fulfilled sub 0 row -1
+      atom 1 Pay fulfilled sub 1 row -1
+      atom 2 Stock broken sub 0 row -1
+      atom 3 Pay broken sub 1 row -1
+      fulfill atom 0 atom 1 and
+      partial atom 0 atom 1 or
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_INT []
+      node 2 GEAS_TY_RESULT [1, 3]
+      node 3 GEAS_TY_SUM ShopError []
+        variant Missing []
+        variant Declined []
+      node 4 GEAS_TY_RESULT [5, 3]
+      node 5 GEAS_TY_UNIT []
+      item [1] -> 2
+      item [1] -> 4
+      item [1] -> 4
+      vows [0]
+      course slots [2, 1, 4, 4, 1]
+    course 549 698
+    Course "Shop" {
+        hash: 0x37e120dfa321e875,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Result<Int, ShopError> (temporary),
+            Slot(1) "held": Int (local),
+            Slot(2) "$hidden2": Result<Unit, ShopError> (temporary),
+            Slot(3) "$hidden3": Result<Unit, ShopError> (temporary),
+            Slot(4) "next": Int (local),
+        ],
+        steps: [
+            Step 1 together {
+                arguments: [],
+                result: None,
+                question: false,
+                Call {
+                    pledge: 0,
+                    arguments: [Int(1)],
+                    result: Slot(0),
+                    question: true,
+                },
+                Call {
+                    pledge: 1,
+                    arguments: [Int(1)],
+                    result: Slot(2),
+                    question: true,
+                },
+                Call {
+                    pledge: 2,
+                    arguments: [Int(1)],
+                    result: Slot(3),
+                    question: true,
+                },
+            },
+        ],
+        statements: [
+            Resume 1,
+            Store Slot(1) = Question(Slot(0)),
+            Evaluate Question(Slot(2)),
+            Evaluate Question(Slot(3)),
+            Store Slot(4) = Add(Slot(1), Int(1)),
+            Return,
+        ],
+    },
+    lowered ops
+      step 1 together
+        call row 0 into s0
+          int 1 : Int
+        call row 1 into s2
+          int 1 : Int
+        call row 2 into s3
+          int 1 : Int
+      store s1
+        propagate fail tag 1 ends course : Int
+          slot 0 : Result<Int, ShopError>
+      eval
+        propagate fail tag 1 ends course : Unit
+          slot 2 : Result<Unit, ShopError>
+      eval
+        propagate fail tag 1 ends course : Unit
+          slot 3 : Result<Unit, ShopError>
+      store s4
+        checked add : Int
+          slot 1 : Int
+          int 1 : Int
+      return

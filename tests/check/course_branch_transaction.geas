@@ -1,0 +1,29 @@
+contract Bank {
+    vow dsn: String = "file:bank.db"
+
+    schema Accounts {
+        id: Int
+        balance: Float
+    }
+
+    pledge notify(id: Int) -> Option<Int>
+
+    subcontract Move transactional {
+        pledge debit(id: Int) -> Result<Unit, BankError>
+        pledge credit(id: Int) -> Result<Unit, BankError>
+    }
+
+    course {
+        together {
+            branch {
+                debit(1)?
+                notify(1)?
+            }
+            branch {
+                credit(2)?
+            }
+        }
+    }
+}
+
+BankError is either A or B

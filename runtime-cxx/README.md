@@ -25,8 +25,9 @@ opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the soname gate, the
 standalone program, and the Python gates run with
 `tests/engine/engine_probe.c` preloaded, which fails the process at exit
 unless every `libgeasrt` it mapped came from `target/geas-out/cxx`.
-`CXX_GATES` in the Makefile names every one of the 77 gates, and all 21
-rounds of `tsan-workflow` run beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
+`CXX_GATES` in the Makefile names every one of the 81 gates, the four
+gates of a fork's lanes among them, and all 25 rounds of `tsan-workflow` run
+beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
 
 `test-engine-diff` runs one host, `tests/engine/diff_values`, against both
 engines and compares the text byte for byte: thousands of seeded random value
@@ -53,10 +54,13 @@ under ASan with UBSan and under TSan, where `stress_core`, `stress_flow`,
 and `stress_park` race host threads, the last two with the ticker running,
 the third over park, claim, release, and break. `tests/engine/diff_course`
 walks contracts with a course on the same hand moved clock, calls with
-retries, togethers, selects, sleeps, awaits, checkpoints, and calls made
-from inside a body, a retry wait, a remedy, and a course step, then the park
-segment over course rows and version 1 rows taken as version 2 through an
-amends block, and `stress_course` races the host over running courses.
+retries, togethers, forks whose lanes call, fire, stop, and try what a lane
+is refused, selects, sleeps, awaits, checkpoints, and calls made from inside
+a body, a retry wait, a remedy, a course step, a lane step, and a lane's
+body, every lane read after every step, then the park segment over course
+rows, version 6 rows among them, and version 1 rows taken as version 2
+through an amends block, and `stress_course` races the host over running
+courses and their forks on many workers.
 
 `test-engine-cross`, `tests/engine/cross_flow`, parks seeded workflow walks
 under each engine and compares the texts and every park row, `gen` aside,
@@ -66,7 +70,12 @@ the four texts of one version compared, both ways. Course walks and
 version 1 rows an amends block takes up cross the same way, parked under
 each engine and resumed, claimed, and driven to the end under each, and one
 contract with a course parked by the C engine is resumed and claimed alike
-under both. The park stores live under `/dev/shm` when the
+under both. `tests/engine/cross_fork.c` parks a fork at each lane's steps,
+after a lane ended, fired, or stopped, with a release or an autopark from a
+lane, and around the fork, under each engine, the version 6 and version 5
+rows the same bytes, then resumes and claims every one under each, and
+`tests/engine/cross_forkrow.c` holds both engines to the same answer for
+every malformed version 6 row. The park stores live under `/dev/shm` when the
 system has it, `ENGINE_STORE_DIR` in the Makefile.
 
 ## Rules of the code
@@ -127,7 +136,7 @@ of order.
 | `terms.cpp` `termsretry.cpp` `tick.cpp` | eligibility, deadlines, lapses, the contract term, retries and their waits, the tick and the ticker | core |
 | `signal.hpp` `signal.cpp` `remedy.cpp` `process.cpp` `abi_workflow.cpp` | signal delivery and payloads, the remedy pass, program steps, and their shims | core |
 | `park.hpp` | the park row and the handoff: the flow blob, the row, the resume halves, the release, the claim, and autopark | handoff |
-| `flowblob.cpp` `flowread.cpp` | the flow blob written at version 5 and read at versions 2 through 5, a row with none rebuilt from its latches | handoff |
+| `flowblob.cpp` `flowread.cpp` | the flow blob written at version 5, or 6 while a fork is in flight, and read at versions 2 through 6, a row with none rebuilt from its latches | handoff |
 | `park.cpp` | the readiness rules, the vows and errs columns, the row put, `geas_instance_park`, and the String forms | handoff |
 | `resume.cpp` `resumerow.cpp` | the read into an arena, the resolve and its refusals, the row decoded column by column and held to the type table, and the publish | handoff |
 | `handoff.cpp` | the release, deferred or carried, and the claim's rounds of read, build, hold, take, and publish | handoff |
@@ -139,8 +148,10 @@ of order.
 | `course.hpp` `course.cpp` | `Course`: the run loop on the pool, the published block, and the hooks sign, resume, the tick, a signal, a lapse, a state change, a release, and the free call | course |
 | `courseops.hpp` `courseops.cpp` | the operations a course function makes: a pledge call, an await, a sleep, a select, and the clock | course |
 | `coursejoin.cpp` | together, its calls on the pool beside the course, and the course's own wait for another thread's delivery | course |
-| `coursehost.cpp` | `geas_course_info`, `geas_course_wait`, and the checkpoint where an armed autopark writes | course |
-| `abi_course.cpp` | shims for the nine course calls | course |
+| `courselane.hpp` `courselane.cpp` | the fork, the branches of a together: its lanes on the pool beside the course, each over a frame of its own whose slots are the course's, the cut, the drain barrier, and `geas_course_lane_info` | course |
+| `courselanerow.cpp` | the fork section of a version 6 flow blob, read alike by a plain resume and an amended one | course |
+| `coursehost.cpp` | `geas_course_info`, `geas_course_wait`, and the checkpoint, the course's or a lane's, where an armed autopark writes | course |
+| `abi_course.cpp` | shims for the eleven course calls | course |
 | `abi_probe.cpp` | the hidden probes `tests/runtime/rt_probe.h` reads the engine's insides through, linked from the static archives and left out of the shared library | tests |
 | `amend.hpp` `amendrow.cpp` `amend.cpp` | a row of an earlier version decoded against its amends block's old name lists and mapped onto the registered version | handoff |
 
@@ -166,8 +177,9 @@ by every call's tick, `geas_instance_tick`, `geas_runtime_tick`, and the
 ticker. Signals deliver with their payload checked. Break publishes the
 cancel, runs the remedy pass newest first under Remedying, rolls back an
 open episode, closes the store, and reclaims the heap. Park writes the
-C runtime's row byte for byte, `gen` aside, its flow blob at version 5;
-resume and claim read rows of format 1 and blob versions 2 through 5,
+C runtime's row byte for byte, `gen` aside, its flow blob at version 5, or
+6 while a fork is in flight; resume and claim read rows of format 1 and
+blob versions 2 through 6,
 settle a remedy a row caught in flight, and hold every value to the type
 table before the instance publishes; release reclaims with no remedy and
 no state change, deferred inside a body, a delivery, or a pass; and an
@@ -177,11 +189,18 @@ row of a release or a break.
 
 A contract with a course is engine driven: sign schedules its first entry
 on the pool, a worker runs the course function under one instance hold,
-and its calls, awaits, sleeps, selects, and togethers suspend and resume it
-until it finishes, halts, or is cancelled by a break, a request, or a state
-past the live ones. The frame rides the flow blob, so a course parks while
-it waits, inside a retry wait, or with a together in flight, and a resume,
-a claim, or a release's last row enters it again where it stood. A row of
+and its calls, awaits, sleeps, selects, togethers, and forks suspend and
+resume it until it finishes, halts, or is cancelled by a break, a request,
+or a state past the live ones. The lanes of a fork run on the pool, each
+under one instance hold with the lock given up around its pledge bodies,
+a lane that fires or stops ending only itself, and the first stopped lane,
+or else the first fired one, deciding the step once every lane ended; a
+break or a release cuts every lane and waits for the ones inside their
+function before the pass and the reclaim run. The frame rides the flow
+blob, so a course parks while it waits, inside a retry wait, with a
+together in flight, or with a fork in flight, each lane at its own step,
+and a resume, a claim, or a release's last row enters it again where it
+stood. A row of
 an earlier version that one of the contract's amends blocks names resumes
 and claims through that block, the vows, items, subcontracts, remedies,
 seeds, and course frame mapped in the C runtime's order.
