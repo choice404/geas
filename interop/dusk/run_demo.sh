@@ -33,7 +33,7 @@ fi
 # The link resolves -l:libgeasrt.so.0 through LIBRARY_PATH and the loader
 # finds the same file through LD_LIBRARY_PATH. GEAS_LIB_DIR names the
 # directory of the engine to link, target/geas-out unless make test-dusk
-# sets it, target/geas-out/cxx under ENGINE=cxx
+# sets it, target/geas-out/c under ENGINE=c
 LIB_DIR="${GEAS_LIB_DIR:-$OUT}"
 export LIBRARY_PATH="$LIB_DIR${LIBRARY_PATH:+:$LIBRARY_PATH}"
 export LD_LIBRARY_PATH="$LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"

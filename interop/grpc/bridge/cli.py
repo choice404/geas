@@ -23,7 +23,7 @@ from .surface import SurfaceError
 log = logging.getLogger("bridge_server")
 
 ROOT = Path(__file__).resolve().parents[3]
-# GEAS_RUNTIME_LIB names another build of the runtime, the C++ engine among
+# GEAS_RUNTIME_LIB names another build of the runtime, the C build among
 # them; with it unset the bridge loads the one the build leaves in target
 DEFAULT_RUNTIME = os.environ.get("GEAS_RUNTIME_LIB") or (
     ROOT / "target" / "geas-out" / "libgeasrt.so"

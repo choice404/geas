@@ -1,8 +1,9 @@
 /* engine_probe: a preloaded object that says which libgeasrt a process ran
  * on. At exit it reads /proc/self/maps, finds every mapped file named
  * libgeasrt.so*, and holds each one's directory to GEAS_ENGINE_EXPECT, so a
- * gate run under make ENGINE=cxx fails when its host, its module, or its
- * Python package reached the C engine instead, or no engine at all. A
+ * gate fails when its host, its module, or its Python package reached a
+ * libgeasrt from any other directory, target/geas-out/c under a default
+ * make or target/geas-out under make ENGINE=c, or no libgeasrt at all. A
  * process that holds the expected engine prints one line naming it and
  * keeps its own exit status; any other ends with status 1. The variables
  * are read and cleared before main, so a child the process starts runs

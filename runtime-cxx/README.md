@@ -1,36 +1,39 @@
 # runtime-cxx
 
-The C++ engine of libgeasrt: the same C ABI as `runtime/`, the same headers
-under `runtime/include/geas`, the same vendored SQLite, written in C++23 and
-built into `target/geas-out/cxx/libgeasrt.so.0` with the soname
-`libgeasrt.so.0`, so a compiled module or a Python host binds to it exactly
-as it binds to the C engine. The two engines live in separate directories and
-never share a process.
+libgeasrt, the Geas runtime, written in C++23 behind the C ABI of the
+headers under `runtime/include/geas`, over the vendored SQLite, and built
+into `target/geas-out/libgeasrt.so.0` with the soname `libgeasrt.so.0`, the
+library every compiled module, `--bin` program, host, and installed system
+binds to. The C build of the runtime under `runtime/`, kept for comparison,
+builds into `target/geas-out/c` under the same soname; the two live in
+separate directories and never share a process.
 
 ## Building and checking
 
 ```sh
-make ENGINE=cxx runtime        # target/geas-out/cxx/libgeasrt.so.0 and the .so link
-make -j24 ENGINE=cxx check     # the gates in CXX_GATES, every gate binary under target/geas-out/cxx
-make -j24 check-cxx            # link and export check, the engine differential, the cross gate, GEAS_RUNTIME_LIB
+make runtime                   # target/geas-out/libgeasrt.so.0 and the .so link
+make -j24 check                # every gate, every gate binary under target/geas-out
+make -j24 ENGINE=c check       # every gate again on the C build, under target/geas-out/c
+make -j24 check-engines        # link and export check, the differential, the cross gate, GEAS_RUNTIME_LIB
 ```
 
-`ENGINE` defaults to `c`, and `make check` runs the C engine as it always
-has. With `ENGINE=cxx` every gate binary links the C++ engine's flavour
-archive (`target/geas-out/rt-cxx/<flavour>/`), every process finds
-`libgeasrt.so.0` in `target/geas-out/cxx` first through `LD_LIBRARY_PATH`,
-so a module or a `--bin` program binds there too, every host linked against
-the shared library links it from that directory, and every Python host
-opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the soname gate, the
-standalone program, and the Python gates run with
+Every gate binary links the runtime's flavour archive
+(`target/geas-out/rt/<flavour>/`), and every module, `--bin` program, and
+host binds to `libgeasrt.so.0` in `target/geas-out`. With `ENGINE=c` every
+gate binary links the C build's archive (`target/geas-out/c/rt/<flavour>/`),
+every process finds `libgeasrt.so.0` in `target/geas-out/c` first through
+`LD_LIBRARY_PATH`, so a module or a `--bin` program binds there too, every
+host linked against the shared library links it from that directory, and
+every Python host opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the
+soname gate, the standalone program, and the Python gates run with
 `tests/engine/engine_probe.c` preloaded, which fails the process at exit
-unless every `libgeasrt` it mapped came from `target/geas-out/cxx`.
-`CXX_GATES` in the Makefile names every one of the 84 gates, the seven
-gates of a fork's lanes and the lanes that wait among them, and all 28
-rounds of `tsan-workflow` run beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
+unless every `libgeasrt` it mapped came from the directory the build names.
+`make check` runs all 84 gates, the seven gates of a fork's lanes and the
+lanes that wait among them, with all 28 rounds of `tsan-workflow` beside
+them. [docs/engine.md](../docs/engine.md) says how a host picks a build.
 
 `test-engine-diff` runs one host, `tests/engine/diff_values`, against both
-engines and compares the text byte for byte: thousands of seeded random value
+builds and compares the text byte for byte: thousands of seeded random value
 trees through the builders, the wire codec, the deep copy, equality, and the
 renderer, then hundreds of contracts with random type tables signed with
 conforming and faulty vows, and slot tables the registrar holds to the
@@ -49,7 +52,7 @@ argument, which the gate passes, the Store calls an instance makes.
 by hand, terms, signals, retries, remedies, and a contract term, printing
 every event, retry wait, and remedy run, then a park segment that parks,
 resumes, claims, releases, and arms autopark from the host, a retry wait, a
-remedy body, and a pledge body. The same run links the C++ engine whole
+remedy body, and a pledge body. The same run links the runtime whole
 under ASan with UBSan and under TSan, where `stress_core`, `stress_flow`,
 and `stress_park` race host threads, the last two with the ticker running,
 the third over park, claim, release, and break. `tests/engine/diff_course`
@@ -73,7 +76,7 @@ column table of format 1 and resumes or claims every row under each engine,
 the four texts of one version compared, both ways. Course walks and
 version 1 rows an amends block takes up cross the same way, parked under
 each engine and resumed, claimed, and driven to the end under each, and one
-contract with a course parked by the C engine is resumed and claimed alike
+contract with a course parked by the C build is resumed and claimed alike
 under both. `tests/engine/cross_fork.c` parks a fork at each lane's steps,
 after a lane ended, fired, or stopped, with a release or an autopark from a
 lane, and around the fork, under each engine, the version 6 and version 5
@@ -105,14 +108,14 @@ system has it, `ENGINE_STORE_DIR` in the Makefile.
 - `extern "C"` lives in the `abi*.cpp` shims and nowhere else, through
   `GEAS_EXPORT`. A shim checks its pointers, calls into the engine, and maps
   the status; it holds no logic of its own.
-- The C runtime is the specification. Before writing a function, read its C
-  twin and keep its order of checks: NULL, frozen, state, type, OOM, and the
+- Every function has a C twin under `runtime/src`. Before writing one, read
+  its twin and keep its order of checks: NULL, frozen, state, type, OOM, and the
   depth limits land on the same status in the same order.
 
 ## Ownership
 
 Every value an instance builds lives on its `Heap`, a chain of malloc'd
-blocks freed whole at an explicit break, the C runtime's layout. The heap is
+blocks freed whole at an explicit break, the C build's layout. The heap is
 touched only under the instance lock; `instanceBytes` takes it, and
 `lockInstance` and `unlockInstance` in `contract.cpp` are the one door to
 it, so the core hangs event delivery and autopark on the outermost release
@@ -172,7 +175,7 @@ instance and is touched under its lock; the scheme table is a field of
 `GeasRuntime` under a leaf lock of its own, a registration ordered against
 the freeze by the runtime lock.
 
-## What the engine answers today
+## What the runtime answers
 
 Sign resolves dispatch (a host binding, a compiled body, then a foreign
 symbol), binds and checks the vows, opens the store a schema bearing
@@ -187,7 +190,7 @@ by every call's tick, `geas_instance_tick`, `geas_runtime_tick`, and the
 ticker. Signals deliver with their payload checked. Break publishes the
 cancel, runs the remedy pass newest first under Remedying, rolls back an
 open episode, closes the store, and reclaims the heap. Park writes the
-C runtime's row byte for byte, `gen` aside, its flow blob at version 5, or
+C build's row byte for byte, `gen` aside, its flow blob at version 5, or
 6 while a fork is in flight; resume and claim read rows of format 1 and
 blob versions 2 through 6,
 settle a remedy a row caught in flight, and hold every value to the type
@@ -218,4 +221,4 @@ fields, and a resume, a claim, or a release's last row enters it again
 where it stood, every resting lane polling its wait again. A row of
 an earlier version that one of the contract's amends blocks names resumes
 and claims through that block, the vows, items, subcontracts, remedies,
-seeds, and course frame mapped in the C runtime's order.
+seeds, and course frame mapped in the C build's order.

@@ -59,6 +59,18 @@ install -Dm644 spec.md "$stage/$name/spec.md"
 test "$(readlink "$stage/$name/usr/lib/libgeasrt.so")" = "libgeasrt.so.0"
 readelf -d "$stage/$name/usr/lib/libgeasrt.so.0" | grep -qE '\(SONAME\).*\[libgeasrt\.so\.0\]'
 
+# The runtime is C++23 yet needs nothing past libc and the loader
+needed=$(readelf -d "$stage/$name/usr/lib/libgeasrt.so.0" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
+for lib in $needed; do
+    case $lib in
+    libc.so.6 | ld-linux-x86-64.so.2) ;;
+    *)
+        echo "release: the runtime needs $lib" >&2
+        exit 1
+        ;;
+    esac
+done
+
 # Pack with fixed owners, order, and times, so the same tree packs the same bytes
 mtime=$(git log -1 --format=%ct 2>/dev/null || date +%s)
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$mtime" \

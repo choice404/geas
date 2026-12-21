@@ -4,6 +4,20 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.21.0] the one runtime
+
+libgeasrt is written in C++23. `make`, `make check`, and `make install` build it from `runtime-cxx/src` into `target/geas-out/libgeasrt.so.0`, and that is the library every gate, every compiled module, every `--bin` program, the Python package, the bridge, the dusk binding, and the packages run on, with nothing to set. It is the same library a host has always loaded: the same headers, the same 141 `geas_*` symbols, the same soname, the same row bytes, depending on libc and the loader alone, so a module or a host built against an earlier 1.x runs on it without a rebuild and a row parked by any earlier 1.x resumes under it. The C build of the runtime stays one `ENGINE=c` away for this release, into `target/geas-out/c`, and `make check-engines` holds the two to each other byte for byte.
+
+- build the runtime from `runtime-cxx/src` by default, into `target/geas-out/libgeasrt.so` and `libgeasrt.so.0`, its sanitizer archives under `target/geas-out/rt`
+- run `make check`, `make check-net`, `make soak`, `make quick`, and the dusk demo on it, all 84 gates and 28 ThreadSanitizer parts
+- install it with `make install`, and check in `packaging/release.sh` that the staged library needs libc and the loader alone
+- build the C build of the runtime with `ENGINE=c` into `target/geas-out/c`, every gate finding it there through `LD_LIBRARY_PATH` and `GEAS_RUNTIME_LIB`, `make ENGINE=c check` printing the gates it ran
+- name the comparison `make check-engines`, `test-engine-link`, `test-engine-diff`, `test-engine-cross`, and `test-engine-runtime-lib` with the stress walks, `check-cxx` and `test-cxx-link` kept as other names for them
+- preload `tests/engine/engine_probe.c` in both builds, a process failing at exit unless every `libgeasrt` it mapped came from the directory its build names
+- keep `ENGINE=cxx` as a name for the default
+- say in the README, docs/engine.md, docs/abi.md, and runtime-cxx/README.md what the runtime is written in and where the C build stands
+- answer `serverInfo` version 1.21.0, the VS Code extension at 1.21.0
+
 ## [v1.20.0] the patient branch
 
 A branch can wait. `await`, `sleep`, and `select` mean inside a `branch` what they mean in the body of a course, so one branch of a `together` can sit on a signal, a timer, or the first of several while its siblings go on calling. A waiting branch leaves the pool and holds no worker. A signal wakes every branch that waits, in the order they are written, so two branches may await the same signal and both read its payload, and the tick weighs a branch's deadline beside the course's own. A `together` whose branches all rest parks as it stands, each wait's deadline riding the row, and a resume or a claim arms them again, on either engine and across the two. The frozen surface grows by one enum value at its tail, `GEAS_LANE_WAITING`: no call, struct, or blob version was added, a version 6 row written by 1.19.0 reads as it did, and the text and hash of every course without a wait in a branch are what they were.

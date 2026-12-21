@@ -41,7 +41,8 @@ class Runtime(_ValueEncoder):
 
     GEAS_RUNTIME_LIB, when set, names the library to open in place of
     lib_path, so one environment variable points every host in the process
-    at another build of the runtime, the C++ engine among them.
+    at another build of the runtime, the C build in target/geas-out/c among
+    them.
     """
 
     def __init__(self, lib_path, max_threads=0, handshake_ms=0):

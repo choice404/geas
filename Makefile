@@ -36,40 +36,40 @@ CC      ?= cc
 CFLAGS  ?= -Wall -Wextra -fPIC
 OUT     := target/geas-out
 
-# The engine every gate binary links: c, the runtime under runtime/src, or
-# cxx, the C++ engine under runtime-cxx/src, both behind the one C ABI. The
-# C engine's binaries live in target/geas-out as they always have; the C++
-# engine's live in target/geas-out/cxx with its shared library, so the two
-# sets sit side by side. The modules are the same for both: each names
-# libgeasrt.so.0, and under ENGINE=cxx every process finds that name in
-# target/geas-out/cxx first, see ENGINE_RUN. make check runs the C engine;
-# make ENGINE=cxx check runs every one of those gates on the C++ engine,
-# CXX_GATES
-ENGINE ?= c
+# The runtime every gate binary links. By default it is libgeasrt as
+# runtime-cxx/src writes it in C++23, its shared library and gate binaries in
+# target/geas-out. ENGINE=c builds the C build of the runtime, kept for
+# comparison, from runtime/src, its shared library and gate binaries in
+# target/geas-out/c, so the two sets sit side by side behind the one C ABI.
+# The modules are the same for both: each names libgeasrt.so.0, and under
+# ENGINE=c every process finds that name in target/geas-out/c first, see
+# ENGINE_RUN. make check runs every gate on the runtime, make ENGINE=c check
+# runs every one of them on the C build, and ENGINE=cxx names the default
+ENGINE ?= cxx
 ifeq ($(ENGINE),cxx)
-BIN := $(OUT)/cxx
+BIN := $(OUT)
 ENGINE_DEFINE := -DGEAS_ENGINE_CXX
 else ifeq ($(ENGINE),c)
-BIN := $(OUT)
+BIN := $(OUT)/c
 ENGINE_DEFINE :=
 else
-$(error ENGINE is c or cxx, not $(ENGINE))
+$(error ENGINE is cxx or c, not $(ENGINE))
 endif
 
 # Python leaves no bytecode in the tree, since gates run it side by side
 export PYTHONDONTWRITEBYTECODE := 1
 
-# The runtime translation units a standalone gate links into its own binary,
-# the shared library split into sources: the runtime, its wire codec, and the
-# store driver. Kept as one list so a gate that links the runtime in gets the
-# wire codec and the store driver with it. The workflow units ride the same
-# list: terms.c carries the clock, ordering, deadlines, and retries, remedy.c
-# the remedy pass, signal.c signal delivery, and flowpark.c the workflow blob
-# of the park row, all over the structs runtime_internal.h shares out. The
-# store driver is three units: storeseam.c, the backend seam every store call
-# dispatches through, and the built in SQLite backend behind it, store.c its
-# core and storesqlite.c its keyed rows and park rows.
-RT_UNITS := runtime/src/runtime.c runtime/src/wire.c runtime/src/store.c \
+# The C build's translation units, the shared library split into sources:
+# the runtime, its wire codec, and the store driver, kept as one list so the
+# C build of every flavour carries the wire codec and the store driver with
+# it. The workflow units ride the same list: terms.c carries the clock,
+# ordering, deadlines, and retries, remedy.c the remedy pass, signal.c signal
+# delivery, and flowpark.c the workflow blob of the park row, all over the
+# structs runtime_internal.h shares out. The store driver is three units:
+# storeseam.c, the backend seam every store call dispatches through, and the
+# built in SQLite backend behind it, store.c its core and storesqlite.c its
+# keyed rows and park rows.
+C_UNITS := runtime/src/runtime.c runtime/src/wire.c runtime/src/store.c \
     runtime/src/storesqlite.c runtime/src/storeseam.c \
     runtime/src/events.c runtime/src/terms.c runtime/src/remedy.c runtime/src/signal.c \
     runtime/src/flowpark.c runtime/src/attrs.c runtime/src/bytes.c runtime/src/process.c \
@@ -134,8 +134,6 @@ GEAS_ABS = $(if $(findstring /,$(GEAS)),$(abspath $(GEAS)),$(GEAS))
 # the boundary gate can count the compiled bodies. A link flag such as a
 # --wrap needs no flavour of its own, since it rewrites the archive's
 # references as it links them.
-RT_DIR := $(OUT)/rt
-RT_STEMS := $(basename $(notdir $(RT_UNITS)))
 WF_SAN := -fsanitize=address,leak,undefined -fno-sanitize-recover=undefined
 ASAN_SAN := -fsanitize=address,leak
 TSAN_SAN := -fsanitize=thread
@@ -155,46 +153,32 @@ RT_FLAGS_tsan-ckpt := $(TSAN_SAN) $(COURSE_SAGA_WRAP) -g
 RT_FLAVOURS := plain asan asan-ub asan-ub-events asan-ub-ckpt asan-ub-registrar \
     tsan tsan-events tsan-ckpt
 
-rt_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(RT_STEMS)))
-rt_archive_c = $(RT_DIR)/$(1)/libgeasrt_$(1).a
-rt_archive = $(if $(filter cxx,$(ENGINE)),$(call cxx_archive,$(1)),$(call rt_archive_c,$(1)))
+# The archive of one flavour a gate links, the runtime's, or under ENGINE=c
+# the C build's
+rt_archive = $(if $(filter c,$(ENGINE)),$(call c_archive,$(1)),$(call cxx_archive,$(1)))
 rt_link = -Wl,--whole-archive $(call rt_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ)
+
+# The runtime's units are every .cpp under runtime-cxx/src, compiled with
+# $(CXX) under the flavour's own sanitizer and define flags. The runtime uses
+# no exceptions, no RTTI, and no part of the C++ library that needs linking,
+# so its shared library and the gate binaries link with $(CC) and need
+# nothing past libc. Every flavour but plain checks the lock order on each
+# acquisition. The library's own assertions call into libstdc++ at -O0, so
+# they stay off
+CXX_UNITS := $(wildcard runtime-cxx/src/*.cpp)
+RT_DIR := $(OUT)/rt
+CXX_ENGINE_FLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+    -fvisibility=hidden -D_GLIBCXX_NO_ASSERTIONS -Wall -Wextra -fPIC
+CXX_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
+cxx_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(CXX_UNITS)))))
+cxx_archive = $(RT_DIR)/$(1)/libgeasrt_$(1).a
+cxx_flags = $(filter-out -I runtime/src,$(RT_FLAGS_$(1))) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
 
 # One flavour's objects, each with the headers it read recorded beside it,
 # and the archive over them, written aside and moved in so a reader never
 # sees half of one
-define rt_flavour
-$(RT_DIR)/$(1)/%.o: runtime/src/%.c
-	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread $$(RT_INC) -MMD -MP -c $$< -o $$@
-
-$(call rt_archive_c,$(1)): $(call rt_objs,$(1))
-	rm -f $$@.tmp
-	ar rcs $$@.tmp $$^
-	mv $$@.tmp $$@
-endef
-$(foreach flavour,$(RT_FLAVOURS),$(eval $(call rt_flavour,$(flavour))))
-
-# ---- the C++ engine, one build per flavour ----
-
-# The same flavours over runtime-cxx/src, every .cpp there a unit, compiled
-# with $(CXX) into target/geas-out/rt-cxx/<flavour>/ under the flavour's own
-# sanitizer and define flags. The engine uses no exceptions, no RTTI, and no
-# part of the C++ library that needs linking, so its shared library and the
-# gate binaries link with $(CC) and need nothing past libc. Every flavour
-# but plain checks the lock order on each acquisition. The library's own
-# assertions call into libstdc++ at -O0, so they stay off
-CXX_UNITS := $(wildcard runtime-cxx/src/*.cpp)
-CXX_DIR := $(OUT)/rt-cxx
-CXX_ENGINE_FLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
-    -fvisibility=hidden -D_GLIBCXX_NO_ASSERTIONS -Wall -Wextra -fPIC
-CXX_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
-cxx_objs = $(addprefix $(CXX_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(CXX_UNITS)))))
-cxx_archive = $(CXX_DIR)/$(1)/libgeasrt_$(1).a
-cxx_flags = $(filter-out -I runtime/src,$(RT_FLAGS_$(1))) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
-
 define cxx_flavour
-$(CXX_DIR)/$(1)/%.o: runtime-cxx/src/%.cpp
+$(RT_DIR)/$(1)/%.o: runtime-cxx/src/%.cpp
 	@mkdir -p $$(@D)
 	$$(CXX) $$(CXX_ENGINE_FLAGS) $$(call cxx_flags,$(1)) -pthread -I runtime/include -MMD -MP \
 	    -c $$< -o $$@
@@ -206,49 +190,75 @@ $(call cxx_archive,$(1)): $(call cxx_objs,$(1))
 endef
 $(foreach flavour,$(RT_FLAVOURS),$(eval $(call cxx_flavour,$(flavour))))
 
-CXX_VERSIONED := $(OUT)/cxx/$(RT_SONAME)
-CXX_SO := $(OUT)/cxx/libgeasrt.so
+# The C build of the runtime, kept for comparison: the same flavours over
+# C_UNITS, compiled with $(CC) into target/geas-out/c/rt/<flavour>/
+C_DIR := $(OUT)/c/rt
+C_STEMS := $(basename $(notdir $(C_UNITS)))
+c_objs = $(addprefix $(C_DIR)/$(1)/,$(addsuffix .o,$(C_STEMS)))
+c_archive = $(C_DIR)/$(1)/libgeasrt_$(1).a
+
+define c_flavour
+$(C_DIR)/$(1)/%.o: runtime/src/%.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread $$(RT_INC) -MMD -MP -c $$< -o $$@
+
+$(call c_archive,$(1)): $(call c_objs,$(1))
+	rm -f $$@.tmp
+	ar rcs $$@.tmp $$^
+	mv $$@.tmp $$@
+endef
+$(foreach flavour,$(RT_FLAVOURS),$(eval $(call c_flavour,$(flavour))))
 
 # The shared library links every unit but abi_probe, the probe surface a gate
-# reads the engine through, tests/runtime/rt_probe.h, which only a flavour
+# reads the runtime through, tests/runtime/rt_probe.h, which only a flavour
 # archive carries
-CXX_SO_OBJS := $(filter-out %/abi_probe.o,$(call cxx_objs,plain))
+RT_SO_OBJS := $(filter-out %/abi_probe.o,$(call cxx_objs,plain))
 
-$(CXX_VERSIONED): $(CXX_SO_OBJS) $(SQLITE_OBJ)
+$(RT_VERSIONED): $(RT_SO_OBJS) $(SQLITE_OBJ)
 	@mkdir -p $(@D)
 	$(CC) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
-	    $(CXX_SO_OBJS) $(SQLITE_OBJ) -ldl -o $@
+	    $(RT_SO_OBJS) $(SQLITE_OBJ) -ldl -o $@
 
-$(CXX_SO): $(CXX_VERSIONED)
+$(RT_SO): $(RT_VERSIONED)
 	ln -sfn $(RT_SONAME) $@
 
-# The shared library of the engine ENGINE names, the one a Python gate
-# loads through GEAS_RUNTIME_LIB, and the directory it sits in, the one a
-# host links against with -L and finds again through its $$ORIGIN RUNPATH
-ENGINE_SO := $(if $(filter cxx,$(ENGINE)),$(CXX_SO),$(RT_SO))
-ENGINE_LIB := $(if $(filter cxx,$(ENGINE)),$(OUT)/cxx,$(OUT))
+# The C build's shared library, under the same soname in target/geas-out/c
+C_VERSIONED := $(OUT)/c/$(RT_SONAME)
+C_SO := $(OUT)/c/libgeasrt.so
 
-# Under ENGINE=cxx every process a gate starts finds libgeasrt.so.0 in
-# target/geas-out/cxx first: a compiled module and a --bin program name the
-# library by its SONAME with a RUNPATH of $$ORIGIN, which LD_LIBRARY_PATH
-# outranks, so a module dlopened by a gate binary and a standalone program
-# both bind to the C++ engine. ENGINE_RUN preloads tests/engine/engine_probe.c,
-# which fails a process at exit unless every libgeasrt it mapped came from
-# that directory; a gate that runs a host or Python over the shared library
-# puts it in front of the command. ENGINE_NEEDS is that library as the
-# prerequisite of a soak round and of a grouped gate's parts, whose modules
-# bind to it the same way. Under ENGINE=c all three are empty
+$(C_VERSIONED): $(call c_objs,plain) $(SQLITE_OBJ)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
+	    $(call c_objs,plain) $(SQLITE_OBJ) -ldl -o $@
+
+$(C_SO): $(C_VERSIONED)
+	ln -sfn $(RT_SONAME) $@
+
+# The shared library of the build ENGINE names, the one a Python gate
+# loads, and the directory it sits in, the one a host links against with -L
+# and finds again through its $$ORIGIN RUNPATH
+ENGINE_SO := $(if $(filter c,$(ENGINE)),$(C_SO),$(RT_SO))
+ENGINE_LIB := $(if $(filter c,$(ENGINE)),$(OUT)/c,$(OUT))
+
+# A compiled module and a --bin program name the library by its SONAME with
+# a RUNPATH of $$ORIGIN and target/geas-out, so by default every process a
+# gate starts binds to the runtime there. Under ENGINE=c every one of them
+# finds libgeasrt.so.0 in target/geas-out/c first, through LD_LIBRARY_PATH,
+# which outranks a RUNPATH, and a Python host through GEAS_RUNTIME_LIB, so a
+# module dlopened by a gate binary and a standalone program both bind to the
+# C build. ENGINE_RUN preloads tests/engine/engine_probe.c, which fails a
+# process at exit unless every libgeasrt it mapped came from ENGINE_LIB
+# itself; a gate that runs a host or Python over the shared library puts it
+# in front of the command. ENGINE_NEEDS is that library as the prerequisite
+# of a soak round and of a grouped gate's parts, whose modules bind to it the
+# same way
 ENGINE_PROBE_SO := $(OUT)/engine/engine_probe.so
-ifeq ($(ENGINE),cxx)
-export GEAS_RUNTIME_LIB := $(abspath $(CXX_SO))
-export LD_LIBRARY_PATH := $(abspath $(OUT)/cxx)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 ENGINE_PROBE := $(ENGINE_PROBE_SO)
-ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(OUT)/cxx)
-ENGINE_NEEDS := $(CXX_SO)
-else
-ENGINE_PROBE :=
-ENGINE_RUN :=
-ENGINE_NEEDS :=
+ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(ENGINE_LIB))
+ENGINE_NEEDS := $(ENGINE_SO)
+ifeq ($(ENGINE),c)
+export GEAS_RUNTIME_LIB := $(abspath $(C_SO))
+export LD_LIBRARY_PATH := $(abspath $(OUT)/c)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
 endif
 
 $(ENGINE_PROBE_SO): tests/engine/engine_probe.c
@@ -261,14 +271,6 @@ $(SQLITE_OBJ): runtime/third_party/sqlite3.c runtime/third_party/sqlite3.h
 	@mkdir -p $(OUT)
 	$(CC) $(SQLITE_FLAGS) -I runtime/third_party -c runtime/third_party/sqlite3.c -o $@.tmp.o
 	mv $@.tmp.o $@
-
-$(RT_SO): $(RT_VERSIONED)
-	ln -sfn $(RT_SONAME) $@
-
-$(RT_VERSIONED): $(call rt_objs,plain) $(SQLITE_OBJ)
-	@mkdir -p $(OUT)
-	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
-	    $(call rt_objs,plain) $(SQLITE_OBJ) -ldl -o $@
 
 # ---- the gate binaries ----
 
@@ -501,41 +503,32 @@ CHECK_GATES := $(FRONT_GATES) $(LANG_GATES) $(RUNTIME_GATES) $(STORE_GATES) \
 
 all: check
 
-# The gates the C++ engine runs under ENGINE=cxx: every gate make check
-# runs, the same list on both engines
-CXX_GATES := $(CHECK_GATES)
-CXX_RUN_GATES := $(filter $(CXX_GATES),$(CHECK_GATES))
-
-# Every round of tsan-workflow, run beside the gates above
-CXX_TSAN_PARTS := tsan-terms tsan-remedy tsan-cancel tsan-handoff tsan-claim-stall \
-    tsan-bind-user tsan-signal tsan-workflow-park tsan-park-inflight tsan-remedy-owed \
-    tsan-events tsan-course tsan-course-park tsan-amend tsan-course-saga tsan-amend-saga \
-    tsan-conform tsan-store-seam tsan-store-seam-fault tsan-cart tsan-dispatch \
-    tsan-course-lanes tsan-course-lanes-edge tsan-course-lanes-park tsan-course-fork \
-    tsan-course-lane-waits tsan-course-lane-waits-park tsan-course-branch-wait
-
 # The gates whose Python opens the shared library, each run under ENGINE_RUN
 PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
     test-events-python test-bytes-python test-attrs test-saga-python test-handoff-python \
     test-course-python test-amend-python test-cart-python test-dispatch-python
 $(PYTHON_ENGINE_GATES): $(ENGINE_PROBE)
 
-ifeq ($(ENGINE),cxx)
-$(CXX_RUN_GATES) $(CXX_TSAN_PARTS): $(CXX_SO)
+# Under ENGINE=c every gate waits on the C build's library, which the
+# modules bind to there, and so does every round of tsan-workflow, see
+# TSAN_WORKFLOW_GATES
+ifeq ($(ENGINE),c)
+$(CHECK_GATES): $(C_SO)
 
-check: $(CXX_RUN_GATES) $(CXX_TSAN_PARTS)
-	@echo "[check] ok (cxx: $(words $(CXX_RUN_GATES)) of $(words $(CHECK_GATES)) gates," \
-	    "$(words $(CXX_TSAN_PARTS)) of $(words $(TSAN_WORKFLOW_GATES)) tsan-workflow parts)"
+check: $(CHECK_GATES)
+	@echo "[check] ok (c: $(words $(CHECK_GATES)) gates," \
+	    "$(words $(TSAN_WORKFLOW_GATES)) tsan-workflow parts)"
 else
 check: $(CHECK_GATES)
 	@echo "[check] ok"
 endif
 
-# ---- the C++ engine's own gates ----
+# ---- the two builds side by side ----
 
-# make check-cxx: the C++ engine's library linked and exported like the C
-# one, the engine differential, and the GEAS_RUNTIME_LIB seam. It runs
-# beside either ENGINE and make check never calls it
+# make check-engines: the runtime's library linked and exported like the C
+# build's, the differential between the two, rows handed across, and the
+# GEAS_RUNTIME_LIB seam. It runs beside either ENGINE and make check never
+# calls it; check-cxx and test-cxx-link name the same targets
 ENGINE_DIR := $(OUT)/engine
 ENGINE_DIFF_SRC := tests/engine/diff_values.c tests/engine/diff_types.c
 ENGINE_DIFF_DEPS := $(ENGINE_DIFF_SRC) tests/engine/diff.h $(RT_HEADERS)
@@ -573,15 +566,19 @@ ENGINE_STORE_DIR ?= $(if $(wildcard /dev/shm/.),/dev/shm/geas-engine-$(shell id 
 ENGINE_CROSS_SEEDS := 0 1 2 3
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
-check-cxx: test-cxx-link test-engine-diff test-engine-cross test-engine-runtime-lib
-	@echo "[check-cxx] ok"
+check-engines: test-engine-link test-engine-diff test-engine-cross test-engine-runtime-lib
+	@echo "[check-engines] ok"
 
-test-cxx-link: $(RT_VERSIONED) $(CXX_VERSIONED)
-	tests/engine/check_link.sh $(RT_VERSIONED) $(CXX_VERSIONED) $(ENGINE_DIR)
+check-cxx: check-engines
 
-# One host binary over the shared library, run once against each engine by
-# its library path, then the C++ engine linked whole under ASan and UBSan and
-# under TSan, every output compared with the C engine's
+test-engine-link: $(C_VERSIONED) $(RT_VERSIONED)
+	tests/engine/check_link.sh $(C_VERSIONED) $(RT_VERSIONED) $(ENGINE_DIR)
+
+test-cxx-link: test-engine-link
+
+# One host binary over the shared library, run once against each build by
+# its library path, then the runtime linked whole under ASan and UBSan and
+# under TSan, every output compared with the C build's
 $(ENGINE_DIR)/diff_values: $(ENGINE_DIFF_DEPS) $(RT_VERSIONED)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_DIFF_SRC) -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
@@ -596,10 +593,10 @@ endef
 $(foreach flavour,asan-ub tsan,$(eval $(call engine_diff_bin,$(flavour))))
 
 test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
-    $(ENGINE_DIR)/diff_values_tsan $(RT_VERSIONED) $(CXX_VERSIONED)
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
+    $(ENGINE_DIR)/diff_values_tsan $(C_VERSIONED) $(RT_VERSIONED)
+	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
 	    > $(ENGINE_DIR)/diff.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
 	    > $(ENGINE_DIR)/diff.cxx.txt
 	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.cxx.txt
 	./$(ENGINE_DIR)/diff_values_asan-ub $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.asan-ub.txt
@@ -611,11 +608,11 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	for flavour in asan-ub tsan; do \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include $(ENGINE_CORE_SRC) \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_core_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include tests/engine/stress_core.c \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_core_$$flavour || exit 1; \
 	done
 	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_FLOW_SRC) -L $(OUT) -l:$(RT_SONAME) \
@@ -623,15 +620,15 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	for flavour in asan-ub tsan; do \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include $(ENGINE_FLOW_SRC) \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_flow_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include tests/engine/stress_flow.c \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_flow_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include tests/engine/stress_park.c \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_park_$$flavour || exit 1; \
 	done
 	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
@@ -639,11 +636,11 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	for flavour in asan-ub tsan; do \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_course_$$flavour || exit 1; \
 	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
 	        -pthread -I runtime/include tests/engine/stress_course.c tests/engine/stress_lanes.c \
-	        -Wl,--whole-archive $(CXX_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
+	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
 	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_course_$$flavour || exit 1; \
 	done
 	mkdir -p $(ENGINE_STORE_DIR)/park
@@ -651,9 +648,9 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    for run in c cxx asan-ub tsan; do \
 	        : > $(ENGINE_STORE_DIR)/park/flow.$$run.$$seed.db || exit 1; \
 	    done; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
 	        $(ENGINE_STORE_DIR)/park/flow.c.$$seed.db > $(ENGINE_DIR)/flow.c.$$seed.txt || exit 1; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
 	        $(ENGINE_STORE_DIR)/park/flow.cxx.$$seed.db > $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
 	    cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
 	    for flavour in asan-ub tsan; do \
@@ -672,9 +669,9 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    for run in c cxx asan-ub tsan; do \
 	        : > $(ENGINE_STORE_DIR)/park/course.$$run.$$seed.db || exit 1; \
 	    done; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
 	        $(ENGINE_STORE_DIR)/park/course.c.$$seed.db > $(ENGINE_DIR)/course.c.$$seed.txt || exit 1; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
+	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
 	        $(ENGINE_STORE_DIR)/park/course.cxx.$$seed.db > $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
 	    cmp $(ENGINE_DIR)/course.c.$$seed.txt $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
 	    for flavour in asan-ub tsan; do \
@@ -689,9 +686,9 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    ./$(ENGINE_DIR)/stress_course_$$flavour $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
 	done
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
+	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
 	    $(ENGINE_DIR)/core.c > $(ENGINE_DIR)/core.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
 	    $(ENGINE_DIR)/core.cxx > $(ENGINE_DIR)/core.cxx.txt
 	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.cxx.txt
 	./$(ENGINE_DIR)/diff_core_asan-ub $(ENGINE_CORE_ARGS) $(ENGINE_DIR)/core.asan-ub \
@@ -713,9 +710,9 @@ test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
 	    -Wl,--whole-archive $(call cxx_archive,tsan) -Wl,--no-whole-archive $(SQLITE_OBJ) \
 	    -ldl -o $(ENGINE_DIR)/diff_store_tsan
 	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/store.$$run; mkdir -p $(ENGINE_DIR)/store.$$run; done
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.c \
+	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.c \
 	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)/cxx) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.cxx \
+	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.cxx \
 	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.cxx.txt
 	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.cxx.txt
 	./$(ENGINE_DIR)/diff_store_asan-ub $(ENGINE_DIR)/store.asan-ub $(ENGINE_STORE_ARGS) \
@@ -775,16 +772,17 @@ $(ENGINE_DIR)/cross_flow: $(ENGINE_CROSS_DEPS) $(RT_VERSIONED)
 	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_CROSS_SRC) \
 	    -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
 
-test-engine-cross: $(ENGINE_DIR)/cross_flow $(RT_VERSIONED) $(CXX_VERSIONED)
-	tests/engine/cross_flow.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)) $(abspath $(OUT)/cxx) \
+test-engine-cross: $(ENGINE_DIR)/cross_flow $(C_VERSIONED) $(RT_VERSIONED)
+	tests/engine/cross_flow.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)/c) $(abspath $(OUT)) \
 	    $(ENGINE_STORE_DIR)/cross $(ENGINE_CROSS_CASES) "$(ENGINE_CROSS_SEEDS)" \
 	    $(ENGINE_CROSS_WALK_CASES)
 
-# A Runtime handed the C engine's path opens the library GEAS_RUNTIME_LIB
-# names, and with the variable unset opens the path as it always has
-test-engine-runtime-lib: $(RT_SO) $(CXX_SO) $(MODULE)
-	GEAS_RUNTIME_LIB=$(abspath $(CXX_SO)) $(ENGINE_PY) tests/engine/runtime_lib.py \
-	    $(CXX_VERSIONED) $(MODULE)
+# A Runtime handed the default path opens the library GEAS_RUNTIME_LIB
+# names, the C build's here, and with the variable unset opens the path it
+# was handed
+test-engine-runtime-lib: $(RT_SO) $(C_SO) $(MODULE)
+	GEAS_RUNTIME_LIB=$(abspath $(C_SO)) $(ENGINE_PY) tests/engine/runtime_lib.py \
+	    $(C_VERSIONED) $(MODULE)
 	env -u GEAS_RUNTIME_LIB $(ENGINE_PY) tests/engine/runtime_lib.py $(RT_VERSIONED) $(MODULE)
 
 # The quick tier: the front end and codegen goldens, the walking skeleton,
@@ -1727,6 +1725,7 @@ TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workfl
     cart dispatch course_lanes course_lanes_edge course_lanes_park course_fork \
     course_lane_waits course_lane_waits_park course_branch_wait
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
+$(TSAN_WORKFLOW_GATES): $(ENGINE_NEEDS)
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
 
@@ -2514,7 +2513,7 @@ clean:
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors test-lsp test-doc \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
-    install uninstall clean check-cxx test-cxx-link test-engine-diff test-engine-cross \
+    install uninstall clean check-engines check-cxx test-engine-link test-cxx-link test-engine-diff test-engine-cross \
     test-engine-runtime-lib \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
@@ -2523,4 +2522,4 @@ clean:
 
 # The headers every runtime object and gate binary read, recorded as they
 # were compiled
--include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d $(CXX_DIR)/*/*.d $(OUT)/cxx/*.d)
+-include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d $(C_DIR)/*/*.d $(OUT)/c/*.d)

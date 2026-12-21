@@ -11,8 +11,9 @@ license=('MIT')
 # libstdc++. The runtime's SQLite is vendored and compiled in, so the store
 # adds nothing here.
 depends=('gcc' 'glibc' 'libstdc++')
-# The compiler is C++23 built by CMake; the g++ it needs comes with gcc above,
-# which has to be 13 or newer for std::expected.
+# The compiler and the runtime are C++23, the compiler built by CMake; the g++
+# they need comes with gcc above, which has to be 13 or newer for
+# std::expected. The runtime links nothing past libc.
 makedepends=('cmake')
 conflicts=('geas-git' 'geas-bin')
 source=("geas-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
