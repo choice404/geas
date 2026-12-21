@@ -1,6 +1,6 @@
 /* cross_rows: the park rows of a store file, read and copied through
  * SQLite alone, never through the runtime that wrote them. The dump prints
- * every column but gen, sorted by key, so two engines that parked the same
+ * every column but gen, sorted by key, so two stores that hold the same
  * walk print the same text. The older copy takes a store row by row into a
  * fresh file with each flow blob in an older version's spelling,
  * cross_blob.c, or into the ten column table a runtime kept before the

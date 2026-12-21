@@ -188,7 +188,7 @@ make DESTDIR=./stage install        # a staged install for packaging
 
 `make compiler SANITIZE=ON` builds the same compiler under the address and undefined behavior sanitizers into `target/bin-asan/geas` instead, so the plain binary is never silently swapped for the instrumented one.
 
-`make ENGINE=c runtime` builds the C build of the runtime, kept for comparison, from `runtime/` into `target/geas-out/c/libgeasrt.so.0` under the same soname, `make -j$(nproc) ENGINE=c check` runs every gate against it, all 84, and `make -j$(nproc) check-engines` holds the two to each other byte for byte. A host picks it with `LD_LIBRARY_PATH` or, from Python, `GEAS_RUNTIME_LIB`; [docs/engine.md](docs/engine.md) has the rest.
+`make -j$(nproc) check-bytes` holds the runtime to the bytes recorded from the C build of 1.21.0, the exported symbols, the text of every differential walk, and the park rows in `tests/engine/fixtures`, which it resumes and claims; [docs/engine.md](docs/engine.md) has the rest.
 
 An installed `geas` needs no environment variables. It probes for a repository checkout first and falls back to the system paths; `GEAS_ROOT` and `GEAS_HOME` still override both for out of tree development.
 
@@ -376,7 +376,7 @@ What runs, end to end, host driven and engine driven: contracts with vows, pledg
 
 The roadmap after 1.0.0, every item one the stability promise already leaves room for, new calls, new tails, or new tooling beside the frozen surface:
 
-- The runtime written in C++23 behind the same ABI, with the C build beside it for comparison: the whole runtime, host driven and engine driven, the course and amendment with it, every gate passing under `make check` and `make ENGINE=c check` and a row parked under one build resumed and claimed under the other, see [docs/engine.md](docs/engine.md).
+- The runtime written in C++23 behind the same ABI: the whole runtime, host driven and engine driven, the course and amendment with it, every gate passing under `make check`, and every text it prints, every symbol it exports, and every park row it writes and reads held by `make check-bytes` to the bytes recorded from the C build of 1.21.0, see [docs/engine.md](docs/engine.md).
 
 Known limits, each one drawn on purpose and held by the compiler or the runtime rather than left to misbehave:
 

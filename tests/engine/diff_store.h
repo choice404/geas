@@ -1,5 +1,5 @@
-/* The store differential: one host over the public store surface, run once
- * against each engine, whose text output must match byte for byte. Every
+/* The store differential: one host over the public store surface, whose
+ * text output must be the recorded bytes, tests/engine/golden. Every
  * random choice comes from one seeded generator, so a run is a fixed walk
  * over a fixed set of files */
 #ifndef GEAS_DIFF_STORE_H

@@ -9,7 +9,7 @@
  * breaks, host fulfillments the course refuses, and calls armed for the
  * inside of a body, a wait, a remedy, or a step. One host thread and one
  * worker, every op settled before the next (diff_coursehost.c), so the walk
- * is fixed; run against each engine, the two outputs must be identical.
+ * is fixed and its output must be the recorded bytes, tests/engine/golden.
  *
  * With a store path the run goes on to the park segment, whose walks draw
  * the park ops of diff_coursepark.c beside the plain ones and print the row

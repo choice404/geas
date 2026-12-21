@@ -1,5 +1,5 @@
-/* cross_flow: workflow instances parked by one engine and stood back up by
- * the other, through the public surface alone. The park run signs seeded
+/* cross_flow: workflow instances parked and stood back up, through the
+ * public surface alone. The park run signs seeded
  * random workflow contracts (diff_flowshape.c), walks each one through the
  * plain ops and the park ops (diff_flowwalk.c, diff_flowpark.c), and ends
  * it one of seven ways: the hand off, park then release; an armed autopark
@@ -14,13 +14,14 @@
  * every row the store holds, read by SQLite alone, every column but gen.
  *
  * One host thread, one worker, and a clock moved by hand, so a run is a
- * fixed walk: two engines that park the same seed print the same text and
- * leave the same rows, and a row resumes the same whichever engine wrote
- * it and whichever reads it. The older run copies a store with its rows in an
- * older spelling, cross_rows.c, so every version a runtime ever wrote is
- * resumed by both. The course runs park one contract with a course and take
- * it under each engine, cross_course.c, and the courses and amend runs walk
- * seeded course contracts and amended rows the same two ways, cross_walks.c,
+ * fixed walk: a park of one seed prints the recorded text and leaves the
+ * fixture's rows, and a row resumes the same whether the fixture holds it,
+ * as the C build of 1.21.0 wrote it, or the run wrote it. The older run
+ * copies a store with its rows in an older spelling, cross_rows.c, so every
+ * version a runtime ever wrote is resumed. The course runs park one
+ * contract with a course and take it, cross_course.c, and the courses and
+ * amend runs walk seeded course contracts and amended rows the same way,
+ * cross_walks.c,
  * and the fork runs park a course with its fork in flight, take it back,
  * and hold malformed version 6 rows to the same refusals, cross_fork.c and
  * cross_forkrow.c, and the same for a fork whose lanes rest at their
@@ -29,6 +30,7 @@
  *   cross_flow park STORE CASES SEED
  *   cross_flow resume STORE CASES SEED
  *   cross_flow older SRC DST VERSION      4, 3, 2, or 1 for format 1
+ *   cross_flow rows STORE                 every park row, gen aside
  *   cross_flow course-park STORE
  *   cross_flow course-take STORE
  *   cross_flow fork-park|fork-take|fork-rows STORE
@@ -176,6 +178,7 @@ static int run_walks(const char* mode, const char* dsn, uint32_t cases, uint64_t
 static int usage(void) {
     fprintf(stderr, "usage: cross_flow park|resume STORE CASES SEED\n"
                     "       cross_flow older SRC DST VERSION\n"
+                    "       cross_flow rows STORE\n"
                     "       cross_flow course-park STORE\n"
                     "       cross_flow course-take STORE\n"
                     "       cross_flow fork-park|fork-take|fork-rows STORE\n"
@@ -192,6 +195,7 @@ static int is_walks_mode(const char* mode) {
 int main(int argc, char** argv) {
     if (argc < 3) return usage();
     const char* mode = argv[1];
+    if (strcmp(mode, "rows") == 0) return cross_dump_rows(argv[2]) < 0 ? 2 : 0;
     if (strcmp(mode, "course-park") == 0) return cross_course_park(argv[2]);
     if (strcmp(mode, "course-take") == 0) return cross_course_take(argv[2]);
     if (strcmp(mode, "fork-park") == 0) return cross_fork_park(argv[2]);

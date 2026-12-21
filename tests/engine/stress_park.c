@@ -1,7 +1,7 @@
 /* stress_park: host threads racing parks, autoparks, claims, releases,
  * breaks, and fulfillments over a few workflow instances and one store
  * file on the real clock, with the ticker running, round after round,
- * against one engine. A claimer that wins a row drives the instance it got
+ * against the runtime. A claimer that wins a row drives the instance it got
  * and either parks it back and lets it go, so the row changes hands while
  * the others still reach for it, or keeps it to the end of the round. Each
  * round then lets every instance go, reads which keys still hold a row,

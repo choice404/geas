@@ -4,8 +4,8 @@
  * older park table brought forward, and the 1.0.0 fixture read; the backend
  * seam's registration rules and a recording backend that prints the SQL
  * and the entries it sees; then every file dumped through SQLite itself,
- * the park generation aside. Run against the C engine and the C++ engine,
- * the two outputs must be identical.
+ * the park generation aside. The output must be the recorded bytes,
+ * tests/engine/golden.
  *
  *   diff_store DIR [cases] [instance]
  *

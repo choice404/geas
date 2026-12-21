@@ -30,7 +30,7 @@ GeasStatus cross_fork_take_key(const char* key);
 int cross_fork_finish(void);
 
 /* The row checks, cross_forkrow.c: every way a version 6 row does not hold
- * up, written from a good row of the park run and taken by the engine under
+ * up, written from a good row of the park run and taken by the runtime under
  * test; answers the exit status */
 int cross_fork_rows(const char* dsn);
 

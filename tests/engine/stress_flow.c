@@ -1,6 +1,6 @@
 /* stress_flow: host threads racing fulfillments, signals, ticks, cancel
  * requests, and breaks over a few workflow instances on the real clock,
- * with the ticker running, round after round, against one engine. The
+ * with the ticker running, round after round, against the runtime. The
  * contract carries short deadlines, retries with waits, a signal, remedies
  * with their own retry, and a contract term, so lapses, retry waits, and
  * remedy passes land while other threads call in. It compares nothing; it
@@ -16,7 +16,7 @@
  *
  * A break forfeits a receipt still in the pool's queue, and the receipt then
  * releases, yet the queued task keeps the instance's address and runs on it
- * when a worker reaches it. Both engines free the instance without waiting
+ * when a worker reaches it. The runtime frees the instance without waiting
  * for that task, so the round drains the queue before it frees: every
  * worker is held at once by a barrier body, which cannot happen while an
  * older task is still queued or running. A body runs under its instance's

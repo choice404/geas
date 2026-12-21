@@ -36,55 +36,25 @@ CC      ?= cc
 CFLAGS  ?= -Wall -Wextra -fPIC
 OUT     := target/geas-out
 
-# The runtime every gate binary links. By default it is libgeasrt as
-# runtime-cxx/src writes it in C++23, its shared library and gate binaries in
-# target/geas-out. ENGINE=c builds the C build of the runtime, kept for
-# comparison, from runtime/src, its shared library and gate binaries in
-# target/geas-out/c, so the two sets sit side by side behind the one C ABI.
-# The modules are the same for both: each names libgeasrt.so.0, and under
-# ENGINE=c every process finds that name in target/geas-out/c first, see
-# ENGINE_RUN. make check runs every gate on the runtime, make ENGINE=c check
-# runs every one of them on the C build, and ENGINE=cxx names the default
-ENGINE ?= cxx
-ifeq ($(ENGINE),cxx)
-BIN := $(OUT)
-ENGINE_DEFINE := -DGEAS_ENGINE_CXX
-else ifeq ($(ENGINE),c)
-BIN := $(OUT)/c
-ENGINE_DEFINE :=
-else
-$(error ENGINE is cxx or c, not $(ENGINE))
+# The runtime every gate binary links: libgeasrt as runtime-cxx/src writes it
+# in C++23, its shared library and gate binaries in target/geas-out. It has
+# the one build, so ENGINE names no choice: the value cxx is taken as that
+# build and any other value stops the make
+ifneq ($(filter-out cxx,$(ENGINE)),)
+$(error ENGINE=$(ENGINE): libgeasrt has one build, the C++23 runtime in runtime-cxx/src)
 endif
+BIN := $(OUT)
 
 # Python leaves no bytecode in the tree, since gates run it side by side
 export PYTHONDONTWRITEBYTECODE := 1
 
-# The C build's translation units, the shared library split into sources:
-# the runtime, its wire codec, and the store driver, kept as one list so the
-# C build of every flavour carries the wire codec and the store driver with
-# it. The workflow units ride the same list: terms.c carries the clock,
-# ordering, deadlines, and retries, remedy.c the remedy pass, signal.c signal
-# delivery, and flowpark.c the workflow blob of the park row, all over the
-# structs runtime_internal.h shares out. The store driver is three units:
-# storeseam.c, the backend seam every store call dispatches through, and the
-# built in SQLite backend behind it, store.c its core and storesqlite.c its
-# keyed rows and park rows.
-C_UNITS := runtime/src/runtime.c runtime/src/wire.c runtime/src/store.c \
-    runtime/src/storesqlite.c runtime/src/storeseam.c \
-    runtime/src/events.c runtime/src/terms.c runtime/src/remedy.c runtime/src/signal.c \
-    runtime/src/flowpark.c runtime/src/attrs.c runtime/src/bytes.c runtime/src/process.c \
-    runtime/src/course.c runtime/src/coursejoin.c runtime/src/coursepark.c \
-    runtime/src/courselane.c runtime/src/courselanerow.c runtime/src/courselanewait.c \
-    runtime/src/courseticker.c \
-    runtime/src/amendrow.c runtime/src/amend.c runtime/src/handoff.c runtime/src/conform.c \
-    runtime/src/courseslot.c runtime/src/foreign.c
-RT_HEADERS := runtime/src/runtime_internal.h runtime/src/store_internal.h runtime/include/geas/geas.h \
-    runtime/include/geas/geas_abi.h runtime/include/geas/geas_wire.h \
-    runtime/include/geas/geas_store.h
+# The headers every gate and host reads the runtime through
+RT_HEADERS := runtime/include/geas/geas.h runtime/include/geas/geas_abi.h \
+    runtime/include/geas/geas_wire.h runtime/include/geas/geas_store.h
 
-# The runtime speaks to the store, so runtime.c references the driver in
-# store.c and its vendored SQLite; every gate that links the runtime in gets
-# both. RT_INC adds the amalgamation's header to the include path store.c needs.
+# The runtime speaks to the store through its vendored SQLite, so every gate
+# that links the runtime in links SQLite beside it. RT_INC adds the
+# amalgamation's header for a gate that opens a store file itself.
 RT_INC := -I runtime/include -I runtime/third_party
 
 # The SQLite amalgamation, compiled once into its own object and linked into
@@ -141,7 +111,7 @@ COURSE_SAGA_WRAP := -Dgeas_course_checkpoint=geas_course_checkpoint_real
 BOUNDARY_WRAP := -Dgeas_register_contract_sized=geas_register_contract_sized_real
 EVENTS_TESTING := -DGEAS_RUNTIME_TESTING
 
-RT_FLAGS_plain := -fPIC -I runtime/src
+RT_FLAGS_plain := -fPIC
 RT_FLAGS_asan := $(ASAN_SAN) -g
 RT_FLAGS_asan-ub := $(WF_SAN) -g
 RT_FLAGS_asan-ub-events := $(WF_SAN) $(EVENTS_TESTING) -g
@@ -153,9 +123,8 @@ RT_FLAGS_tsan-ckpt := $(TSAN_SAN) $(COURSE_SAGA_WRAP) -g
 RT_FLAVOURS := plain asan asan-ub asan-ub-events asan-ub-ckpt asan-ub-registrar \
     tsan tsan-events tsan-ckpt
 
-# The archive of one flavour a gate links, the runtime's, or under ENGINE=c
-# the C build's
-rt_archive = $(if $(filter c,$(ENGINE)),$(call c_archive,$(1)),$(call cxx_archive,$(1)))
+# The archive of one flavour a gate links
+rt_archive = $(call cxx_archive,$(1))
 rt_link = -Wl,--whole-archive $(call rt_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ)
 
 # The runtime's units are every .cpp under runtime-cxx/src, compiled with
@@ -172,7 +141,7 @@ CXX_ENGINE_FLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics
 CXX_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
 cxx_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(CXX_UNITS)))))
 cxx_archive = $(RT_DIR)/$(1)/libgeasrt_$(1).a
-cxx_flags = $(filter-out -I runtime/src,$(RT_FLAGS_$(1))) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
+cxx_flags = $(RT_FLAGS_$(1)) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
 
 # One flavour's objects, each with the headers it read recorded beside it,
 # and the archive over them, written aside and moved in so a reader never
@@ -190,25 +159,6 @@ $(call cxx_archive,$(1)): $(call cxx_objs,$(1))
 endef
 $(foreach flavour,$(RT_FLAVOURS),$(eval $(call cxx_flavour,$(flavour))))
 
-# The C build of the runtime, kept for comparison: the same flavours over
-# C_UNITS, compiled with $(CC) into target/geas-out/c/rt/<flavour>/
-C_DIR := $(OUT)/c/rt
-C_STEMS := $(basename $(notdir $(C_UNITS)))
-c_objs = $(addprefix $(C_DIR)/$(1)/,$(addsuffix .o,$(C_STEMS)))
-c_archive = $(C_DIR)/$(1)/libgeasrt_$(1).a
-
-define c_flavour
-$(C_DIR)/$(1)/%.o: runtime/src/%.c
-	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread $$(RT_INC) -MMD -MP -c $$< -o $$@
-
-$(call c_archive,$(1)): $(call c_objs,$(1))
-	rm -f $$@.tmp
-	ar rcs $$@.tmp $$^
-	mv $$@.tmp $$@
-endef
-$(foreach flavour,$(RT_FLAVOURS),$(eval $(call c_flavour,$(flavour))))
-
 # The shared library links every unit but abi_probe, the probe surface a gate
 # reads the runtime through, tests/runtime/rt_probe.h, which only a flavour
 # archive carries
@@ -222,50 +172,22 @@ $(RT_VERSIONED): $(RT_SO_OBJS) $(SQLITE_OBJ)
 $(RT_SO): $(RT_VERSIONED)
 	ln -sfn $(RT_SONAME) $@
 
-# The C build's shared library, under the same soname in target/geas-out/c
-C_VERSIONED := $(OUT)/c/$(RT_SONAME)
-C_SO := $(OUT)/c/libgeasrt.so
-
-$(C_VERSIONED): $(call c_objs,plain) $(SQLITE_OBJ)
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,$(RT_SONAME) -pthread \
-	    $(call c_objs,plain) $(SQLITE_OBJ) -ldl -o $@
-
-$(C_SO): $(C_VERSIONED)
-	ln -sfn $(RT_SONAME) $@
-
-# The shared library of the build ENGINE names, the one a Python gate
-# loads, and the directory it sits in, the one a host links against with -L
-# and finds again through its $$ORIGIN RUNPATH
-ENGINE_SO := $(if $(filter c,$(ENGINE)),$(C_SO),$(RT_SO))
-ENGINE_LIB := $(if $(filter c,$(ENGINE)),$(OUT)/c,$(OUT))
-
 # A compiled module and a --bin program name the library by its SONAME with
-# a RUNPATH of $$ORIGIN and target/geas-out, so by default every process a
-# gate starts binds to the runtime there. Under ENGINE=c every one of them
-# finds libgeasrt.so.0 in target/geas-out/c first, through LD_LIBRARY_PATH,
-# which outranks a RUNPATH, and a Python host through GEAS_RUNTIME_LIB, so a
-# module dlopened by a gate binary and a standalone program both bind to the
-# C build. ENGINE_RUN preloads tests/engine/engine_probe.c, which fails a
-# process at exit unless every libgeasrt it mapped came from ENGINE_LIB
-# itself; a gate that runs a host or Python over the shared library puts it
-# in front of the command. ENGINE_NEEDS is that library as the prerequisite
-# of a soak round and of a grouped gate's parts, whose modules bind to it the
-# same way
+# a RUNPATH of $$ORIGIN and target/geas-out, so every process a gate starts
+# binds to the runtime there. ENGINE_RUN preloads tests/engine/engine_probe.c,
+# which fails a process at exit unless every libgeasrt it mapped came from
+# target/geas-out itself; a gate that runs a host or Python over the shared
+# library puts it in front of the command, so a host, a module, or a package
+# that reached a libgeasrt installed elsewhere fails the gate
 ENGINE_PROBE_SO := $(OUT)/engine/engine_probe.so
 ENGINE_PROBE := $(ENGINE_PROBE_SO)
-ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(ENGINE_LIB))
-ENGINE_NEEDS := $(ENGINE_SO)
-ifeq ($(ENGINE),c)
-export GEAS_RUNTIME_LIB := $(abspath $(C_SO))
-export LD_LIBRARY_PATH := $(abspath $(OUT)/c)$(if $(LD_LIBRARY_PATH),:$(LD_LIBRARY_PATH))
-endif
+ENGINE_RUN = LD_PRELOAD=$(abspath $(ENGINE_PROBE_SO)) GEAS_ENGINE_EXPECT=$(abspath $(OUT))
 
 $(ENGINE_PROBE_SO): tests/engine/engine_probe.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -shared tests/engine/engine_probe.c -o $@
 
-runtime: $(RT_SO) $(ENGINE_SO)
+runtime: $(RT_SO)
 
 $(SQLITE_OBJ): runtime/third_party/sqlite3.c runtime/third_party/sqlite3.h
 	@mkdir -p $(OUT)
@@ -282,7 +204,7 @@ $(SQLITE_OBJ): runtime/third_party/sqlite3.c runtime/third_party/sqlite3.h
 define rt_test
 $(BIN)/$(1): $(2) $(call rt_archive,$(3)) $(SQLITE_OBJ) $(5)
 	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(3)) $$(ENGINE_DEFINE) -pthread $$(RT_INC) $(4) -MMD -MP \
+	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(3)) -pthread $$(RT_INC) $(4) -MMD -MP \
 	    -MF $$@.d -MT $$@ $(2) $$(call rt_link,$(3)) -ldl -o $$@
 endef
 
@@ -473,9 +395,9 @@ module: $(MODULE)
 
 host: $(HOST)
 
-$(HOST): skeleton/host.c $(ENGINE_SO) $(HELLO_HEADER)
+$(HOST): skeleton/host.c $(RT_SO) $(HELLO_HEADER)
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -pthread -I runtime/include -I $(OUT) skeleton/host.c -L $(ENGINE_LIB) -lgeasrt \
+	$(CC) $(CFLAGS) -pthread -I runtime/include -I $(OUT) skeleton/host.c -L $(OUT) -lgeasrt \
 	    -Wl,-rpath,'$$ORIGIN' -o $(HOST)
 
 # ---- make check, every test once ----
@@ -509,281 +431,197 @@ PYTHON_ENGINE_GATES := test-python test-store-python test-store-backend-python \
     test-course-python test-amend-python test-cart-python test-dispatch-python
 $(PYTHON_ENGINE_GATES): $(ENGINE_PROBE)
 
-# Under ENGINE=c every gate waits on the C build's library, which the
-# modules bind to there, and so does every round of tsan-workflow, see
-# TSAN_WORKFLOW_GATES
-ifeq ($(ENGINE),c)
-$(CHECK_GATES): $(C_SO)
-
-check: $(CHECK_GATES)
-	@echo "[check] ok (c: $(words $(CHECK_GATES)) gates," \
-	    "$(words $(TSAN_WORKFLOW_GATES)) tsan-workflow parts)"
-else
 check: $(CHECK_GATES)
 	@echo "[check] ok"
-endif
 
-# ---- the two builds side by side ----
+# ---- the runtime held to its recorded bytes ----
 
-# make check-engines: the runtime's library linked and exported like the C
-# build's, the differential between the two, rows handed across, and the
-# GEAS_RUNTIME_LIB seam. It runs beside either ENGINE and make check never
-# calls it; check-cxx and test-cxx-link name the same targets
+# make check-bytes: the runtime's library held to the exports, the texts,
+# and the rows recorded from the C build of 1.21.0 in tests/engine/golden
+# and tests/engine/fixtures, the stress hosts under both sanitizers, and the
+# GEAS_RUNTIME_LIB seam. make check never calls it; check-engines and
+# check-cxx name the same target. tests/engine/diff_bytes.sh and
+# tests/engine/cross_bytes.sh carry the case counts and the seeds, since
+# the manifest records the texts they print
 ENGINE_DIR := $(OUT)/engine
+ENGINE_GOLDEN := tests/engine/golden
+ENGINE_FIXTURES := tests/engine/fixtures
+ENGINE_BYTES = BYTES_GOLDEN=$(abspath $(ENGINE_GOLDEN)) BYTES_FIXTURES=$(abspath $(ENGINE_FIXTURES))
 ENGINE_DIFF_SRC := tests/engine/diff_values.c tests/engine/diff_types.c
-ENGINE_DIFF_DEPS := $(ENGINE_DIFF_SRC) tests/engine/diff.h $(RT_HEADERS)
-ENGINE_DIFF_CASES ?= 3000
 ENGINE_CORE_SRC := tests/engine/diff_core.c tests/engine/diff_coretxn.c
-ENGINE_CORE_ARGS := 600 0
-ENGINE_STORE_ARGS := 2000 instance
 ENGINE_FLOW_SRC := tests/engine/diff_flow.c tests/engine/diff_flowwalk.c \
     tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c
-ENGINE_FLOW_CASES := 2000
-ENGINE_FLOW_SEEDS := 0 1 2 3
 # The course walks: the host, the course function, the shapes, the amended
-# shapes, and the ops, shared with the cross engine walks
+# shapes, and the ops, shared with the cross walks
 ENGINE_COURSE_LIB := tests/engine/diff_coursehost.c tests/engine/diff_coursefn.c \
     tests/engine/diff_courselane.c tests/engine/diff_courseshape.c \
     tests/engine/diff_courseamend.c tests/engine/diff_coursewalk.c tests/engine/diff_coursepark.c \
     tests/engine/diff_courselanewait.c
 ENGINE_COURSE_SRC := tests/engine/diff_course.c $(ENGINE_COURSE_LIB) \
     tests/engine/cross_rows.c tests/engine/cross_blob.c
-ENGINE_COURSE_CASES := 400
-ENGINE_COURSE_SEEDS := 0 1 2 3
 ENGINE_CROSS_SRC := tests/engine/cross_flow.c tests/engine/cross_course.c \
     tests/engine/cross_fork.c tests/engine/cross_forkrow.c tests/engine/cross_forkwait.c \
     tests/engine/cross_rows.c tests/engine/cross_blob.c tests/engine/diff_flowwalk.c \
     tests/engine/diff_flowpark.c tests/engine/diff_flowshape.c tests/engine/cross_walks.c \
     $(ENGINE_COURSE_LIB)
-ENGINE_CROSS_DEPS := $(ENGINE_CROSS_SRC) tests/engine/cross.h tests/engine/cross_flow.h \
-    tests/engine/diff_flow.h tests/engine/diff_course.h tests/engine/cross_flow.sh $(RT_HEADERS)
-ENGINE_CROSS_CASES := 400
-# The course walks and the amended walks parked under each engine, per seed
-ENGINE_CROSS_WALK_CASES := 300
 # The park stores the park walks write, a memory backed directory when the
 # system has one, since every park is a committed write the disk would sync
 ENGINE_STORE_DIR ?= $(if $(wildcard /dev/shm/.),/dev/shm/geas-engine-$(shell id -u),$(ENGINE_DIR))
-ENGINE_CROSS_SEEDS := 0 1 2 3
 ENGINE_PY = $(if $(wildcard $(GRPCVENV)/bin/python),$(GRPCVENV)/bin/python,python3)
 
-check-engines: test-engine-link test-engine-diff test-engine-cross test-engine-runtime-lib
-	@echo "[check-engines] ok"
+check-bytes: test-engine-link test-engine-diff test-engine-cross test-engine-stress \
+    test-engine-runtime-lib
+	@echo "[check-bytes] ok"
 
-check-cxx: check-engines
+check-engines check-cxx: check-bytes
 
-test-engine-link: $(C_VERSIONED) $(RT_VERSIONED)
-	tests/engine/check_link.sh $(C_VERSIONED) $(RT_VERSIONED) $(ENGINE_DIR)
+# The library's link and its exports, held to golden/exports.txt
+test-engine-link: $(RT_VERSIONED) $(ENGINE_GOLDEN)/exports.txt
+	tests/engine/check_link.sh $(ENGINE_GOLDEN)/exports.txt $(RT_VERSIONED) $(ENGINE_DIR)
 
 test-cxx-link: test-engine-link
 
-# One host binary over the shared library, run once against each build by
-# its library path, then the runtime linked whole under ASan and UBSan and
-# under TSan, every output compared with the C build's
-$(ENGINE_DIR)/diff_values: $(ENGINE_DIFF_DEPS) $(RT_VERSIONED)
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_DIFF_SRC) -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
+# The hosts of the byte gates: each one over the shared library, run with
+# LD_LIBRARY_PATH naming the library's directory, and the walks and the
+# stress hosts again with the runtime linked whole under ASan with UBSan and
+# under TSan
+ENGINE_HDRS := $(wildcard tests/engine/*.h) $(RT_HEADERS)
+ENGINE_SAN := asan-ub tsan
 
-define engine_diff_bin
-$(ENGINE_DIR)/diff_values_$(1): $(ENGINE_DIFF_DEPS) $(call cxx_archive,$(1)) $(SQLITE_OBJ)
+# engine_host NAME SOURCES FLAGS: the host over the shared library
+define engine_host
+$(ENGINE_DIR)/$(1): $(2) $(ENGINE_HDRS) $(RT_VERSIONED)
 	@mkdir -p $$(@D)
-	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(1)) -pthread -I runtime/include $(ENGINE_DIFF_SRC) \
-	    -Wl,--whole-archive $(call cxx_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ) \
+	$$(CC) $$(CFLAGS) -I runtime/include $(3) $(2) -L $(OUT) -l:$(RT_SONAME) -pthread -o $$@
+endef
+
+# engine_san NAME SOURCES FLAGS FLAVOUR: the host with one flavour linked whole
+define engine_san
+$(ENGINE_DIR)/$(1)_$(4): $(2) $(ENGINE_HDRS) $(call cxx_archive,$(4)) $(SQLITE_OBJ)
+	@mkdir -p $$(@D)
+	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(4)) -pthread -I runtime/include $(3) $(2) \
+	    -Wl,--whole-archive $(call cxx_archive,$(4)) -Wl,--no-whole-archive $(SQLITE_OBJ) \
 	    -ldl -o $$@
 endef
-$(foreach flavour,asan-ub tsan,$(eval $(call engine_diff_bin,$(flavour))))
 
-test-engine-diff: $(ENGINE_DIR)/diff_values $(ENGINE_DIR)/diff_values_asan-ub \
-    $(ENGINE_DIR)/diff_values_tsan $(C_VERSIONED) $(RT_VERSIONED)
-	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
-	    > $(ENGINE_DIR)/diff.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_values $(ENGINE_DIFF_CASES) \
-	    > $(ENGINE_DIR)/diff.cxx.txt
-	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.cxx.txt
-	./$(ENGINE_DIR)/diff_values_asan-ub $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.asan-ub.txt
-	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.asan-ub.txt
-	./$(ENGINE_DIR)/diff_values_tsan $(ENGINE_DIFF_CASES) > $(ENGINE_DIR)/diff.tsan.txt
-	cmp $(ENGINE_DIR)/diff.c.txt $(ENGINE_DIR)/diff.tsan.txt
-	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_CORE_SRC) -L $(OUT) -l:$(RT_SONAME) \
-	    -pthread -o $(ENGINE_DIR)/diff_core
-	for flavour in asan-ub tsan; do \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include $(ENGINE_CORE_SRC) \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_core_$$flavour || exit 1; \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/stress_core.c \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_core_$$flavour || exit 1; \
-	done
-	$(CC) $(CFLAGS) -I runtime/include $(ENGINE_FLOW_SRC) -L $(OUT) -l:$(RT_SONAME) \
-	    -pthread -o $(ENGINE_DIR)/diff_flow
-	for flavour in asan-ub tsan; do \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include $(ENGINE_FLOW_SRC) \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_flow_$$flavour || exit 1; \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/stress_flow.c \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_flow_$$flavour || exit 1; \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/stress_park.c \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_park_$$flavour || exit 1; \
-	done
-	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
-	    -L $(OUT) -l:$(RT_SONAME) -pthread -o $(ENGINE_DIR)/diff_course
-	for flavour in asan-ub tsan; do \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include -I runtime/third_party $(ENGINE_COURSE_SRC) \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/diff_course_$$flavour || exit 1; \
-	    $(CC) $(CFLAGS) $$( [ $$flavour = tsan ] && echo '$(RT_FLAGS_tsan)' || echo '$(RT_FLAGS_asan-ub)' ) \
-	        -pthread -I runtime/include tests/engine/stress_course.c tests/engine/stress_lanes.c \
-	        -Wl,--whole-archive $(RT_DIR)/$$flavour/libgeasrt_$$flavour.a -Wl,--no-whole-archive \
-	        $(SQLITE_OBJ) -ldl -o $(ENGINE_DIR)/stress_course_$$flavour || exit 1; \
-	done
-	mkdir -p $(ENGINE_STORE_DIR)/park
-	for seed in $(ENGINE_FLOW_SEEDS); do \
-	    for run in c cxx asan-ub tsan; do \
-	        : > $(ENGINE_STORE_DIR)/park/flow.$$run.$$seed.db || exit 1; \
-	    done; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
-	        $(ENGINE_STORE_DIR)/park/flow.c.$$seed.db > $(ENGINE_DIR)/flow.c.$$seed.txt || exit 1; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_flow $(ENGINE_FLOW_CASES) $$seed \
-	        $(ENGINE_STORE_DIR)/park/flow.cxx.$$seed.db > $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
-	    cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.cxx.txt || exit 1; \
-	    for flavour in asan-ub tsan; do \
-	        ./$(ENGINE_DIR)/diff_flow_$$flavour $(ENGINE_FLOW_CASES) $$seed \
-	            $(ENGINE_STORE_DIR)/park/flow.$$flavour.$$seed.db > $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
-	        cmp $(ENGINE_DIR)/flow.c.$$seed.txt $(ENGINE_DIR)/flow.$$flavour.txt || exit 1; \
-	    done; \
-	done
-	./$(ENGINE_DIR)/stress_flow_asan-ub
-	./$(ENGINE_DIR)/stress_flow_tsan
-	for flavour in asan-ub tsan; do \
-	    : > $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
-	    ./$(ENGINE_DIR)/stress_park_$$flavour $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
-	done
-	pids=; for seed in $(ENGINE_COURSE_SEEDS); do ( \
-	    for run in c cxx asan-ub tsan; do \
-	        : > $(ENGINE_STORE_DIR)/park/course.$$run.$$seed.db || exit 1; \
-	    done; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
-	        $(ENGINE_STORE_DIR)/park/course.c.$$seed.db > $(ENGINE_DIR)/course.c.$$seed.txt || exit 1; \
-	    LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_course $(ENGINE_COURSE_CASES) $$seed \
-	        $(ENGINE_STORE_DIR)/park/course.cxx.$$seed.db > $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
-	    cmp $(ENGINE_DIR)/course.c.$$seed.txt $(ENGINE_DIR)/course.cxx.$$seed.out || exit 1; \
-	    for flavour in asan-ub tsan; do \
-	        ./$(ENGINE_DIR)/diff_course_$$flavour $(ENGINE_COURSE_CASES) $$seed \
-	            $(ENGINE_STORE_DIR)/park/course.$$flavour.$$seed.db > $(ENGINE_DIR)/course.$$flavour.$$seed.out || exit 1; \
-	        cmp $(ENGINE_DIR)/course.c.$$seed.txt $(ENGINE_DIR)/course.$$flavour.$$seed.out || exit 1; \
-	    done ) & pids="$$pids $$!"; \
-	done; \
-	for pid in $$pids; do wait $$pid || exit 1; done
-	for flavour in asan-ub tsan; do \
-	    : > $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
-	    ./$(ENGINE_DIR)/stress_course_$$flavour $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
-	done
-	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/core.$$run; mkdir -p $(ENGINE_DIR)/core.$$run; done
-	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
-	    $(ENGINE_DIR)/core.c > $(ENGINE_DIR)/core.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_core $(ENGINE_CORE_ARGS) \
-	    $(ENGINE_DIR)/core.cxx > $(ENGINE_DIR)/core.cxx.txt
-	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.cxx.txt
-	./$(ENGINE_DIR)/diff_core_asan-ub $(ENGINE_CORE_ARGS) $(ENGINE_DIR)/core.asan-ub \
-	    > $(ENGINE_DIR)/core.asan-ub.txt
-	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.asan-ub.txt
-	./$(ENGINE_DIR)/diff_core_tsan $(ENGINE_CORE_ARGS) $(ENGINE_DIR)/core.tsan \
-	    > $(ENGINE_DIR)/core.tsan.txt
-	cmp $(ENGINE_DIR)/core.c.txt $(ENGINE_DIR)/core.tsan.txt
-	./$(ENGINE_DIR)/stress_core_asan-ub
-	./$(ENGINE_DIR)/stress_core_tsan
-	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party tests/engine/diff_store.c \
-	    tests/engine/diff_storeinst.c -L $(OUT) -l:$(RT_SONAME) -pthread -o $(ENGINE_DIR)/diff_store
-	$(CC) $(CFLAGS) $(RT_FLAGS_asan-ub) -pthread -I runtime/include -I runtime/third_party \
-	    tests/engine/diff_store.c tests/engine/diff_storeinst.c \
-	    -Wl,--whole-archive $(call cxx_archive,asan-ub) -Wl,--no-whole-archive $(SQLITE_OBJ) \
-	    -ldl -o $(ENGINE_DIR)/diff_store_asan-ub
-	$(CC) $(CFLAGS) $(RT_FLAGS_tsan) -pthread -I runtime/include -I runtime/third_party \
-	    tests/engine/diff_store.c tests/engine/diff_storeinst.c \
-	    -Wl,--whole-archive $(call cxx_archive,tsan) -Wl,--no-whole-archive $(SQLITE_OBJ) \
-	    -ldl -o $(ENGINE_DIR)/diff_store_tsan
-	for run in c cxx asan-ub tsan; do rm -rf $(ENGINE_DIR)/store.$$run; mkdir -p $(ENGINE_DIR)/store.$$run; done
-	LD_LIBRARY_PATH=$(abspath $(OUT)/c) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.c \
-	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.c.txt
-	LD_LIBRARY_PATH=$(abspath $(OUT)) ./$(ENGINE_DIR)/diff_store $(ENGINE_DIR)/store.cxx \
-	    $(ENGINE_STORE_ARGS) > $(ENGINE_DIR)/store.cxx.txt
-	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.cxx.txt
-	./$(ENGINE_DIR)/diff_store_asan-ub $(ENGINE_DIR)/store.asan-ub $(ENGINE_STORE_ARGS) \
-	    > $(ENGINE_DIR)/store.asan-ub.txt
-	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.asan-ub.txt
-	./$(ENGINE_DIR)/diff_store_tsan $(ENGINE_DIR)/store.tsan $(ENGINE_STORE_ARGS) \
-	    > $(ENGINE_DIR)/store.tsan.txt
-	cmp $(ENGINE_DIR)/store.c.txt $(ENGINE_DIR)/store.tsan.txt
-	@echo "[engine-diff] ok: $(ENGINE_DIFF_CASES) value cases," \
-	    "$$(grep -c '^conform' $(ENGINE_DIR)/diff.c.txt) type tables," \
-	    "$$(grep -c '^slots' $(ENGINE_DIR)/diff.c.txt) slot tables," \
-	    "$$(wc -l < $(ENGINE_DIR)/store.c.txt) store lines"
-	@echo "[engine-diff] core: $$(grep -c '^case' $(ENGINE_DIR)/core.c.txt) host walks," \
-	    "$$(grep -c '^ *ev' $(ENGINE_DIR)/core.c.txt) events," \
-	    "$$(grep -c '^fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments"
-	@cat $(ENGINE_DIR)/flow.c.*.txt | awk '/^case/ {c++} /^fulfill/ {f++} /^signal/ {s++} \
+ENGINE_STORE_SRC := tests/engine/diff_store.c tests/engine/diff_storeinst.c
+ENGINE_SQLITE_INC := -I runtime/third_party
+$(eval $(call engine_host,diff_values,$(ENGINE_DIFF_SRC),))
+$(eval $(call engine_host,diff_core,$(ENGINE_CORE_SRC),))
+$(eval $(call engine_host,diff_store,$(ENGINE_STORE_SRC),$(ENGINE_SQLITE_INC)))
+$(eval $(call engine_host,diff_flow,$(ENGINE_FLOW_SRC),))
+$(eval $(call engine_host,diff_course,$(ENGINE_COURSE_SRC),$(ENGINE_SQLITE_INC)))
+$(eval $(call engine_host,cross_flow,$(ENGINE_CROSS_SRC),$(ENGINE_SQLITE_INC)))
+$(foreach f,$(ENGINE_SAN), \
+    $(eval $(call engine_san,diff_values,$(ENGINE_DIFF_SRC),,$(f))) \
+    $(eval $(call engine_san,diff_core,$(ENGINE_CORE_SRC),,$(f))) \
+    $(eval $(call engine_san,diff_store,$(ENGINE_STORE_SRC),$(ENGINE_SQLITE_INC),$(f))) \
+    $(eval $(call engine_san,diff_flow,$(ENGINE_FLOW_SRC),,$(f))) \
+    $(eval $(call engine_san,diff_course,$(ENGINE_COURSE_SRC),$(ENGINE_SQLITE_INC),$(f))) \
+    $(eval $(call engine_san,stress_core,tests/engine/stress_core.c,,$(f))) \
+    $(eval $(call engine_san,stress_flow,tests/engine/stress_flow.c,,$(f))) \
+    $(eval $(call engine_san,stress_park,tests/engine/stress_park.c,,$(f))) \
+    $(eval $(call engine_san,stress_course,tests/engine/stress_course.c tests/engine/stress_lanes.c,,$(f))))
+ENGINE_HOSTS := $(addprefix $(ENGINE_DIR)/,diff_values diff_core diff_store diff_flow diff_course cross_flow)
+ENGINE_SAN_HOSTS := $(foreach f,$(ENGINE_SAN),$(addprefix $(ENGINE_DIR)/,$(addsuffix _$(f), \
+    diff_values diff_core diff_store diff_flow diff_course)))
+ENGINE_STRESS_HOSTS := $(foreach f,$(ENGINE_SAN),$(addprefix $(ENGINE_DIR)/,$(addsuffix _$(f), \
+    stress_core stress_flow stress_park stress_course)))
+ENGINE_SCRIPTS := tests/engine/bytes_lib.sh tests/engine/diff_bytes.sh tests/engine/cross_bytes.sh
+
+# Every differential section under the plain host and both sanitizers,
+# side by side, each text the manifest's bytes, then what the texts held
+ENGINE_TEXT = $(ENGINE_DIR)/diff
+test-engine-diff: $(filter-out %/cross_flow,$(ENGINE_HOSTS)) $(ENGINE_SAN_HOSTS) $(ENGINE_SCRIPTS) \
+    $(ENGINE_GOLDEN)/manifest
+	$(ENGINE_BYTES) tests/engine/diff_bytes.sh $(abspath $(ENGINE_DIR)) $(abspath $(OUT)) \
+	    $(ENGINE_TEXT) $(ENGINE_STORE_DIR)/diff "plain $(ENGINE_SAN)"
+	@echo "[engine-diff] values: $$(grep -c '^conform' $(ENGINE_TEXT)/values.plain.txt) type tables," \
+	    "$$(grep -c '^slots' $(ENGINE_TEXT)/values.plain.txt) slot tables," \
+	    "$$(wc -l < $(ENGINE_TEXT)/store.plain.txt) store lines"
+	@echo "[engine-diff] core: $$(grep -c '^case' $(ENGINE_TEXT)/core.plain.txt) host walks," \
+	    "$$(grep -c '^ *ev' $(ENGINE_TEXT)/core.plain.txt) events," \
+	    "$$(grep -c '^fulfill' $(ENGINE_TEXT)/core.plain.txt) fulfillments"
+	@cat $(ENGINE_TEXT)/flow.*.plain.txt | awk '/^case/ {c++} /^fulfill/ {f++} /^signal/ {s++} \
 	    /^  sleep/ {w++} /^  remedy/ {r++} / kind 3 / {l++} / kind 9 / {t++} \
 	    END {print "[engine-diff] flow: " c " walks, " f " fulfillments, " s " signals, " \
 	    w " retry and remedy waits, " r " remedy runs, " l " lapses, " t " term lapses"}'
-	@cat $(ENGINE_DIR)/flow.c.*.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
+	@cat $(ENGINE_TEXT)/flow.*.plain.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
 	    /^take claim.*: 0 fresh 1/ {k++} / kind 22 / {l++} /^autopark arm: 0/ {a++} \
 	    END {print "[engine-diff] flow park: " c " walks, " p " rows written, " r " resumed, " \
 	    k " of them claimed, " l " releases, " a " autoparks armed"}'
-	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^(case|park case|amend case) / {c++} /^  step / {s++} \
+	@cat $(ENGINE_TEXT)/course.*.plain.txt | awk '/^(case|park case|amend case) / {c++} /^  step / {s++} \
 	    /^  step [0-9]* (call|together) / {k++} /^  step [0-9]* select / {x++} /^  ev / {e++} \
 	    / kind 18 / {f++} / kind 19 / {h++} / kind 20 / {n++} /^  inside / {i++} \
 	    END {print "[engine-diff] course: " c " walks, " s " course steps, " k " calls and togethers, " \
 	    x " selects, " e " events, " f " finished, " h " halted, " n " cancelled, " i " calls from inside"}'
-	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
+	@cat $(ENGINE_TEXT)/course.*.plain.txt | awk '/^park case/ {c++} / kind 10 / {p++} / kind 11 / {r++} \
 	    /^ take claim: 0 fresh 1/ {k++} / kind 22 / {l++} /^amend case/ {a++} / kind 21 / {m++} \
 	    /^ take [a-z_]*: [1-9][0-9]* fresh 0/ {d++} /^  vows_fn/ {v++} /^  inside 1 do 0: 0/ {w++} \
 	    END {print "[engine-diff] course park: " c " walks, " p " rows written, " w " of them inside a retry wait, " r " resumed, " \
 	    k " of them claimed, " l " releases; amend: " a " walks, " m " rows amended, " \
 	    d " takes refused, " v " vows_fn calls"}'
-	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^  step [0-9]* fork / {k++} /^  lane [0-9]* of / {e++} \
+	@cat $(ENGINE_TEXT)/course.*.plain.txt | awk '/^  step [0-9]* fork / {k++} /^  lane [0-9]* of / {e++} \
 	    /^  lane [0-9]* ends 0 / {d++} /^  lane [0-9]* ends 3 / {f++} /^  lane [0-9]* ends 2 / {s++} \
 	    /^  inside [56] / {i++} / blob v6$$/ {v++} \
 	    END {print "[engine-diff] fork: " k " fork polls, " e " lane entries, " d " lanes done, " \
 	    f " fired, " s " stopped, " i " calls from inside a lane, " v " version 6 rows printed"}'
-	@cat $(ENGINE_DIR)/course.c.*.txt | awk '/^  lane [0-9]* step [0-9]* (sleep|await|select)/ {p++} \
+	@cat $(ENGINE_TEXT)/course.*.plain.txt | awk '/^  lane [0-9]* step [0-9]* (sleep|await|select)/ {p++} \
 	    /^  lane [0-9]* step [0-9]* (sleep|await|select).*: 0 ready 1 / {w++} \
 	    /^  lane [0-9]* step [0-9]* (sleep|await|select).*: 0 ready 0 / {r++} \
 	    /^  lane [0-9]* ends 1 / {s++} / 6:[0-9]+:0/ {v++} /^wait case/ {c++} \
 	    END {print "[engine-diff] lane waits: " p " waits polled in a lane, " w " answered wait, " \
 	    r " ready, " s " lanes answered SUSPENDED, " v " reads saw a lane waiting, " c " scripted walks"}'
-	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_DIR)/core.c.txt) cases," \
-	    "$$(grep -c '^txn fulfill' $(ENGINE_DIR)/core.c.txt) fulfillments," \
-	    "$$(grep -c '^  body write' $(ENGINE_DIR)/core.c.txt) row writes," \
-	    "$$(awk '/^shop sign/{on=1;next} /^shop break/{on=0} on && / -> /' $(ENGINE_DIR)/store.c.txt | wc -l)" \
+	@echo "[engine-diff] store backed: $$(grep -c '^txn case' $(ENGINE_TEXT)/core.plain.txt) cases," \
+	    "$$(grep -c '^txn fulfill' $(ENGINE_TEXT)/core.plain.txt) fulfillments," \
+	    "$$(grep -c '^  body write' $(ENGINE_TEXT)/core.plain.txt) row writes," \
+	    "$$(awk '/^shop sign/{on=1;next} /^shop break/{on=0} on && / -> /' $(ENGINE_TEXT)/store.plain.txt | wc -l)" \
 	    "Store calls on an instance"
 
-# Workflow instances parked under one engine and resumed under the other,
-# both ways, as they were written and as every older row version, and the
-# same for contracts with a course and for rows an amends block takes up
-$(ENGINE_DIR)/cross_flow: $(ENGINE_CROSS_DEPS) $(RT_VERSIONED)
-	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -I runtime/include -I runtime/third_party $(ENGINE_CROSS_SRC) \
-	    -L $(OUT) -l:$(RT_SONAME) -pthread -o $@
+# Workflow instances parked and stood back up, every text the manifest's
+# bytes and every row parked the row of the fixture store recorded from the
+# same walk, and every fixture store resumed and claimed, as it was written
+# and as every older row version, the same for contracts with a course,
+# for rows an amends block takes up, and for forks in flight
+test-engine-cross: $(ENGINE_DIR)/cross_flow $(ENGINE_SCRIPTS) $(ENGINE_GOLDEN)/manifest \
+    $(wildcard $(ENGINE_FIXTURES)/*.db.xz)
+	$(ENGINE_BYTES) tests/engine/cross_bytes.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)) \
+	    $(ENGINE_STORE_DIR)/cross
 
-test-engine-cross: $(ENGINE_DIR)/cross_flow $(C_VERSIONED) $(RT_VERSIONED)
-	tests/engine/cross_flow.sh $(ENGINE_DIR)/cross_flow $(abspath $(OUT)/c) $(abspath $(OUT)) \
-	    $(ENGINE_STORE_DIR)/cross $(ENGINE_CROSS_CASES) "$(ENGINE_CROSS_SEEDS)" \
-	    $(ENGINE_CROSS_WALK_CASES)
+# The stress hosts under both sanitizers, side by side, each over a park
+# store of its own where it parks
+test-engine-stress: $(ENGINE_STRESS_HOSTS)
+	mkdir -p $(ENGINE_STORE_DIR)/park
+	pids=; for flavour in $(ENGINE_SAN); do \
+	    : > $(ENGINE_STORE_DIR)/park/stress.$$flavour.db || exit 1; \
+	    : > $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db || exit 1; \
+	    ./$(ENGINE_DIR)/stress_core_$$flavour & pids="$$pids $$!"; \
+	    ./$(ENGINE_DIR)/stress_flow_$$flavour & pids="$$pids $$!"; \
+	    ./$(ENGINE_DIR)/stress_park_$$flavour $(ENGINE_STORE_DIR)/park/stress.$$flavour.db & pids="$$pids $$!"; \
+	    ./$(ENGINE_DIR)/stress_course_$$flavour $(ENGINE_STORE_DIR)/park/stress_course.$$flavour.db \
+	        & pids="$$pids $$!"; \
+	done; \
+	for pid in $$pids; do wait $$pid || exit 1; done
 
 # A Runtime handed the default path opens the library GEAS_RUNTIME_LIB
-# names, the C build's here, and with the variable unset opens the path it
-# was handed
-test-engine-runtime-lib: $(RT_SO) $(C_SO) $(MODULE)
-	GEAS_RUNTIME_LIB=$(abspath $(C_SO)) $(ENGINE_PY) tests/engine/runtime_lib.py \
-	    $(C_VERSIONED) $(MODULE)
+# names, here a copy of the runtime's library in a directory of its own,
+# and with the variable unset opens the path it was handed
+ENGINE_SEAM := $(ENGINE_DIR)/seam
+test-engine-runtime-lib: $(RT_SO) $(MODULE)
+	rm -rf $(ENGINE_SEAM)
+	mkdir -p $(ENGINE_SEAM)
+	cp $(RT_VERSIONED) $(ENGINE_SEAM)/$(RT_SONAME)
+	ln -sfn $(RT_SONAME) $(ENGINE_SEAM)/libgeasrt.so
+	GEAS_RUNTIME_LIB=$(abspath $(ENGINE_SEAM))/libgeasrt.so $(ENGINE_PY) tests/engine/runtime_lib.py \
+	    $(ENGINE_SEAM)/$(RT_SONAME) $(MODULE)
 	env -u GEAS_RUNTIME_LIB $(ENGINE_PY) tests/engine/runtime_lib.py $(RT_VERSIONED) $(MODULE)
+
+# make record-bytes: tests/engine/record.sh over the runtime's library,
+# writing tests/engine/golden and tests/engine/fixtures again; the head of
+# the script says when a recording is called for
+record-bytes: $(ENGINE_HOSTS) $(RT_VERSIONED)
+	tests/engine/record.sh $(abspath $(ENGINE_DIR)) $(abspath $(OUT)) \
+	    $(ENGINE_DIR)/record $(ENGINE_STORE_DIR)/record
 
 # The quick tier: the front end and codegen goldens, the walking skeleton,
 # the language lowering gate, and the host driven saga
@@ -840,16 +678,16 @@ test-lsp: $(GEAS) $(GEAS_ASAN)
 test-doc: $(GEAS) $(GEAS_ASAN)
 	GEAS=$(GEAS_ABS) GEAS_ASAN=$(abspath $(GEAS_ASAN)) compiler/tests/run_doc.sh
 
-smoke: $(ENGINE_SO) $(MODULE) $(HOST) $(ENGINE_PROBE)
+smoke: $(RT_SO) $(MODULE) $(HOST) $(ENGINE_PROBE)
 	$(ENGINE_RUN) ./$(HOST)
 
 # The module names its runtime and loads through a host linked against it
-test-soname: $(ENGINE_SO) $(MODULE) $(T)/test_soname.c $(ENGINE_PROBE)
-	readelf -d $(ENGINE_LIB)/$(RT_SONAME) | grep -E '\(SONAME\).*\[libgeasrt\.so\.0\]'
+test-soname: $(RT_SO) $(MODULE) $(T)/test_soname.c $(ENGINE_PROBE)
+	readelf -d $(OUT)/$(RT_SONAME) | grep -E '\(SONAME\).*\[libgeasrt\.so\.0\]'
 	readelf -d $(MODULE) | grep -E '\(NEEDED\).*\[libgeasrt\.so\.0\]'
 	@mkdir -p $(BIN)
 	$(CC) $(CFLAGS) -pthread -I runtime/include $(T)/test_soname.c \
-	    -L $(ENGINE_LIB) -lgeasrt -Wl,-rpath,'$$ORIGIN' -o $(BIN)/test_soname
+	    -L $(OUT) -lgeasrt -Wl,-rpath,'$$ORIGIN' -o $(BIN)/test_soname
 	$(ENGINE_RUN) ./$(BIN)/test_soname
 
 # The leak gate. The runtime compiles straight into the host here so LSan sees
@@ -1461,7 +1299,7 @@ test-hardening-park: $(BIN)/test_hardening_park
 test-hardening-threads: $(BIN)/test_hardening_threads
 	./$(BIN)/test_hardening_threads
 
-test-hardening-scope: $(ENGINE_SO) $(MODULE_PAY) $(T)/test_python_scope.py $(ENGINE_PROBE)
+test-hardening-scope: $(RT_SO) $(MODULE_PAY) $(T)/test_python_scope.py $(ENGINE_PROBE)
 	@if command -v python3 >/dev/null 2>&1; then \
 	    $(ENGINE_RUN) python3 -B $(T)/test_python_scope.py; \
 	else \
@@ -1530,8 +1368,8 @@ tsan-process: $(BIN)/test_process_tsan $(OUT)/libsteps.geas.so
 	./$(BIN)/test_process_tsan
 
 # The dusk demos over the modules built here, see the top of the script
-test-dusk: $(GEAS) $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
-	GEAS_PREBUILT=1 GEAS_LIB_DIR=$(abspath $(ENGINE_LIB)) interop/dusk/run_demo.sh
+test-dusk: $(GEAS) $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(MODULE_CART)
+	GEAS_PREBUILT=1 GEAS_LIB_DIR=$(abspath $(OUT)) interop/dusk/run_demo.sh
 
 # The Python interop gate: the ctypes package in interop/python/geas/ drives
 # the payment walk and the by reference protocol with no C written and no
@@ -1553,7 +1391,7 @@ test-python: $(RT_SO) $(MODULE) $(MODULE_PAY)
 # both exits the grammar promises are asserted from the shell. Three args on
 # the Ok path exit 3, the word fail takes the Err path, which must exit 1
 # and carry the rendered payload on stderr while stdout stays silent.
-test-bin: $(BIN_DEMO) $(ENGINE_SO) $(ENGINE_PROBE)
+test-bin: $(BIN_DEMO) $(RT_SO) $(ENGINE_PROBE)
 	$(ENGINE_RUN) ./$(BIN_DEMO) a b c; test $$? -eq 3
 	$(ENGINE_RUN) ./$(BIN_DEMO); test $$? -eq 0
 	$(ENGINE_RUN) ./$(BIN_DEMO) x fail y >$(OUT)/main_demo.out 2>$(OUT)/main_demo.err; \
@@ -1711,10 +1549,10 @@ tsan-hardening-threads: $(BIN)/test_hardening_threads_tsan
 tsan-hardening-park: $(BIN)/test_hardening_park_tsan
 	./$(BIN)/test_hardening_park_tsan
 
-# The parts of the grouped gates wait on the engine's library the way a
+# The parts of the grouped gates wait on the runtime's library the way a
 # gate of its own does
 $(HARDENING_GATES) tsan-thread tsan-future tsan-host tsan-hardening-threads \
-    tsan-hardening-park: $(ENGINE_NEEDS)
+    tsan-hardening-park: $(RT_SO)
 
 # The workflow gates under ThreadSanitizer: retries with the instance lock
 # released, remedy passes and signals across threads, user bindings, and
@@ -1725,7 +1563,7 @@ TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workfl
     cart dispatch course_lanes course_lanes_edge course_lanes_park course_fork \
     course_lane_waits course_lane_waits_park course_branch_wait
 TSAN_WORKFLOW_GATES := $(addprefix tsan-,$(subst _,-,$(TSAN_WORKFLOW)))
-$(TSAN_WORKFLOW_GATES): $(ENGINE_NEEDS)
+$(TSAN_WORKFLOW_GATES): $(RT_SO)
 
 tsan-workflow: $(TSAN_WORKFLOW_GATES)
 
@@ -1762,7 +1600,7 @@ define soak_test
 SOAK_ROUNDS_$(1) := $$(or $$(SOAK_ROUNDS),$(3))
 soak-$(1): $$(addprefix soak-round-$(1)-,$$(shell seq 1 $$(SOAK_ROUNDS_$(1))))
 	@echo "[soak] $(1) ok over $$(SOAK_ROUNDS_$(1)) rounds"
-soak-round-$(1)-%: $(BIN)/$(2) $(5) $$(ENGINE_NEEDS)
+soak-round-$(1)-%: $(BIN)/$(2) $(5) $$(RT_SO)
 	@mkdir -p $$(SOAK_LOGS)
 	@./$(BIN)/$(2) $(4) > $$(SOAK_LOGS)/$(1).$$*.log 2>&1 || \
 	    { echo "[soak] $(1) round $$* failed"; cat $$(SOAK_LOGS)/$(1).$$*.log; exit 1; }
@@ -1798,17 +1636,17 @@ $(eval $(call soak_test,tsan-cart,test_cart_tsan,20,,cart-modules))
 $(eval $(call soak_test,tsan-dispatch,test_dispatch_tsan,20,,dispatch-modules))
 
 # The full fuzz counts and the long reuse case, one run each
-soak-conform: $(BIN)/test_conform $(ENGINE_NEEDS)
+soak-conform: $(BIN)/test_conform $(RT_SO)
 	./$(BIN)/test_conform $(SOAK_CONFORM_ROUNDS)
 
-soak-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so $(ENGINE_NEEDS)
+soak-course-slots: $(BIN)/test_course_slots $(OUT)/libcourse_slots.geas.so $(RT_SO)
 	GEAS_FUZZ_ROUNDS=$(SOAK_SLOT_ROUNDS) ./$(BIN)/test_course_slots
 
-soak-reuse: $(BIN)/test_hardening_tables $(HARD_EMPTY) $(ENGINE_NEEDS)
+soak-reuse: $(BIN)/test_hardening_tables $(HARD_EMPTY) $(RT_SO)
 	HARD_EMPTY_MODULE=$(HARD_EMPTY) GEAS_REUSE_ROUNDS=$(SOAK_REUSE_ROUNDS) \
 	    ./$(BIN)/test_hardening_tables reuse_rounds
 
-soak-cart: $(BIN)/test_cart $(CART_MODULES) $(ENGINE_NEEDS)
+soak-cart: $(BIN)/test_cart $(CART_MODULES) $(RT_SO)
 	GEAS_FUZZ_ROUNDS=$(SOAK_CART_ROUNDS) ./$(BIN)/test_cart
 
 SOAK_TESTS += soak-conform soak-course-slots soak-reuse soak-cart
@@ -1953,7 +1791,7 @@ grpc_stubs = $(foreach s,$(1),$(GRPC_GEN)/$(s)_pb2.py)
 # however long it says nothing. The same server also serves the language
 # gauntlet, whose lists, maps, tuples, and options cross through nothing but
 # reflection over lang.proto.
-test-grpc-bridge: $(ENGINE_SO) $(MODULE_PAY) $(MODULE_LANG) $(call grpc_stubs,payment lang)
+test-grpc-bridge: $(RT_SO) $(MODULE_PAY) $(MODULE_LANG) $(call grpc_stubs,payment lang)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-bridge] grpcio not found, skipping (make grpc-venv)"; \
@@ -2000,7 +1838,7 @@ $(GO_CLIENT): $(foreach s,$(GO_SURFACES),$(OUT)/$(s).proto) $(wildcard $(GO_DIR)
 # shape hash, value Err, and the dead client's instance collected in
 # milliseconds. Two languages meet at one emitted surface with no hand
 # written stub between them.
-test-grpc-go: $(ENGINE_SO) $(MODULE_PAY) $(GO_CLIENT)
+test-grpc-go: $(RT_SO) $(MODULE_PAY) $(GO_CLIENT)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-go] grpcio not found, skipping (make grpc-venv)"; \
@@ -2024,7 +1862,7 @@ test-grpc-go: $(ENGINE_SO) $(MODULE_PAY) $(GO_CLIENT)
 # resumes by token: the latch set before the death answers the walk that
 # finishes after it. Any replica holding the park store can resume the
 # session, which is the whole answer to replica affinity.
-test-grpc-resume: $(ENGINE_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
+test-grpc-resume: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-resume] grpcio not found, skipping (make grpc-venv)"; \
@@ -2057,7 +1895,7 @@ test-grpc-resume: $(ENGINE_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 # same moment. The runtime's claim resumes and deletes the row in one move,
 # so every round has exactly one winner and a loser answering NOT_FOUND, the
 # same answer a spent token earns.
-test-grpc-failover: $(ENGINE_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
+test-grpc-failover: $(RT_SO) $(MODULE_PAY) $(call grpc_stubs,payment)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-failover] grpcio not found, skipping (make grpc-venv)"; \
@@ -2110,7 +1948,7 @@ $(NODE_GEN): $(foreach s,$(NODE_SURFACES),$(OUT)/$(s).proto) $(NODE_DIR)/package
 # whole diet is two npm packages and the emitted artifacts. This is the
 # editor extension path, proven end to end: no native code crosses the
 # marketplace boundary.
-test-grpc-node: $(ENGINE_SO) $(MODULE_PAY) $(NODE_GEN)
+test-grpc-node: $(RT_SO) $(MODULE_PAY) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-node] grpcio not found, skipping (make grpc-venv)"; \
@@ -2134,7 +1972,7 @@ test-grpc-node: $(ENGINE_SO) $(MODULE_PAY) $(NODE_GEN)
 # delivered signal refused before ship and landing after it through its own
 # Signal rpc, the saga Fulfilled, and a refused shipment whose Err arm
 # arrives as a value while the break line fires and the remedies run.
-test-grpc-saga: $(ENGINE_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
+test-grpc-saga: $(RT_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga] grpcio not found, skipping (make grpc-venv)"; \
@@ -2160,7 +1998,7 @@ test-grpc-saga: $(ENGINE_SO) $(MODULE_SAGA) $(call grpc_stubs,saga)
 # signature carries them back, a basket keyed twice is INVALID_ARGUMENT, and
 # the engine driven Checkout parks when its stream closes and finishes after
 # its Resume, its basket intact.
-test-grpc-cart: $(ENGINE_SO) $(MODULE_CART) $(call grpc_stubs,cart)
+test-grpc-cart: $(RT_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-cart] grpcio not found, skipping (make grpc-venv)"; \
@@ -2189,7 +2027,7 @@ test-grpc-cart: $(ENGINE_SO) $(MODULE_CART) $(call grpc_stubs,cart)
 # their toolchain is absent.
 MODULE_NARROW := $(OUT)/libnarrow.geas.so
 
-test-grpc-narrow: $(ENGINE_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
+test-grpc-narrow: $(RT_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_CLIENT) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-narrow] grpcio not found, skipping (make grpc-venv)"; \
@@ -2216,7 +2054,7 @@ test-grpc-narrow: $(ENGINE_SO) $(MODULE_NARROW) $(call grpc_stubs,narrow) $(GO_C
 	if [ $$code -eq 0 ]; then echo "[test-grpc-narrow] ok"; fi; \
 	exit $$code
 
-test-grpc-course: $(ENGINE_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
+test-grpc-course: $(RT_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_course)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-course] grpcio not found, skipping (make grpc-venv)"; \
@@ -2233,7 +2071,7 @@ test-grpc-course: $(ENGINE_SO) $(MODULE_COURSE_SAGA) $(call grpc_stubs,order_cou
 
 # The saga and the course from Go, through the emitted Go session wrappers
 # and their signal and course helpers, against one server holding both.
-test-grpc-saga-go: $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
+test-grpc-saga-go: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga-go] grpcio not found, skipping (make grpc-venv)"; \
@@ -2255,7 +2093,7 @@ test-grpc-saga-go: $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(GO_CLIENT
 # The saga and the course from Node, through the emitted TypeScript
 # wrappers and their signal and course helpers, against one server holding
 # both.
-test-grpc-saga-node: $(ENGINE_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(NODE_GEN)
+test-grpc-saga-node: $(RT_SO) $(MODULE_SAGA) $(MODULE_COURSE_SAGA) $(NODE_GEN)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-saga-node] grpcio not found, skipping (make grpc-venv)"; \
@@ -2292,7 +2130,7 @@ BRIDGE_EDGE := interop/grpc/edge_client.py
 BRIDGE_STALL = --module $(OUT)/libstall.geas.so --handlers $(GRPC_HANDLERS)/stall.py
 EDGE_MODULES := $(OUT)/libstall.geas.so $(OUT)/libnested_option.geas.so $(OUT)/libboundary.geas.so
 
-test-grpc-edge: $(ENGINE_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option boundary)
+test-grpc-edge: $(RT_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_option boundary)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-edge] grpcio not found, skipping (make grpc-venv)"; \
@@ -2325,7 +2163,7 @@ test-grpc-edge: $(ENGINE_SO) $(EDGE_MODULES) $(call grpc_stubs,stall nested_opti
 # remedy writes a row per run to the store its dsn vow names. A session
 # broken outright runs it once; a session whose stream drops is parked and
 # released and runs it never; resumed and broken, it runs once more.
-test-grpc-handoff: $(ENGINE_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
+test-grpc-handoff: $(RT_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,handoff)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-grpc-handoff] grpcio not found, skipping (make grpc-venv)"; \
@@ -2357,7 +2195,7 @@ test-grpc-handoff: $(ENGINE_SO) $(OUT)/libhandoff.geas.so $(call grpc_stubs,hand
 # test-grpc-drain-unparked drains a server with no park store, which
 # breaks its sessions and runs their remedies. Each gate takes three ports
 # of its own and a scratch directory, so copies run side by side.
-DRAIN_DEPS := $(ENGINE_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
+DRAIN_DEPS := $(RT_SO) $(OUT)/libdrain.geas.so $(OUT)/libdrain_course.geas.so \
     $(call grpc_stubs,drain drain_course)
 
 # One drain walk: $(1) the gate, $(2) the walk's flag, $(3) its ports
@@ -2456,7 +2294,7 @@ test-grpc-handover-python: $(DRAIN_DEPS)
 # off the shared Runs table and is given up, the steady one is parked when
 # the supervisor is terminated, survives as a process, is resumed by a fresh
 # supervisor under the same pid, and is stopped clean into Fulfilled.
-test-supervisor: $(ENGINE_SO) $(MODULE_SVC)
+test-supervisor: $(RT_SO) $(MODULE_SVC)
 	@if command -v python3 >/dev/null 2>&1; then \
 	    python3 examples/supervisor/test_supervisor.py; \
 	else \
@@ -2470,7 +2308,7 @@ test-supervisor: $(ENGINE_SO) $(MODULE_SVC)
 # diagnosis rides them, the state name, the partial name lists, and the
 # crash count off the store. Skips clean without grpcio like the bridge
 # gates.
-test-supervisor-watch: $(ENGINE_SO) $(MODULE_SVC)
+test-supervisor-watch: $(RT_SO) $(MODULE_SVC)
 	@$(GRPC_FIND_PY); \
 	if [ -z "$$py" ]; then \
 	    echo "[test-supervisor-watch] grpcio not found, skipping (make grpc-venv)"; \
@@ -2513,8 +2351,8 @@ clean:
 
 .PHONY: all check quick soak soak-all check-net runtime compiler module host smoke smoke-asan test-ir test-fmt test-editors test-lsp test-doc \
     course-saga-modules boundary-modules amend-saga-modules store-seam-modules cart-modules dispatch-modules grpc-venv \
-    install uninstall clean check-engines check-cxx test-engine-link test-cxx-link test-engine-diff test-engine-cross \
-    test-engine-runtime-lib \
+    install uninstall clean check-bytes check-engines check-cxx test-engine-link test-cxx-link test-engine-diff \
+    test-engine-cross test-engine-stress test-engine-runtime-lib record-bytes \
     $(CHECK_GATES) $(HARDENING_GATES) tsan-thread tsan-future tsan-host \
     tsan-hardening-threads tsan-hardening-park $(TSAN_WORKFLOW_GATES) \
     test-store-stress test-store-stress-tsan soak-conform soak-course-slots soak-reuse \
@@ -2522,4 +2360,4 @@ clean:
 
 # The headers every runtime object and gate binary read, recorded as they
 # were compiled
--include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d $(C_DIR)/*/*.d $(OUT)/c/*.d)
+-include $(wildcard $(RT_DIR)/*/*.d $(OUT)/*.d)

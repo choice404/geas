@@ -2,9 +2,9 @@
  * written from the row the fork park run left under lane1, where the first
  * lane is done, the second entered at its step, and the third not started.
  * Each variant goes into the store under a key of its own, read and written
- * by SQLite alone, and the engine under test resumes and then claims every
- * one, so both engines must refuse the same rows with the same status, and
- * stand the same ones back up the same way.
+ * by SQLite alone, and the runtime resumes and then claims every one, so
+ * it must refuse the recorded rows with the recorded status, and stand the
+ * others back up the recorded way.
  *
  * The fork section closes the blob: the fork's step, the lane count, and
  * 21 bytes for each lane, its state, step, status, and two wait fields. The

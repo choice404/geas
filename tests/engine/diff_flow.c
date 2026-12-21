@@ -8,8 +8,8 @@
  * steps, instance and runtime ticks, cancel requests, breaks, frees, and
  * every partial and remedy read. Retry and remedy waits go through the host
  * sleep function, which moves the clock too. One host thread and one
- * worker, so the walk is fixed; run against each engine, the two outputs
- * must be identical.
+ * worker, so the walk is fixed and its output must be the recorded bytes,
+ * tests/engine/golden.
  *
  * With a store path the run goes on to the park segment, a quarter as many
  * cases over the same descriptors whose walk draws the park ops of

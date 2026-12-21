@@ -1,5 +1,5 @@
 /* cross_walks: contracts with a course, and rows an amends block takes
- * up, parked by one engine and stood back up by the other. The shapes, the
+ * up, parked and stood back up. The shapes, the
  * course function, and the ops are diff_course's (diff_courseshape.c,
  * diff_coursefn.c, diff_coursewalk.c, diff_coursepark.c), drawn from the
  * seed alone, so every run of one seed registers the same contracts.

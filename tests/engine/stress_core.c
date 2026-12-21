@@ -1,5 +1,5 @@
 /* stress_core: host threads racing fulfillments, receipts, reads, and breaks
- * over a few shared instances, round after round, against one engine. It
+ * over a few shared instances, round after round, against the runtime. It
  * compares nothing; it holds the invariants a host may lean on, built under
  * TSan and under ASan so a race or a leak fails it:
  *
@@ -10,7 +10,7 @@
  *
  * A break forfeits a receipt still in the pool's queue, and the receipt then
  * releases, yet the queued task keeps the instance's address and runs on it
- * when a worker reaches it. Both engines free the instance without waiting
+ * when a worker reaches it. The runtime frees the instance without waiting
  * for that task, so the round drains the queue before it frees: every
  * worker is held at once by a barrier body on an instance of its own, which
  * cannot happen while an older task is still queued or running

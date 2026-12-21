@@ -1,6 +1,6 @@
 /* diff_values: random value trees through the value surface, the wire codec,
- * the deep copy, equality, and the renderer, printed as text. Run against
- * the C engine and the C++ engine, the two outputs must be identical.
+ * the deep copy, equality, and the renderer, printed as text. The output
+ * must be the recorded bytes, tests/engine/golden.
  *
  *   diff_values [cases] [seed] */
 #include "diff.h"
@@ -333,7 +333,7 @@ static void run_case(uint32_t i) {
     surface_probe(&v);
 }
 
-/* The pointer checks every shim makes, in the order the C runtime makes them */
+/* The pointer checks every shim makes, in the order the runtime makes them */
 static void null_probes(void) {
     GeasValue v = zero_of(GEAS_TY_UNIT);
     size_t need = 0;

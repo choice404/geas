@@ -1,7 +1,7 @@
 /* diff_store's recording backend and the Store calls an instance makes. The
  * recording backend runs SQLite underneath and prints every entry it is
- * called with, the SQL text whole, so the statements each engine builds are
- * compared byte for byte. The instance section signs a contract whose dsn
+ * called with, the SQL text whole, so the statements the runtime builds are
+ * held byte for byte. The instance section signs a contract whose dsn
  * vow reaches that backend and walks every geas_store_* call whose ctx is
  * the instance, refusals among them */
 #include "diff_store.h"

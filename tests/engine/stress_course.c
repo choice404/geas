@@ -1,7 +1,7 @@
 /* stress_course: host threads racing signals, ticks, course reads and
  * waits, cancel requests, parks, claims, releases, and breaks over a few
  * instances whose course is running, on the real clock, with the ticker
- * running, round after round, against one engine. The course calls a
+ * running, round after round, against the runtime. The course calls a
  * pledge that retries, runs a together of three calls, one of them inside a
  * transactional subcontract, forks three lanes whose bodies run at once
  * and two of which wait (stress_lanes.c), selects over a signal and a timeout, sleeps,

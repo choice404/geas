@@ -1,5 +1,5 @@
-/* The engine differential: one host over the public ABI alone, run once
- * against each engine, whose text output must match byte for byte. Every
+/* The engine differential: one host over the public ABI alone, whose text
+ * output must be the recorded bytes, tests/engine/golden. Every
  * random choice comes from one seeded generator, so a run is a fixed walk */
 #ifndef GEAS_DIFF_H
 #define GEAS_DIFF_H

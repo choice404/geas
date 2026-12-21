@@ -1,11 +1,11 @@
-/* cross_course: one contract with a course across the two engines. The
+/* cross_course: one contract with a course, parked and taken back. The
  * course waits on a signal, so it parks waiting at step 0. One run signs
- * and parks it; the other, under whichever engine it is handed, resumes
+ * and parks it; the other, on the fixture's row or the run's own, resumes
  * the row and then claims it, and each call has to answer GEAS_OK and
  * leave the store whole: a resume never takes the row, and a claim that
  * took it has the claimed instance park it back before it lets go. The
- * clock is fixed, so the row reads the same on every run and the two
- * engines print the same text */
+ * clock is fixed, so the row reads the same on every run and both takes
+ * print the recorded text */
 #include "cross.h"
 #include "cross_flow.h"
 

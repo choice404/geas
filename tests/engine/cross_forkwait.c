@@ -1,20 +1,20 @@
 /* cross_forkwait: the contract whose lanes wait, diff_courselanewait.c,
- * parked by one engine while lanes rest and stood back up by the other. The
+ * parked while lanes rest and stood back up. The
  * park run signs one instance for each scenario and parks it where its
  * script leaves it: every lane resting, the first lane done and the second
  * resting at its sleep, a within half run down, the select's signal arm
  * taken, and a release with an autopark armed whose last row carries lanes
  * cut at their waits. Every row is version 6 with the wait fields set. The
  * take run resumes every key, then claims it, signals go, moves the clock
- * past every deadline, and parks it back, so a row parked by either engine
- * goes on the same way under either.
+ * past every deadline, and parks it back, so the fixture's row and the
+ * run's own go on the same way.
  *
  * The rows run writes variants of the resting row: wait fields that do not
  * hold up, refused alike, and wait fields that do, among them a row with
  * every wait field 0 the way a lane ENTERED at its step reads in a row
  * from before lanes waited, and a stale deadline the lane's next poll
- * drops. One worker and a clock moved by hand, so both engines print the
- * same text and leave the same rows.
+ * drops. One worker and a clock moved by hand, so every run prints the
+ * recorded text and leaves the fixture's rows.
  *
  *   cross_flow wait-park STORE
  *   cross_flow wait-take STORE

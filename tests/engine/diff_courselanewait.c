@@ -15,7 +15,7 @@
  * lanes wait and after, two lanes on one signal, a sleep and a within
  * falling due, both arms of the select, a park, a resume, and a claim while
  * lanes rest, and every cut. One worker and the hand moved clock of
- * diff_coursehost.c, so every engine prints the same text */
+ * diff_coursehost.c, so every run prints the same text */
 #include "cross.h"
 #include "diff_course.h"
 

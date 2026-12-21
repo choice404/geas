@@ -2,10 +2,10 @@
  * on. At exit it reads /proc/self/maps, finds every mapped file named
  * libgeasrt.so*, and holds each one's directory to GEAS_ENGINE_EXPECT, so a
  * gate fails when its host, its module, or its Python package reached a
- * libgeasrt from any other directory, target/geas-out/c under a default
- * make or target/geas-out under make ENGINE=c, or no libgeasrt at all. A
- * process that holds the expected engine prints one line naming it and
- * keeps its own exit status; any other ends with status 1. The variables
+ * libgeasrt from any directory but target/geas-out, one installed on the
+ * system for instance, or no libgeasrt at all. A process that holds the
+ * expected library prints one line naming it and keeps its own exit
+ * status; any other ends with status 1. The variables
  * are read and cleared before main, so a child the process starts runs
  * without the probe. It adds no symbol to the runtime and reads nothing
  * but the map.

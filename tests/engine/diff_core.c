@@ -5,8 +5,8 @@
  * Ok and Err and plain answers, repeated fulfillment, receipts, breaks from
  * the host and from a body, free, and every partial and state read. An event
  * hook prints every event and tries the calls a hook may not make. One host
- * thread and one worker, so the walk is fixed; run against each engine, the
- * two outputs must be identical. Given a directory, the store backed walk
+ * thread and one worker, so the walk is fixed and its output must be the
+ * recorded bytes, tests/engine/golden. Given a directory, the store backed walk
  * of diff_coretxn.c follows, its files under that directory.
  *
  *   diff_core [cases] [seed] [dir] */

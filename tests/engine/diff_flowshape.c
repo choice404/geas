@@ -2,7 +2,7 @@
  * and signals in any order, subcontracts, within and after on every kind of
  * item, retry with every option on pledges, remedies with their own within
  * and retry, and a contract term. A small share is malformed on purpose, so
- * both engines' registrars refuse the same descriptors */
+ * the registrar's refusals are part of the recorded text */
 #include "diff_flow.h"
 
 #include <stdio.h>

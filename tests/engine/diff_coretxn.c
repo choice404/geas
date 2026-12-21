@@ -8,7 +8,7 @@
  * midway, and a break from the host or from a body before the last pledge
  * rolls it back as well. Every step prints the rows the instance sees, and
  * every case ends by reading the file through a connection of its own, so
- * what each engine left durable is compared row for row. Its own seed, so
+ * what the runtime left durable is held row for row. Its own seed, so
  * the walk diff_core already runs is unchanged */
 #include "diff_core.h"
 

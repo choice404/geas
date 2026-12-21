@@ -1,5 +1,5 @@
-/* cross_fork: one contract whose course forks, parked by one engine in the
- * middle of its fork and stood back up by the other. The course is written
+/* cross_fork: one contract whose course forks, parked in the middle of its
+ * fork and stood back up. The course is written
  * in the shape the compiler emits a together with branches: step 1 forks
  * three lanes, the first calling a and then b at steps 2 and 3, the second
  * calling c at step 4, the third reading the clock and ending, and after the
@@ -17,7 +17,7 @@
  * writes with the lane not yet started cut. The take
  * run resumes every key, then claims it, drives the signal, and parks it
  * back. One worker and a clock moved by hand, so both runs are a fixed walk
- * and two engines print the same text and leave the same rows.
+ * that prints the recorded text and leaves the fixture's rows.
  *
  *   cross_flow fork-park STORE
  *   cross_flow fork-take STORE */
