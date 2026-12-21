@@ -3,8 +3,9 @@
 // prepared frame, and the queue link, so queueing allocates nothing. The
 // struct is plain heap on its instance's futures list until release or
 // shutdown; the receipt and the queued task each hold it, and the last hold
-// frees it. A break forfeits every unwaited receipt to GEAS_ERR_STATE and
-// clears its pointers into the instance heap first. The future lock ranks
+// frees it. The queued task holds its instance too, see pool.cpp. A break
+// forfeits every unwaited receipt to GEAS_ERR_STATE and clears its pointers
+// into the instance heap first. The future lock ranks
 // below the instance and the runtime
 #pragma once
 

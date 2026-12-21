@@ -13,6 +13,7 @@
 #include "codegen.hpp"
 #include "irlookup.hpp"
 #include "emitproto.hpp"
+#include "emitprotonames.hpp"
 #include "emittext.hpp"
 #include "hash.hpp"
 
@@ -60,16 +61,16 @@ const @CONTRACT@ShapeHash uint64 = 0x@HASH@
 // exactly as long as this handle: Close ends the stream, and the server
 // breaks and drops the instance.
 type @CONTRACT@Session struct {
-	Signed *@PREFIX@Signed
+	Signed *@SIGNED@
 	cancel context.CancelFunc
-	stream grpc.ServerStreamingClient[@PREFIX@SessionEvent]
+	stream grpc.ServerStreamingClient[@EVENT@]
 	watch  sessionWatch
 }
 
 // Open@CONTRACT@Session signs the contract and holds the session stream.
 // The signature is read off the stream before this returns, so the caller
 // holds a live, addressable instance or an error, never a maybe.
-func Open@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, req *@PREFIX@SignRequest) (
+func Open@CONTRACT@Session(ctx context.Context, c @CLIENT@, req *@SIGNREQ@) (
 	*@CONTRACT@Session, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -94,7 +95,7 @@ func Open@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, req *@PREFIX
 // Resume@CONTRACT@Session stands a parked instance back up and holds its new
 // session stream, the same handle open answers: the signature is read off
 // the stream before this returns, and Close is once again the ending.
-func Resume@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, req *@PREFIX@ResumeRequest) (
+func Resume@CONTRACT@Session(ctx context.Context, c @CLIENT@, req *@RESUMEREQ@) (
 	*@CONTRACT@Session, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -145,7 +146,7 @@ func (s *@CONTRACT@Session) End() *SessionEnd {
 // server handed over onto the next one, pinned to @CONTRACT@ShapeHash. An
 // end that carries no park token comes back as the error, its SessionEnd,
 // and nothing is resumed.
-func Follow@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, s *@CONTRACT@Session) (
+func Follow@CONTRACT@Session(ctx context.Context, c @CLIENT@, s *@CONTRACT@Session) (
 	*@CONTRACT@Session, error,
 ) {
 	select {
@@ -158,7 +159,7 @@ func Follow@CONTRACT@Session(ctx context.Context, c @CONTRACT@Client, s *@CONTRA
 	if end.ParkToken == "" {
 		return nil, *end
 	}
-	return Resume@CONTRACT@Session(ctx, c, &@PREFIX@ResumeRequest{
+	return Resume@CONTRACT@Session(ctx, c, &@RESUMEREQ@{
 		ParkToken:    end.ParkToken,
 		ExpectedHash: @CONTRACT@ShapeHash,
 	})
@@ -317,9 +318,9 @@ constexpr std::string_view goSignal =
 // @RPC@ hands the @SIGNAL@ signal to this session's instance, the
 // request's instance id set from the signature. A refused delivery, an
 // early one or one past its deadline, comes back as the call's error.
-func (s *@CONTRACT@Session) @RPC@(ctx context.Context, c @CONTRACT@Client, req *@PREFIX@@RPC@Request) error {
+func (s *@CONTRACT@Session) @RPC@(ctx context.Context, c @CLIENT@, req *@REQUEST@) error {
 	req.InstanceId = s.Signed.InstanceId
-	_, err := c.@RPC@(ctx, req)
+	_, err := c.@METHOD@(ctx, req)
 	return err
 }
 )GO";
@@ -330,7 +331,7 @@ constexpr std::string_view goCourse =
 // GetCourse reads where this session's instance's course stands, the
 // request's instance id set from the signature. It never waits on the
 // course; poll it, or watch the signals and the partial surface.
-func (s *@CONTRACT@Session) GetCourse(ctx context.Context, c @CONTRACT@Client) (*CourseReply, error) {
+func (s *@CONTRACT@Session) GetCourse(ctx context.Context, c @CLIENT@) (*CourseReply, error) {
 	return c.GetCourse(ctx, &CourseRequest{InstanceId: s.Signed.InstanceId})
 }
 )GO";
@@ -414,11 +415,15 @@ std::string signalRPCName(std::string_view signal) {
 
 std::string goSignalMethods(const IRContract& contract, std::string_view prefix) {
     std::string out;
+    const std::string client = joined(goCamelCase(contract.name), "Client");
     for (const IRSignal& signal : contract.signals) {
+        const std::string rpc = signalRPCName(signal.name);
         out.append(fillTemplate(goSignal, {{"@CONTRACT@", contract.name},
-                                           {"@PREFIX@", prefix},
+                                           {"@CLIENT@", client},
                                            {"@SIGNAL@", signal.name},
-                                           {"@RPC@", signalRPCName(signal.name)}}));
+                                           {"@RPC@", rpc},
+                                           {"@METHOD@", goCamelCase(rpc)},
+                                           {"@REQUEST@", goCamelCase(joined(prefix, rpc, "Request"))}}));
     }
     return out;
 }
@@ -458,22 +463,39 @@ std::string tsSignalFunctions(const IRLookup& lookup, const IRContract& contract
     return out;
 }
 
+// One contract's Go surface. Every name protoc's Go generators write is
+// spelled the way they spell it, GoCamelCase, so a contract or prefix with
+// an underscore still names the stubs that exist
+std::string goContractText(const IRContract& contract, std::string_view prefix) {
+    const std::string client = joined(goCamelCase(contract.name), "Client");
+    const auto message = [&](std::string_view name) { return goCamelCase(joined(prefix, name)); };
+    const std::string signedName = message("Signed");
+    const std::string event = message("SessionEvent");
+    const std::string signRequest = message("SignRequest");
+    const std::string resumeRequest = message("ResumeRequest");
+    std::string out = fillTemplate(goContract, {{"@CONTRACT@", contract.name},
+                                                {"@CLIENT@", client},
+                                                {"@SIGNED@", signedName},
+                                                {"@EVENT@", event},
+                                                {"@SIGNREQ@", signRequest},
+                                                {"@RESUMEREQ@", resumeRequest},
+                                                {"@HASH@", hashHex16(contract.shapeHash)}});
+    out.append(goSignalMethods(contract, prefix));
+    if (contract.course) {
+        out.append(fillTemplate(goCourse, {{"@CONTRACT@", contract.name}, {"@CLIENT@", client}}));
+    }
+    return out;
+}
+
 std::string emitGoSession(const IRLookup& lookup, std::string_view stem) {
     const std::vector<const IRContract*> contracts = lookup.publicContracts();
     const bool hasManyContracts = contracts.size() > 1;
     std::string out = fillTemplate(goHead, {{"@STEM@", stem}});
     out.append(goSessionEndText());
-    for (const IRContract* each : contracts) {
-        const IRContract& contract = *each;
+    for (const IRContract* contract : contracts) {
         out.append("\n");
-        const std::string_view prefix = hasManyContracts ? std::string_view{contract.name} : "";
-        out.append(fillTemplate(goContract, {{"@CONTRACT@", contract.name},
-                                             {"@PREFIX@", prefix},
-                                             {"@HASH@", hashHex16(contract.shapeHash)}}));
-        out.append(goSignalMethods(contract, prefix));
-        if (contract.course) {
-            out.append(fillTemplate(goCourse, {{"@CONTRACT@", contract.name}}));
-        }
+        const std::string_view prefix = hasManyContracts ? std::string_view{contract->name} : "";
+        out.append(goContractText(*contract, prefix));
     }
     return out;
 }
@@ -547,14 +569,21 @@ std::string emitTsSession(const IRLookup& lookup, std::string_view stem) {
 std::expected<ProtoFiles, std::vector<Diagnostic>> emitProto(ModuleIR& ir, std::string_view stem,
                                                              bool isNarrow) {
     std::vector<Diagnostic> faults;
+    std::vector<BridgeName> names;
+    const IRLookup lookup{ir, faults};
+    claimSurfaceNames(lookup, names);
     ProtoFiles files;
-    files.proto = ProtoEmitter{ir, faults, stem, isNarrow}.emit();
+    files.proto = ProtoEmitter{ir, faults, names, stem, isNarrow}.emit();
     // The wrappers walk the same surface, so a source the proto refuses
-    // would only say every refusal twice
+    // would only say every refusal twice, and a refused surface says
+    // nothing of its names
     if (!faults.empty()) {
         return std::unexpected(std::move(faults));
     }
-    const IRLookup lookup{ir, faults};
+    checkBridgeNames(lookup, names);
+    if (!faults.empty()) {
+        return std::unexpected(std::move(faults));
+    }
     files.goSession = emitGoSession(lookup, stem);
     files.tsSession = emitTsSession(lookup, stem);
     return files;

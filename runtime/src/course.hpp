@@ -60,10 +60,11 @@ enum : uint32_t {
 };
 
 // One call of a together. The node rides the pool queue the way a course
-// entry does and carries no hold. args is the instance owned copy taken at
-// the first poll; status and value are the outcome. canRelease says the
-// body runs with the instance lock released; a pledge of a transactional
-// subcontract keeps it. Under the instance lock but for the queue link
+// entry does and carries no receipt hold; like every pool node it holds
+// its instance's memory until its worker is done. args is the instance
+// owned copy taken at the first poll; status and value are the outcome.
+// canRelease says the body runs with the instance lock released; a pledge
+// of a transactional subcontract keeps it. Under the instance lock but for the queue link
 struct JoinCall {
     GeasFuture node;
     uint32_t pledge;

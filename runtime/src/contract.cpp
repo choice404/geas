@@ -209,8 +209,10 @@ namespace {
 
 // Whether nothing on any thread still uses the instance: its heap
 // reclaimed, no break or release call on its way out, no write back, body,
-// or pass, no event queued or delivering, no course entry or together call
-// on the pool or running, no course reader, and no receipt held or pending
+// or pass, no event queued or delivering, no course or lane function
+// running, no course reader, and no receipt held or pending. A node still
+// on the pool keeps its hold and finds the instance ended when it runs, so
+// it never holds the free back
 Status freeReady(GeasContract* c) {
     const Flow& f = c->flow;
     if (!c->isReclaimed) return Status::State;
@@ -251,10 +253,28 @@ Status contractFree(GeasContract* c) {
     rt.lock.lock();
     instanceRemove(rt, c);
     c->isDropped = 1;
-    bool isNow = c->pins == 0;
+    bool isNow = c->pins == 0 && __atomic_load_n(&c->poolHolds, __ATOMIC_SEQ_CST) == 0;
     rt.lock.unlock();
     if (isNow) instanceFree(c);
     return Status::Ok;
+}
+
+// Raised by a thread that holds the instance, the host before its free, the
+// instance lock, or a worker's own hold, so the count never climbs back
+// from 0 on a dropped instance
+void poolHold(GeasContract* c) {
+    __atomic_add_fetch(&c->poolHolds, 1, __ATOMIC_SEQ_CST);
+}
+
+// The drops and the free's mark meet under the runtime lock, so exactly one
+// of them sees the instance dropped with no hold and no pin left
+void poolDrop(GeasContract* c) {
+    GeasRuntime& rt = *c->rt;
+    rt.lock.lock();
+    uint32_t left = __atomic_sub_fetch(&c->poolHolds, 1, __ATOMIC_SEQ_CST);
+    bool isLast = left == 0 && c->isDropped && c->pins == 0;
+    rt.lock.unlock();
+    if (isLast) instanceFree(c);
 }
 
 GeasContractState contractState(GeasContract* c) {

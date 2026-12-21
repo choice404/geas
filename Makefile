@@ -241,6 +241,7 @@ $(eval $(call rt_test,host_asan,skeleton/host.c,asan,-rdynamic -I $(OUT),$(HELLO
 $(eval $(call rt_test,test_terms,$(T)/test_terms.c,asan-ub))
 $(eval $(call rt_test,test_remedy,$(T)/test_remedy.c,asan-ub))
 $(eval $(call rt_test,test_cancel,$(T)/test_cancel.c,asan-ub))
+$(eval $(call rt_test,test_free_queued,$(T)/test_free_queued.c,asan-ub))
 $(eval $(call rt_test,test_handoff,$(T)/test_handoff.c,asan-ub))
 $(eval $(call rt_test,test_claim_stall,$(T)/test_claim_stall.c,asan-ub))
 $(eval $(call rt_test,test_bind_user,$(T)/test_bind_user.c,asan-ub))
@@ -291,6 +292,7 @@ $(eval $(call rt_test,test_hardening_park_tsan,$(T)/test_hardening_park.c,tsan))
 $(eval $(call rt_test,test_terms_tsan,$(T)/test_terms.c,tsan))
 $(eval $(call rt_test,test_remedy_tsan,$(T)/test_remedy.c,tsan))
 $(eval $(call rt_test,test_cancel_tsan,$(T)/test_cancel.c,tsan))
+$(eval $(call rt_test,test_free_queued_tsan,$(T)/test_free_queued.c,tsan))
 $(eval $(call rt_test,test_handoff_tsan,$(T)/test_handoff.c,tsan))
 $(eval $(call rt_test,test_claim_stall_tsan,$(T)/test_claim_stall.c,tsan))
 $(eval $(call rt_test,test_bind_user_tsan,$(T)/test_bind_user.c,tsan))
@@ -413,7 +415,8 @@ STORE_GATES := test-store-unit test-store test-store-txn test-store-fail test-st
     test-store-rows test-store-backend-python
 WORKFLOW_GATES := test-conform test-boundary test-course test-course-park test-course-slots \
     test-foreign test-desc-sizes test-amend test-events test-events-python test-bytes \
-    test-bytes-python test-attrs test-terms test-remedy test-cancel test-handoff test-claim-stall \
+    test-bytes-python test-attrs test-terms test-remedy test-cancel test-free-queued test-handoff \
+    test-claim-stall \
     test-bind-user test-signal test-workflow-park test-park-inflight test-remedy-owed test-saga \
     test-saga-python test-handoff-python test-course-saga test-course-python \
     test-amend-saga test-amend-python test-hardening test-cart test-cart-python \
@@ -849,6 +852,13 @@ test-remedy: $(BIN)/test_remedy
 # Cancellation waits for bodies, undoes their Ok outcomes, and wakes retries
 test-cancel: $(BIN)/test_cancel
 	./$(BIN)/test_cancel
+
+# An ended instance freed at once while receipts, together calls, lanes,
+# and a course entry of it wait on the pool behind another instance's long
+# body: the free answers OK and the nodes run after it on memory the
+# runtime still holds
+test-free-queued: $(BIN)/test_free_queued
+	./$(BIN)/test_free_queued
 
 # The hand off: a cancel request a body reads while the instance stays
 # live, a release with no remedy and no state change, its last autopark row,
@@ -1557,7 +1567,7 @@ $(HARDENING_GATES) tsan-thread tsan-future tsan-host tsan-hardening-threads \
 # released, remedy passes and signals across threads, user bindings, and
 # the courses, handwritten and compiled, one gate per test and one round
 # each; soak repeats the ones whose races want many rounds
-TSAN_WORKFLOW := terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
+TSAN_WORKFLOW := terms remedy cancel free_queued handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend course_saga amend_saga conform store_seam store_seam_fault \
     cart dispatch course_lanes course_lanes_edge course_lanes_park course_fork \
     course_lane_waits course_lane_waits_park course_branch_wait
@@ -1570,7 +1580,7 @@ define tsan_gate
 tsan-$(subst _,-,$(1)): $(BIN)/test_$(1)_tsan $(2)
 	./$(BIN)/test_$(1)_tsan $(3)
 endef
-$(foreach name,terms remedy cancel handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
+$(foreach name,terms remedy cancel free_queued handoff claim_stall bind_user signal workflow_park park_inflight remedy_owed \
     events course course_park amend course_lanes course_lanes_edge course_lanes_park \
     course_lane_waits course_lane_waits_park,$(eval $(call tsan_gate,$(name))))
 $(eval $(call tsan_gate,course_saga,course-saga-modules))
@@ -1610,6 +1620,7 @@ endef
 
 $(eval $(call soak_test,tsan-hardening-threads,test_hardening_threads_tsan,5))
 $(eval $(call soak_test,tsan-cancel,test_cancel_tsan,20))
+$(eval $(call soak_test,tsan-free-queued,test_free_queued_tsan,20))
 $(eval $(call soak_test,tsan-handoff,test_handoff_tsan,30))
 $(eval $(call soak_test,tsan-claim-stall,test_claim_stall_tsan,10))
 $(eval $(call soak_test,tsan-workflow-park,test_workflow_park_tsan,20))
@@ -1723,12 +1734,13 @@ comma := ,
 HANDOVER_GO_DOOMED_PORT ?= 28287
 HANDOVER_NODE_DOOMED_PORT ?= 28288
 HANDOVER_PYTHON_PORTS ?= 28289,28290,28291
+DRAIN_REQUIREMENTS_PORTS ?= 28292,28293,28294
 
 NET_GATES := test-grpc-bridge test-grpc-go test-grpc-node test-grpc-resume test-grpc-failover \
     test-grpc-saga test-grpc-course test-grpc-saga-go test-grpc-saga-node test-grpc-edge \
     test-grpc-handoff test-grpc-cart test-supervisor test-supervisor-watch test-grpc-narrow \
     test-grpc-drain test-grpc-drain-limit test-grpc-drain-unparked test-grpc-drain-break \
-    test-grpc-handover-go test-grpc-handover-node test-grpc-handover-python
+    test-grpc-drain-requirements test-grpc-handover-go test-grpc-handover-node test-grpc-handover-python
 
 check-net: $(NET_GATES)
 	@echo "[check-net] ok"
@@ -2236,6 +2248,14 @@ DRAIN_BREAK_DEPS := $(DRAIN_DEPS) $(OUT)/libdrain_break.geas.so $(OUT)/drain_bre
 
 test-grpc-drain-break: $(DRAIN_BREAK_DEPS)
 	$(call drain_gate,test-grpc-drain-break,--break-past-limit,$(DRAIN_BREAK_PORTS))
+
+# A session its own requirements broke before the drain began: A hands it
+# over with the row its release wrote, which reads Broken, so its stream
+# ends broken and handed over, and followed onto B it reads Broken with no
+# remedy run again, while the session beside it is handed over and
+# fulfills on B.
+test-grpc-drain-requirements: $(DRAIN_DEPS)
+	$(call drain_gate,test-grpc-drain-requirements,--requirements-broke,$(DRAIN_REQUIREMENTS_PORTS))
 
 # The rolling deploy and every way a session ends, from Go, Node, and
 # Python. handover_client.py stands servers A, B, and C up on one park

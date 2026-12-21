@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_sum.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A sum named SessionEndKind and a sum whose arm message takes the name of
+  ^

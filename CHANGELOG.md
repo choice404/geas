@@ -4,6 +4,21 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.23.0] the settled account
+
+A host may free an instance the moment it has broken it. Whatever the pool still holds for that instance, a queued receipt, a course entry, a call of a `together`, a branch, keeps the instance's memory alive until the worker reaches it, finds the instance ended, and lets go, so the free answers at once and nothing runs on freed memory. `geas emit-proto` refuses a program whose names would land on the names the bridge writes, at the declaration, and the Go session wrapper spells every generated name the way protoc's Go generators spell it, so a contract with an underscore in its name gets Go that compiles. A contract its own requirements broke ends broken and handed over on a drain. The frozen surface does not move: no call, header, row byte, hash, or mangled name changed, and the runtime still matches every byte recorded from the C build of 1.21.0.
+
+- count on each instance the nodes the pool holds for it, a receipt's task, a course entry, a together call, and a lane, and let `geas_contract_free` answer OK with such nodes still queued, the memory going back when the last of them is dropped
+- answer `GEAS_ERR_STATE` from a free only for work that is running, a queued course node among the cases that answer OK
+- free at once after a break in every stress walk, with a burst instance broken, released, and freed while all its receipts are queued, and add `test-free-queued` with its ThreadSanitizer part over receipts, a `together`, lanes, and a course entry
+- refuse at `geas emit-proto` a record, a sum, a sum arm, or a pledge whose emitted name meets a name the .proto, the Go stubs, or the session wrappers keep, or meets another source's name once Go has spelled it, the fault at the declaration and naming both sides, `geas check` and `geas build` taking the same program
+- refuse a record named like a wrapper or an arm message the emitter writes, each name standing for one message
+- spell every generated Go name in the session wrapper the way protoc's Go generators do, the client, the messages, the signal requests, and the course read
+- end a session whose contract its own requirements broke as broken and handed over on a drain, the state read from the released row, and add `test-grpc-drain-requirements` to `make check-net`
+- write into the spec's known limits a pledge called twice in one plain `together` under a retry, the order of a course's last event when its own step ends the instance, a park taken from inside a course step, and the names the bridge keeps
+- bring `make check` to 85 gates and 29 ThreadSanitizer parts
+- answer `serverInfo` version 1.23.0, the VS Code extension at 1.23.0
+
 ## [v1.22.0] the runtime's own home
 
 libgeasrt has one build, the C++23 runtime, and it lives where the runtime has always lived, `runtime/src`, with its notes in `runtime/README.md`. What keeps it honest is on the page with it: before the C build of 1.21.0 left the tree, every text the two builds were compared on, every name the library exports, and 31 park stores that build wrote were recorded, and `make check-bytes` holds the runtime to them, to the checksum of each text in the plain, ASan, and TSan builds, to each recorded row column by column with `gen` aside, and to resuming, claiming, and going on from every recorded store, rows of every version since 2 among them. So a row parked by any 1.x still resumes, a module or host built against any 1.x still loads, and the surface is what it was: the same headers, the same 141 `geas_*` symbols, the same soname, libc and the loader its only needs.

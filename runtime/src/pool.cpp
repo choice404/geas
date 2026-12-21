@@ -1,9 +1,13 @@
 // The worker pool: nworkers threads draining one queue intrusive through
 // the futures, so queueing allocates nothing. Workers finish what is queued
-// before they leave at shutdown, so a wait is never stranded. The queue lock
-// is a leaf; nothing else is taken while it is held
+// before they leave at shutdown, so a wait is never stranded. Every node on
+// the queue holds its instance's memory from the enqueue until its worker
+// is done with it, so a host may free an ended instance whose nodes are
+// still queued. The queue lock is a leaf; nothing else is taken while it is
+// held
 #include <cstdlib>
 
+#include "contract.hpp"
 #include "course.hpp"
 #include "future.hpp"
 #include "owned.hpp"
@@ -28,19 +32,24 @@ GeasFuture* dequeue(GeasRuntime& rt) {
 }
 
 // A course's node is the course's own memory and goes to the course engine
-// with no hold to drop
+// with no receipt hold to drop; a receipt's hold ends with its task. The
+// instance is read first, since neither node may be touched once its task
+// returned, and its hold goes last
+void runNode(GeasFuture* f) {
+    GeasContract* c = f->c;
+    if (f->courseNode) {
+        courseTask(f);
+    } else {
+        runTask(f);
+        futureUnref(f);
+    }
+    poolDrop(c);
+}
+
 void* workerMain(void* arg) {
     auto& rt = *static_cast<GeasRuntime*>(arg);
     t_poolWorker = 1;
-    for (GeasFuture* f = dequeue(rt); f; f = dequeue(rt)) {
-        if (f->courseNode) {
-            courseTask(f);
-            continue;
-        }
-        runTask(f);
-        // The pool's hold ends with the task
-        futureUnref(f);
-    }
+    for (GeasFuture* f = dequeue(rt); f; f = dequeue(rt)) runNode(f);
     return nullptr;
 }
 
@@ -94,6 +103,7 @@ void poolStop(GeasRuntime& rt) {
 }
 
 void poolEnqueue(GeasRuntime& rt, GeasFuture* f) {
+    poolHold(f->c);
     Guard guard(rt.qmu);
     f->qnext = nullptr;
     if (rt.qtail) rt.qtail->qnext = f;

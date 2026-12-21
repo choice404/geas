@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/mangle_split_bridge.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // The bridge half of mangle_split: contract A with the pledge b_d beside
+  ^

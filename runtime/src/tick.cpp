@@ -36,14 +36,15 @@ Result<Pinned> instancesPin(GeasRuntime& rt) {
 }
 
 // The ones freed while pinned gather at the front, freed with the lock
-// released
+// released; one the pool still holds is freed by its last worker
 void instancesUnpin(GeasRuntime& rt, Pinned pinned) {
     size_t nfree = 0;
     rt.lock.lock();
     for (size_t i = 0; i < pinned.n; i++) {
         GeasContract* c = pinned.list[i];
         c->pins--;
-        if (c->pins == 0 && c->isDropped) pinned.list[nfree++] = c;
+        bool isPoolHeld = __atomic_load_n(&c->poolHolds, __ATOMIC_SEQ_CST) != 0;
+        if (c->pins == 0 && c->isDropped && !isPoolHeld) pinned.list[nfree++] = c;
     }
     rt.lock.unlock();
     for (size_t i = 0; i < nfree; i++) instanceFree(pinned.list[i]);

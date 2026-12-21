@@ -22,9 +22,11 @@ host binds to `libgeasrt.so.0` in `target/geas-out`. The smoke walk, the
 soname gate, the standalone program, and the Python gates run with
 `tests/engine/engine_probe.c` preloaded, which fails the process at exit
 unless every `libgeasrt` it mapped came from `target/geas-out`.
-`make check` runs all 84 gates, the seven gates of a fork's lanes and the
-lanes that wait among them, with all 28 rounds of `tsan-workflow` beside
-them. [docs/engine.md](../docs/engine.md) says how a host picks a library.
+`make check` runs all 85 gates, the seven gates of a fork's lanes and the
+lanes that wait among them, with all 29 rounds of `tsan-workflow` beside
+them. `test-free-queued` and its round `tsan-free-queued` free an ended
+instance while receipts, together calls, lanes, and a course entry of it
+still wait on the pool behind another instance's long body. [docs/engine.md](../docs/engine.md) says how a host picks a library.
 
 `test-engine-diff` runs every differential section,
 `tests/engine/diff_bytes.sh`, over the shared library and with the runtime
@@ -52,7 +54,8 @@ resumes, claims, releases, and arms autopark from the host, a retry wait, a
 remedy body, and a pledge body. `test-engine-stress` runs `stress_core`,
 `stress_flow`, and `stress_park` under both sanitizers, racing host
 threads, the last two with the ticker running, the third over park, claim,
-release, and break. `tests/engine/diff_course`
+release, and break, each freeing every ended instance at once with the
+pool still busy with it, a free that meets work still running tried again. `tests/engine/diff_course`
 walks contracts with a course on the same hand moved clock, calls with
 retries, togethers, forks whose lanes call, fire, stop, await, sleep, and
 select and rest at their waits, and make calls off a lane's rules,
@@ -64,7 +67,8 @@ amends block, then the scripted walks of `diff_courselanewait.c`, whose
 lanes wait on one signal, a within, a sleep, and both arms of a select
 through signals, ticks, parks, resumes, claims, and every cut, and
 `stress_course` races the host over running courses and their forks on many
-workers, two of the lanes resting at a sleep and a select.
+workers, two of the lanes resting at a sleep and a select, every other
+round freeing its instances at once with their nodes still on the pool.
 
 `test-engine-cross`, `tests/engine/cross_bytes.sh` over the host
 `tests/engine/cross_flow`, parks seeded workflow walks and holds the text to
@@ -120,6 +124,15 @@ touched only under the instance lock; `instanceBytes` takes it, and
 it, so the core hangs event delivery and autopark on the outermost release
 there. Descriptors are the runtime's own zero padded copies; the tables they
 point at stay the module's until shutdown.
+
+Every node on the pool, a receipt's task, a course entry, a `together`
+call, and a lane, holds its instance's memory from `poolEnqueue` until its
+worker is done with it, the count `poolHolds` raised at the enqueue and
+dropped in `pool.cpp` under the runtime lock. `geas_contract_free` waits on
+what runs and never on what only waits there: it takes the instance out of
+the table at once, and the free itself falls to the last of the tick's pins
+and the pool's holds to let go, a node that runs after the free finding
+the instance ended and leaving it as it is.
 
 ## Lock order
 

@@ -96,6 +96,12 @@ struct GeasContract {
     uint32_t pins;
     uint8_t isDropped;
 
+    // Pool nodes of the instance on the queue or on a worker, receipts,
+    // course entries, together calls, and lanes alike, each one a hold on
+    // the instance's memory until its worker lets it go. Atomic, raised by
+    // the enqueue and dropped under the runtime lock
+    uint32_t poolHolds;
+
     // A body signed it, so its frame holds the handle until shutdown
     uint8_t isBodyOwned;
 
@@ -164,6 +170,13 @@ const GeasValue* vowRef(GeasContract* c, const char* name);
 // Frees everything the instance holds and the struct itself, no lock taken:
 // nothing else can reach it
 void instanceFree(GeasContract* c);
+
+// The pool's hold on c, raised as a node of it is queued and dropped by its
+// worker once nothing of the task touches c again; the last drop of a
+// dropped instance frees it. Drop takes the runtime lock, no instance lock
+// held
+void poolHold(GeasContract* c);
+void poolDrop(GeasContract* c);
 
 // What a sign and a resume resolve for one registered descriptor: the
 // dispatch, the remedies, and the binding snapshot, plain heap

@@ -30,13 +30,16 @@
  *     launched ended, and the closing break leaves no lane waiting
  *   - a park answers OK or the refusal of a running course, a claim OK,
  *     GEAS_ERR_NAME, or GEAS_ERR_STATE, a course read and a wait GEAS_OK
- *   - an ended instance frees once its course settled and the pool drained
+ *   - an ended instance frees once its course settled, its course entries,
+ *     together calls, and lanes still on the pool or not
  *
- * A together call and a course entry ride the pool with their instance's
- * address, so no instance is freed inside a round: every handle is kept to
- * the round's end, where each one is ended, its course waited out, and the
- * queue drained by a barrier body that holds every worker at once, one
- * instance for each worker, before any of them is freed
+ * Every handle is kept to the round's end, where each one is ended and its
+ * course waited out. Even rounds then drain the queue by a barrier body that
+ * holds every worker at once, one instance for each worker, and hold the
+ * lanes to their settled rules before any instance is freed; odd rounds free
+ * every instance at once, the pool still busy with nodes of it, each node
+ * holding its instance's memory until it ran, and a free that meets a body
+ * or a lane function still running is tried again until that work is done
  *
  *   stress_course STORE [rounds] */
 #include "stress_lanes.h"
@@ -84,6 +87,8 @@ static atomic_int g_parks;
 static atomic_int g_finished;
 static atomic_int g_cancelled;
 static atomic_int g_entries;
+static atomic_int g_free_now;
+static atomic_int g_free_later;
 
 #define CHECK(cond, what) SL_CHECK(cond, what)
 
@@ -468,9 +473,22 @@ static void settle_one(GeasContract* c) {
     CHECK(info.state != GEAS_COURSE_RUNNING && info.state != GEAS_COURSE_WAITING, "an ended instance's course is over");
 }
 
+/* A free that meets a body, a pass, or a lane function still running
+ * answers GEAS_ERR_STATE and is tried again, ten seconds at most; queued
+ * nodes never hold it back */
+static GeasStatus free_soon(GeasContract* c) {
+    GeasStatus st = geas_contract_free(c);
+    atomic_fetch_add(st == GEAS_OK ? &g_free_now : &g_free_later, 1);
+    for (int i = 0; i < 10000 && st == GEAS_ERR_STATE; i++) {
+        nap(1000000);
+        st = geas_contract_free(c);
+    }
+    return st;
+}
+
 /* Holds a finished instance to its one ending and its course to its order,
- * then forgets and frees it */
-static void retire(GeasContract* c) {
+ * then forgets and frees it, at once when the round did not drain */
+static void retire(GeasContract* c, int is_drained) {
     pthread_mutex_lock(&g_track_mu);
     Track* t = track_of(c);
     if (t) {
@@ -479,18 +497,28 @@ static void retire(GeasContract* c) {
         t->c = NULL;
     }
     pthread_mutex_unlock(&g_track_mu);
-    CHECK(geas_contract_free(c) == GEAS_OK, "an ended instance frees");
+    GeasStatus st = is_drained ? geas_contract_free(c) : free_soon(c);
+    CHECK(st == GEAS_OK, "an ended instance frees");
 }
 
-static void close_round(void) {
+/* A drained round holds the lanes to their settled rules first; an
+ * undrained one reads them as they stand and frees at once */
+static void close_one(GeasContract* c, int is_claimed, int is_drained) {
+    if (is_drained) sl_check_settled(c, is_claimed);
+    else sl_read_lanes(c);
+    retire(c, is_drained);
+}
+
+static void close_round(int round) {
+    int is_drained = round % 2 == 0;
     for (int i = 0; i < NINST; i++) settle_one(g_inst[i]);
     for (int t = 0; t < NTHREADS; t++) {
         for (int i = 0; i < g_kept[t].n; i++) settle_one(g_kept[t].c[i]);
     }
-    drain_queue();
-    for (int i = 0; i < NINST; i++) sl_check_settled(g_inst[i], 0), retire(g_inst[i]);
+    if (is_drained) drain_queue();
+    for (int i = 0; i < NINST; i++) close_one(g_inst[i], 0, is_drained);
     for (int t = 0; t < NTHREADS; t++) {
-        for (int i = 0; i < g_kept[t].n; i++) sl_check_settled(g_kept[t].c[i], 1), retire(g_kept[t].c[i]);
+        for (int i = 0; i < g_kept[t].n; i++) close_one(g_kept[t].c[i], 1, is_drained);
         g_kept[t].n = 0;
     }
 }
@@ -505,7 +533,7 @@ static void round_once(int round) {
         pthread_create(&th[t], NULL, worker, (void*)(t + (uintptr_t)round * NTHREADS));
     }
     for (int t = 0; t < NTHREADS; t++) pthread_join(th[t], NULL);
-    close_round();
+    close_round(round);
 }
 
 int main(int argc, char** argv) {
@@ -528,9 +556,11 @@ int main(int argc, char** argv) {
         fprintf(stderr, "[stress_course] %d failure(s)\n", failures);
         return 1;
     }
-    printf("[stress_course] ok: %d rounds, %d course entries, %d finished, %d cancelled, %d parks, %d claims won\n",
+    printf("[stress_course] ok: %d rounds, %d course entries, %d finished, %d cancelled, %d parks, %d claims won,"
+           " %d frees at once and %d after running work\n",
            rounds, atomic_load(&g_entries), atomic_load(&g_finished), atomic_load(&g_cancelled),
-           atomic_load(&g_parks), atomic_load(&g_claims));
+           atomic_load(&g_parks), atomic_load(&g_claims), atomic_load(&g_free_now),
+           atomic_load(&g_free_later));
     sl_print();
     return 0;
 }

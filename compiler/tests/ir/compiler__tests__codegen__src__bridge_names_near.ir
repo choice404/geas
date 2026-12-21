@@ -1,0 +1,77 @@
+module
+  record 0 SessionEnding { at: Int }
+  record 1 OrderSessions { ids: List<Int> }
+  record 2 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 SessionEndKinds
+    tag 0 Quick
+    tag 1 Slow
+  sum 1 Partial
+    tag 0 Replies(text: String)
+    tag 1 Silent
+  globals
+    Order contract 0 package 0
+    OrderSessions record 1 package 0
+    Partial sum 1 package 0
+    PartialResult record 2 package 0
+    Quick variant 0 tag 0 package 0
+    Replies variant 1 tag 0 package 0
+    SessionEndKinds sum 0 package 0
+    SessionEnding record 0 package 0
+    Silent variant 1 tag 1 package 0
+    Slow variant 0 tag 1 package 0
+  contract Order version 1 package 0
+    shape hash 0xb29c16f7a05d065d
+    shape contract Order;vow owner:S;pledge place:(NSessionEnding,NOrderSessions)->R(I,NPartial);pledge partials:(NSessionEndKinds)->R(I,S);type OrderSessions{ids:L(I)};type Partial=Replies(text:S)|Silent;type SessionEndKinds=Quick|Slow;type SessionEnding{at:I};
+    layout OrderSessions {ids:L(I)}
+    layout Partial =Replies(text:S)|Silent
+    layout SessionEndKinds =Quick|Slow
+    layout SessionEnding {at:I}
+    vow 0 owner: String
+    pledge row 0 place(end: SessionEnding, sessions: OrderSessions) -> Result<Int, Partial> loose
+      mangled __geas_ash_5Order_5place_c252046fc7ea307d_v1
+      signature (NSessionEnding,NOrderSessions)->R(I,NPartial) hash 0xc252046fc7ea307d
+      lowered
+        param %0 end
+        param %1 sessions
+        return
+          box result tag 0 : Result<Int, Partial>
+            field 0 : Int
+              local %0 end : SessionEnding
+    pledge row 1 partials(kind: SessionEndKinds) -> Result<Int, String> loose
+      mangled __geas_ash_5Order_8partials_19acbd3aa2bf579c_v1
+      signature (NSessionEndKinds)->R(I,S) hash 0x19acbd3aa2bf579c
+      lowered
+        param %2 kind
+        return
+          box result tag 0 : Result<Int, String>
+            int 1 : Int
+    members
+      owner vow 0 loose
+      partials pledge 1 loose
+      place pledge 0 loose
+    requirements default
+      atom 0 place fulfilled sub -1 row 0
+      atom 1 partials fulfilled sub -1 row 1
+      atom 2 place broken sub -1 row 0
+      atom 3 partials broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RECORD SessionEnding [2]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_RECORD OrderSessions [4]
+      node 4 GEAS_TY_LIST [2]
+      node 5 GEAS_TY_RESULT [2, 6]
+      node 6 GEAS_TY_SUM Partial []
+        variant Replies [0]
+        variant Silent []
+      node 7 GEAS_TY_SUM SessionEndKinds []
+        variant Quick []
+        variant Slow []
+      node 8 GEAS_TY_RESULT [2, 0]
+      item [1, 3] -> 5
+      item [7] -> 8
+      vows [0]
+      course slots []

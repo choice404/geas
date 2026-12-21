@@ -1,0 +1,21 @@
+// A record named OrderSession beside the contract Order, and a pledge
+// named partial. The Go session wrapper writes OrderSession for the
+// contract's session handle, and the pledge's PartialRequest is the one
+// the shared lifecycle surface already carries, so emit-proto refuses both
+// while check and build take the program
+
+record OrderSession {
+    id: Int
+}
+
+contract Order {
+    vow owner: String
+
+    pledge place(session: OrderSession) -> Result<Int, String> {
+        return Ok(session.id)
+    }
+
+    pledge partial(x: Int) -> Result<Int, String> {
+        return Ok(x)
+    }
+}

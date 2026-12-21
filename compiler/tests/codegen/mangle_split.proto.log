@@ -1,2 +1,4 @@
-exit 0
-[geas] wrote the proto and the session wrappers
+exit 1
+compiler/tests/codegen/src/mangle_split.geas: 12:5: error: codegen: the pledge c of the contract A_b collides with the pledge b_c of the contract A on the bridge surface: ABCRequest in Go
+      pledge c(x: Int) -> Option<Int> { return Some(x + 1) }
+      ^~~~~~~~

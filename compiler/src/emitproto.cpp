@@ -164,8 +164,8 @@ std::string camelCase(std::string_view name) {
 }
 
 ProtoEmitter::ProtoEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics,
-                           std::string_view stem, bool isNarrow)
-    : lookup_{ir, diagnostics}, stem_{stem}, isNarrow_{isNarrow} {}
+                           std::vector<BridgeName>& names, std::string_view stem, bool isNarrow)
+    : lookup_{ir, diagnostics}, names_{names}, stem_{stem}, isNarrow_{isNarrow} {}
 
 void ProtoEmitter::top(std::string_view text) {
     out_.append(text);

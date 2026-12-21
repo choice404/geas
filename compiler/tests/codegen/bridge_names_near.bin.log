@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_near.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // Names one step from the ones the bridge surface writes, every one of
+  ^

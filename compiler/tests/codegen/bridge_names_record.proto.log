@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_record.geas: 6:1: error: codegen: the record SessionEnd collides with the Go session ending on the bridge surface: SessionEnd in Go
+  record SessionEnd {
+  ^~~~~~~~~~~~~~~~~

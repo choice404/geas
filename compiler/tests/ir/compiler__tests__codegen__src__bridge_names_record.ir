@@ -1,0 +1,38 @@
+module
+  record 0 SessionEnd { at: Int, note: String }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Ledger contract 0 package 0
+    PartialResult record 1 package 0
+    SessionEnd record 0 package 0
+  contract Ledger version 1 package 0
+    shape hash 0xcb765aa9f9bea127
+    shape contract Ledger;vow owner:S;pledge close:(NSessionEnd)->R(I,S);type SessionEnd{at:I,note:S};
+    layout SessionEnd {at:I,note:S}
+    vow 0 owner: String
+    pledge row 0 close(end: SessionEnd) -> Result<Int, String> loose
+      mangled __geas_ash_6Ledger_5close_1a8bfc11c367f35a_v1
+      signature (NSessionEnd)->R(I,S) hash 0x1a8bfc11c367f35a
+      lowered
+        param %0 end
+        return
+          box result tag 0 : Result<Int, String>
+            field 0 : Int
+              local %0 end : SessionEnd
+    members
+      close pledge 0 loose
+      owner vow 0 loose
+    requirements default
+      atom 0 close fulfilled sub -1 row 0
+      atom 1 close broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RECORD SessionEnd [2, 0]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_RESULT [2, 0]
+      item [1] -> 3
+      vows [0]
+      course slots []

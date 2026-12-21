@@ -206,6 +206,7 @@ std::string ProtoEmitter::ensureType(TyId type, std::int64_t lo, std::int64_t hi
     }
     const TyKind kind = lookup_.kindOf(type);
     if (kind == TyKind::Unit) {
+        claimMessage(names_, "Unit", "the Unit message", lo, hi, false);
         return ensureUnit();
     }
     if (lookup_.namedKind(type) == IRGlobalKind::Record) {
@@ -217,6 +218,9 @@ std::string ProtoEmitter::ensureType(TyId type, std::int64_t lo, std::int64_t hi
     const std::string word = wordOf(type);
     const bool isWrapper = kind == TyKind::Option || kind == TyKind::List || kind == TyKind::Map ||
                            kind == TyKind::Tuple;
+    if (isWrapper && !word.empty()) {
+        claimWrapper(word, type, lo, hi);
+    }
     if (isWrapper && !word.empty() && isSeen(word)) {
         return word;
     }
@@ -232,6 +236,16 @@ std::string ProtoEmitter::ensureType(TyId type, std::int64_t lo, std::int64_t hi
                         joined("a type on the gRPC surface outside the bridged set: ",
                                lookup_.types().render(type)));
     return "";
+}
+
+// Claims a wrapper message, and a map's entry message beside it
+void ProtoEmitter::claimWrapper(std::string_view word, TyId type, std::int64_t lo,
+                                std::int64_t hi) {
+    const std::string origin = joined("the wrapper for ", lookup_.types().render(type));
+    claimMessage(names_, word, origin, lo, hi, false);
+    if (lookup_.kindOf(type) == TyKind::Map) {
+        claimMessage(names_, joined(word, "Entry"), origin, lo, hi, false);
+    }
 }
 
 // Option<T> as a message: an unset value is None

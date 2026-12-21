@@ -24,10 +24,10 @@
  *     goes to none
  *   - a hook's park, release, and break on its own instance are refused
  *
- * A pooled task keeps its instance's address, so every free of an instance
- * the pool may still hold waits for the queue to drain: every worker is
- * held at once by a barrier body, one instance for each worker. A claimed
- * instance takes synchronous fulfillments alone, so it frees at once
+ * A pooled task holds its instance's memory until it ran, so every ended
+ * instance frees at once, the pool still busy with tasks of it, and a
+ * claimed instance, which takes synchronous fulfillments alone, alike; a
+ * free that meets work still running is tried again until it is done
  *
  *   stress_park STORE [rounds] */
 #include <geas/geas.h>
@@ -188,6 +188,19 @@ static void note_ok(GeasContract* c, int is_release) {
     atomic_fetch_add(is_release ? &g_releases : &g_breaks, 1);
 }
 
+/* A free that meets a body, a retry wait, or a pass another thread still
+ * carries answers GEAS_ERR_STATE and is tried again, ten seconds at most;
+ * queued tasks never hold it back */
+static GeasStatus free_soon(GeasContract* c) {
+    GeasStatus st = geas_contract_free(c);
+    for (int i = 0; i < 10000 && st == GEAS_ERR_STATE; i++) {
+        struct timespec delay = { 0, 1000000 };
+        nanosleep(&delay, NULL);
+        st = geas_contract_free(c);
+    }
+    return st;
+}
+
 /* Holds a finished instance to its one ending, then forgets and frees it */
 static void retire(GeasContract* c) {
     pthread_mutex_lock(&g_track_mu);
@@ -199,7 +212,7 @@ static void retire(GeasContract* c) {
         t->c = NULL;
     }
     pthread_mutex_unlock(&g_track_mu);
-    CHECK(geas_contract_free(c) == GEAS_OK, "an ended instance frees");
+    CHECK(free_soon(c) == GEAS_OK, "an ended instance frees");
 }
 
 /* ---- the ops ---- */
@@ -317,50 +330,6 @@ static void* claimer(void* arg) {
     return NULL;
 }
 
-/* ---- the drain ---- */
-
-/* Holds each worker until every worker is inside it, ten seconds at most */
-static atomic_int g_drain_in;
-static GeasStatus drain_body(void* ctx, const GeasValue* args, size_t nargs, GeasValue* out) {
-    (void)ctx;
-    (void)args;
-    (void)nargs;
-    atomic_fetch_add(&g_drain_in, 1);
-    for (int i = 0; i < 10000 && atomic_load(&g_drain_in) < NWORKERS; i++) {
-        struct timespec delay = { 0, 1000000 };
-        nanosleep(&delay, NULL);
-    }
-    CHECK(atomic_load(&g_drain_in) >= NWORKERS, "every worker reaches the drain");
-    memset(out, 0, sizeof(*out));
-    out->ty = GEAS_TY_RESULT;
-    return GEAS_OK;
-}
-
-static const GeasPledgeDesc k_drain_pledges[] = { { "d", NULL, 0, drain_body, -1 } };
-static const GeasContractDesc k_drain_desc = {
-    .name = "ParkDrain", .shape_hash = 0x5161, .version = 1,
-    .npledges = 1, .pledges = k_drain_pledges,
-};
-
-/* Every task queued before this call has finished once it returns */
-static void drain_queue(void) {
-    GeasContract* c[NWORKERS] = { 0 };
-    GeasFuture* f[NWORKERS] = { 0 };
-    atomic_store(&g_drain_in, 0);
-    for (int i = 0; i < NWORKERS; i++) {
-        CHECK(geas_contract_sign(g_rt, "ParkDrain", NULL, 0, 0, &c[i]) == GEAS_OK, "sign the drain");
-        if (c[i]) f[i] = geas_pledge_fulfill(c[i], "d", NULL, 0, NULL, 0);
-    }
-    for (int i = 0; i < NWORKERS; i++) {
-        GeasValue out;
-        CHECK(f[i] && geas_future_wait(f[i], &out) == GEAS_OK, "the drain runs");
-        CHECK(f[i] && geas_future_release(f[i]) == GEAS_OK, "the drain releases");
-        if (!c[i]) continue;
-        break_one(c[i], "drain");
-        retire(c[i]);
-    }
-}
-
 /* ---- a round ---- */
 
 /* Breaks and frees every claimed instance the threads kept */
@@ -437,7 +406,6 @@ static void round_once(int round) {
     }
     for (int t = 0; t < NTHREADS; t++) pthread_join(th[t], NULL);
     close_kept();
-    drain_queue();
     let_go_all();
     claim_race();
 }
@@ -452,7 +420,6 @@ int main(int argc, char** argv) {
     GeasRuntimeConfig cfg = { .max_threads = NWORKERS };
     if (geas_runtime_init(&cfg, &g_rt) != GEAS_OK) return 2;
     CHECK(geas_register_contract(g_rt, &k_desc) == GEAS_OK, "register");
-    CHECK(geas_register_contract(g_rt, &k_drain_desc) == GEAS_OK, "register the drain");
     CHECK(geas_runtime_set_event_hook(g_rt, on_event, NULL) == GEAS_OK, "hook");
     CHECK(geas_runtime_start_ticker(g_rt, 1) == GEAS_OK, "the ticker starts");
     for (int r = 0; r < rounds; r++) round_once(r);

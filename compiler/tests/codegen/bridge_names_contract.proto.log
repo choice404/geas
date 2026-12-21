@@ -1,0 +1,7 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_contract.geas: 18:5: error: codegen: the pledge partial of the contract Order collides with the shared lifecycle messages on the bridge surface: PartialRequest in the .proto
+      pledge partial(x: Int) -> Result<Int, String> {
+      ^~~~~~~~~~~~~~
+compiler/tests/codegen/src/bridge_names_contract.geas: 7:1: error: codegen: the record OrderSession collides with the Go session handle of the contract Order on the bridge surface: OrderSession in Go
+  record OrderSession {
+  ^~~~~~~~~~~~~~~~~~~

@@ -244,12 +244,14 @@ bool courseCut(GeasContract* c) {
     return c->isReclaimed || !isLive(c) || cancelRequested(c);
 }
 
-// Nothing queued, running, or out on the pool, and no reader inside a call.
-// Under the instance lock
+// Neither the course function nor a lane's running, and no reader inside a
+// call. An entry, a together call, or a lane still on the pool holds the
+// instance's memory and meets the cut of an ended instance when it runs, so
+// only what runs counts. Under the instance lock of a reclaimed instance
 bool courseIdle(GeasContract* c) {
     Course* k = c->course;
     if (!k) return true;
-    if (k->isQueued || k->isExecuting || k->joinInflight || k->forkInflight) return false;
+    if (k->isExecuting || k->forkRunning) return false;
     Guard guard(k->mu);
     return k->settling + k->readers == 0;
 }

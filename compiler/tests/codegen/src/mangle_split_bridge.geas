@@ -1,0 +1,13 @@
+// The bridge half of mangle_split: contract A with the pledge b_d beside
+// contract A_b with the pledge c. The pledge spellings stay apart on every
+// surface, ABDRequest and A_bCRequest in the .proto, and protoc's Go
+// generators spell the second ABCRequest and the contract's stubs ABClient,
+// the names the Go session wrapper calls them by, so emit-proto writes the
+// whole surface for a contract whose name carries an underscore
+contract A {
+    pledge b_d(x: Int) -> Option<Int> { return Some(x) }
+}
+
+contract A_b {
+    pledge c(x: Int) -> Option<Int> { return Some(x + 1) }
+}

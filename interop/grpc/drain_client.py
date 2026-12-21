@@ -30,6 +30,13 @@ the drain ends with.
                remedy body at that limit leaves A exiting 3 with the row
                written before that body, which B finishes; the sessions
                beside each are handed over and finish on B
+  --requirements-broke
+               a session its own requirements broke before the drain: A
+               hands it over with the row its release wrote, which reads
+               Broken, so its stream ends broken and handed over, and
+               followed onto B it reads Broken with no remedy run again,
+               while the session beside it ends handed over and fulfills
+               on B
 
 Every server listens on a port the gate passes in and parks into a park
 store in the scratch directory the gate made, so copies of the gate run
@@ -117,6 +124,7 @@ def parse_args():
     mode.add_argument("--incomplete", action="store_true")
     mode.add_argument("--unparked", action="store_true")
     mode.add_argument("--break-past-limit", action="store_true")
+    mode.add_argument("--requirements-broke", action="store_true")
     args = ap.parse_args()
     ports = [int(p) for p in args.ports.split(",")]
     if len(ports) != 3:
@@ -128,9 +136,12 @@ def main():
     args, ports = parse_args()
     import walk_drain
     import walk_drain_break
+    import walk_drain_requirements
     started = time.monotonic()
     if args.break_past_limit:
         walk_drain_break.break_past_limit(Server, ports, args.scratch, TALLY)
+    elif args.requirements_broke:
+        walk_drain_requirements.requirements_broke(Server, ports, args.scratch, TALLY)
     elif args.handover:
         walk_drain.handover(Server, ports, args.scratch, TALLY)
     elif args.incomplete:

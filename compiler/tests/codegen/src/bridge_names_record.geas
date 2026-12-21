@@ -1,0 +1,17 @@
+// A record named SessionEnd on the gRPC surface. The Go session wrapper
+// writes its own SessionEnd, how a session's stream ended, into the package
+// protoc fills with the record's message, so emit-proto refuses the record
+// while check and build take the program as it is
+
+record SessionEnd {
+    at: Int
+    note: String
+}
+
+contract Ledger {
+    vow owner: String
+
+    pledge close(end: SessionEnd) -> Result<Int, String> {
+        return Ok(end.at)
+    }
+}

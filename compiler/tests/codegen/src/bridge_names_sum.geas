@@ -1,0 +1,16 @@
+// A sum named SessionEndKind and a sum whose arm message takes the name of
+// the shared PartialReply, both on the gRPC surface. The Go session wrapper
+// writes its own SessionEndKind, and every .proto carries PartialReply, so
+// emit-proto refuses both sums while check and build take the program
+
+SessionEndKind is either Quick or Slow
+
+Partial is either Reply(text: String) or Silent
+
+contract Pace {
+    vow owner: String
+
+    pledge pick(kind: SessionEndKind) -> Result<Int, Partial> {
+        return Ok(1)
+    }
+}

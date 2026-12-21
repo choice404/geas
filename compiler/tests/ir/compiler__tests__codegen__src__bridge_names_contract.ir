@@ -1,0 +1,50 @@
+module
+  record 0 OrderSession { id: Int }
+  record 1 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Order contract 0 package 0
+    OrderSession record 0 package 0
+    PartialResult record 1 package 0
+  contract Order version 1 package 0
+    shape hash 0x63f1e63d87bd4593
+    shape contract Order;vow owner:S;pledge place:(NOrderSession)->R(I,S);pledge partial:(I)->R(I,S);type OrderSession{id:I};
+    layout OrderSession {id:I}
+    vow 0 owner: String
+    pledge row 0 place(session: OrderSession) -> Result<Int, String> loose
+      mangled __geas_ash_5Order_5place_9665a87693384c07_v1
+      signature (NOrderSession)->R(I,S) hash 0x9665a87693384c07
+      lowered
+        param %0 session
+        return
+          box result tag 0 : Result<Int, String>
+            field 0 : Int
+              local %0 session : OrderSession
+    pledge row 1 partial(x: Int) -> Result<Int, String> loose
+      mangled __geas_ash_5Order_7partial_a821ae9487abd245_v1
+      signature (I)->R(I,S) hash 0xa821ae9487abd245
+      lowered
+        param %1 x
+        return
+          box result tag 0 : Result<Int, String>
+            local %1 x : Int
+    members
+      owner vow 0 loose
+      partial pledge 1 loose
+      place pledge 0 loose
+    requirements default
+      atom 0 place fulfilled sub -1 row 0
+      atom 1 partial fulfilled sub -1 row 1
+      atom 2 place broken sub -1 row 0
+      atom 3 partial broken sub -1 row 1
+      fulfill atom 0 atom 1 and
+      partial
+      break atom 2 atom 3 and
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_RECORD OrderSession [2]
+      node 2 GEAS_TY_INT []
+      node 3 GEAS_TY_RESULT [2, 0]
+      item [1] -> 3
+      item [2] -> 3
+      vows [0]
+      course slots []

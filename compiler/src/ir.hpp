@@ -58,10 +58,13 @@ struct IRSource {
     std::vector<IRSourceFile> files;
 };
 
-// A declared record or a schema row, its fields in declaration order
+// A declared record or a schema row, its fields in declaration order, and
+// the span of its declaration
 struct IRRecord {
     std::string name;
     std::vector<FieldSig> fields;
+    std::int64_t lo = -1;
+    std::int64_t hi = -1;
 };
 
 struct IRVariant {
@@ -70,10 +73,12 @@ struct IRVariant {
 };
 
 // A declared sum, its variants in declaration order, which is the order
-// their tags are numbered in
+// their tags are numbered in, and the span of its declaration
 struct IRSum {
     std::string name;
     std::vector<IRVariant> variants;
+    std::int64_t lo = -1;
+    std::int64_t hi = -1;
 };
 
 enum class IRGlobalKind { Record, Sum, Variant, Provisional, Contract };

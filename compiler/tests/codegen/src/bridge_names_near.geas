@@ -1,0 +1,29 @@
+// Names one step from the ones the bridge surface writes, every one of
+// them free: a record SessionEnding, a sum SessionEndKinds, a record
+// OrderSessions beside the contract Order, a sum whose arm message is
+// PartialReplies, and a pledge named partials, so emit-proto writes the
+// whole surface
+
+record SessionEnding {
+    at: Int
+}
+
+record OrderSessions {
+    ids: List<Int>
+}
+
+SessionEndKinds is either Quick or Slow
+
+Partial is either Replies(text: String) or Silent
+
+contract Order {
+    vow owner: String
+
+    pledge place(end: SessionEnding, sessions: OrderSessions) -> Result<Int, Partial> {
+        return Ok(end.at)
+    }
+
+    pledge partials(kind: SessionEndKinds) -> Result<Int, String> {
+        return Ok(1)
+    }
+}

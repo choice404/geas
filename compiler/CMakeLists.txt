@@ -197,6 +197,7 @@ add_executable(geas
     src/emitprototype.cpp
     src/emitprotodecl.cpp
     src/emitprotomsg.cpp
+    src/emitprotonames.cpp
     src/emitsession.cpp
     src/emitsessionend.cpp
     src/build.cpp

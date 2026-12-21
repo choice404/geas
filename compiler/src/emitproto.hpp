@@ -18,7 +18,10 @@
 // Unicode scalar value. A string cannot say it is a Char by its type, so
 // every field spelled narrow carries a trailing comment that names it, the
 // marker the bridge server reads back out of the descriptor's source info.
-// Without the flag the file is the one it always was
+// Without the flag the file is the one it always was. Every record, sum,
+// and wrapper the emitter writes is also claimed in the names vector it
+// was built with, so the bridge's own names are held apart from them, see
+// emitprotonames.hpp
 #pragma once
 
 #include <cstdint>
@@ -27,6 +30,7 @@
 #include <vector>
 
 #include "diagnostics.hpp"
+#include "emitprotonames.hpp"
 #include "irlookup.hpp"
 
 namespace geas {
@@ -53,7 +57,7 @@ std::string_view tsSessionEndText();
 class ProtoEmitter {
 public:
     ProtoEmitter(ModuleIR& ir, std::vector<Diagnostic>& diagnostics,
-                 std::string_view stem, bool isNarrow);
+                 std::vector<BridgeName>& names, std::string_view stem, bool isNarrow);
 
     /**
      * Emits the whole .proto.
@@ -81,6 +85,7 @@ private:
     bool tracksPresence(TyId inner) const;
     std::string ensureType(TyId type, std::int64_t lo, std::int64_t hi);
     std::string ensureUnit();
+    void claimWrapper(std::string_view word, TyId type, std::int64_t lo, std::int64_t hi);
     std::string ensureOption(TyId type, std::int64_t lo, std::int64_t hi);
     std::string ensureList(TyId type, std::int64_t lo, std::int64_t hi);
     std::string ensureMap(TyId type, std::int64_t lo, std::int64_t hi);
@@ -89,6 +94,7 @@ private:
     // Declared records and sums, emitprotodecl.cpp
     std::string ensureRecord(std::string_view name, std::int64_t lo, std::int64_t hi);
     std::string ensureSum(const IRSum& sum, std::int64_t lo, std::int64_t hi);
+    void claimSum(const IRSum& sum, bool isPlain);
     void emitPlainSum(const IRSum& sum);
     bool emitArmMessages(const IRSum& sum, std::int64_t lo, std::int64_t hi);
     std::string fieldLine(std::string_view name, TyId type, std::int64_t number, std::int64_t lo,
@@ -115,6 +121,7 @@ private:
     void emitSignalRpcs(const IRContract& contract, std::string_view prefix);
 
     IRLookup lookup_;
+    std::vector<BridgeName>& names_;
     std::string stem_;
     std::string out_;
     std::vector<std::string> seen_;

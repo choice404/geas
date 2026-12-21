@@ -35,7 +35,9 @@ another server. Nothing is broken on the way, whatever happens. The
 stream's trailing metadata names its ending under geas-session-end, handed
 over, handed over broken, broken, or not handed over, which is what the
 emitted session wrappers read, while the code and the message stay the
-ones every client already reads.
+ones every client already reads. A session its own requirements broke is
+released like any other, and the row the release wrote reads Broken, so
+its ending is handed over broken.
 
 A session a client broke with Break has its last row already: the break
 wrote it under the token before it reclaimed the instance, Broken with
@@ -47,9 +49,11 @@ claim, leaving nothing behind a session its client closed.
 """
 
 import logging
+import sqlite3
 import threading
 import time
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
 
 import grpc
@@ -72,6 +76,13 @@ HANDED_OVER = "handed over, parked and released"
 
 # The outcome of an ending that handed over the row a Break wrote
 HANDED_OVER_BROKEN = "handed over Broken, the row its break wrote"
+
+# How long the read of a released row waits on another writer of the store
+ROW_READ_TIMEOUT_S = 5.0
+
+# The outcome of an ending that parked and released a session its own
+# requirements broke, the released row reading Broken
+HANDED_OVER_BROKEN_ROW = "handed over Broken, broken by its own requirements"
 
 HANDOVER_DETAIL = ("the server is draining and handed this session over; resume "
                    "its park token on another replica")
@@ -247,7 +258,8 @@ class Lifecycle:
             self._watch.forget(inst.contract)
             inst.gate.finish()
             inst.fate.settle(action, is_handed_over=action in (HANDED_OVER,
-                                                               HANDED_OVER_BROKEN))
+                                                               HANDED_OVER_BROKEN,
+                                                               HANDED_OVER_BROKEN_ROW))
 
     def _finish(self, inst, reason):
         if self._drain.is_draining:
@@ -410,7 +422,27 @@ class Lifecycle:
             return answer[0]
         if not released.is_set():
             return "failed: the release answered but RELEASED never came"
+        if self._row_reads_broken(inst):
+            return HANDED_OVER_BROKEN_ROW
         return HANDED_OVER
+
+    def _row_reads_broken(self, inst):
+        """Whether the row the release wrote under the session's token reads
+        Broken, a contract its own requirements broke. The row is read and
+        not the instance, which the release already let go, so no body's
+        lock is waited on. The store keeps the key as bytes, so it is read
+        back as text; a row that cannot be read is logged and reads as a
+        plain hand over."""
+        try:
+            # A plain connection, not a read only one, so a journal another
+            # session's release left behind is recovered rather than refused
+            with closing(sqlite3.connect(self._park.dsn, timeout=ROW_READ_TIMEOUT_S)) as db:
+                row = db.execute("SELECT state FROM geas_park WHERE CAST(pkey AS TEXT) = ?",
+                                 (inst.park_token,)).fetchone()
+        except sqlite3.Error as e:
+            log.error("session %d released row could not be read: %s", inst.instance_id, e)
+            return False
+        return row is not None and row[0] == GEAS_BROKEN
 
     def _release_for_hand_over(self, inst, answer):
         """Arms autopark and releases; a refusal leaves its outcome in answer."""
@@ -450,7 +482,7 @@ class Lifecycle:
 def end_word(fate):
     """The word a drained stream's trailing metadata names its ending with,
     read off the outcome the ending settled"""
-    if fate.outcome == HANDED_OVER_BROKEN:
+    if fate.outcome in (HANDED_OVER_BROKEN, HANDED_OVER_BROKEN_ROW):
         return END_HANDED_OVER_BROKEN
     if fate.is_handed_over:
         return END_HANDED_OVER

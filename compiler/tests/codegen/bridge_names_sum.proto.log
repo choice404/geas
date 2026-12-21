@@ -1,0 +1,7 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_sum.geas: 8:1: error: codegen: the arm Reply of the sum Partial collides with the shared lifecycle messages on the bridge surface: PartialReply in the .proto
+  Partial is either Reply(text: String) or Silent
+  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compiler/tests/codegen/src/bridge_names_sum.geas: 6:1: error: codegen: the sum SessionEndKind collides with the Go session ending on the bridge surface: SessionEndKind in Go
+  SessionEndKind is either Quick or Slow
+  ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

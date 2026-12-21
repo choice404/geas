@@ -4,16 +4,18 @@
  * TSan and under ASan so a race or a leak fails it:
  *
  *   - each instance's events arrive with a gapless seq, one after another
- *   - nothing follows an instance's RECLAIMED event
+ *   - nothing follows an instance's RECLAIMED event, and nothing arrives
+ *     once its free returned
  *   - a hook's fulfill, break, and free on its own instance are refused
- *   - a broken instance with every receipt released frees
+ *   - a broken instance with every receipt released frees at once
  *
  * A break forfeits a receipt still in the pool's queue, and the receipt then
- * releases, yet the queued task keeps the instance's address and runs on it
- * when a worker reaches it. The runtime frees the instance without waiting
- * for that task, so the round drains the queue before it frees: every
- * worker is held at once by a barrier body on an instance of its own, which
- * cannot happen while an older task is still queued or running
+ * releases while its task waits for a worker. The task holds the instance's
+ * memory until it ran, so each round frees every instance right after its
+ * closing break with the pool still busy, a free that meets work still
+ * running tried again until that work is done, and ends a burst instance
+ * whose receipts are all still queued: broken, its receipts released, and
+ * freed at once
  *
  *   stress_core [rounds] */
 #include <geas/geas.h>
@@ -25,12 +27,13 @@
 #include <string.h>
 #include <time.h>
 
-enum { NINST = 4, NTHREADS = 8, NOPS = 150, NWORKERS = 4 };
+enum { NINST = 4, NTHREADS = 8, NOPS = 150, NWORKERS = 4, NBURST = 12 };
 
 typedef struct Track {
     GeasContract* c;
     uint64_t last_seq;
     int is_reclaimed;
+    int is_freed;
 } Track;
 
 static GeasRuntime* g_rt;
@@ -84,47 +87,50 @@ static const GeasContractDesc k_desc = {
     .npledges = 4, .pledges = k_pledges, .nsubs = 1, .subs = k_subs,
 };
 
-/* Holds each worker until every worker is inside it, ten seconds at most */
-static atomic_int g_drain_in;
-static GeasStatus drain_body(void* ctx, const GeasValue* args, size_t nargs, GeasValue* out) {
-    (void)ctx;
-    (void)args;
-    (void)nargs;
-    atomic_fetch_add(&g_drain_in, 1);
-    for (int i = 0; i < 10000 && atomic_load(&g_drain_in) < NWORKERS; i++) {
-        struct timespec delay = { 0, 1000000 };
-        nanosleep(&delay, NULL);
-    }
-    CHECK(atomic_load(&g_drain_in) >= NWORKERS, "every worker reaches the drain");
-    memset(out, 0, sizeof(*out));
-    out->ty = GEAS_TY_RESULT;
-    return GEAS_OK;
-}
-
-static const GeasPledgeDesc k_drain_pledges[] = { { "d", NULL, 0, drain_body, -1 } };
-static const GeasContractDesc k_drain_desc = {
-    .name = "StressDrain", .shape_hash = 0x515A, .version = 1,
-    .npledges = 1, .pledges = k_drain_pledges,
+/* The burst's own name keeps an address a freed instance left from reading
+ * as a tracked one */
+static const GeasContractDesc k_burst_desc = {
+    .name = "StressBurst", .shape_hash = 0x515B, .version = 1,
+    .npledges = 4, .pledges = k_pledges, .nsubs = 1, .subs = k_subs,
 };
 
-static void on_event(void* user, const GeasEvent* e) {
-    (void)user;
+static void track_event(const GeasEvent* e) {
+    if (!e->contract || strcmp(e->contract, k_desc.name) != 0) return;
     pthread_mutex_lock(&g_track_mu);
     for (int i = 0; i < NINST; i++) {
         Track* t = &g_track[i];
         if (t->c != e->instance) continue;
+        CHECK(!t->is_freed, "no event after the free");
         CHECK(!t->is_reclaimed, "no event after RECLAIMED");
         CHECK(t->last_seq == 0 || e->seq == t->last_seq + 1, "gapless seq");
         t->last_seq = e->seq;
         if (e->kind == GEAS_EVENT_RECLAIMED) t->is_reclaimed = 1;
     }
     pthread_mutex_unlock(&g_track_mu);
+}
+
+static void on_event(void* user, const GeasEvent* e) {
+    (void)user;
+    track_event(e);
     GeasValue out;
     GeasValue arg = int_val(0);
     CHECK(geas_pledge_fulfill_sync(e->instance, "p0", &arg, 1, NULL, 0, &out) == GEAS_ERR_STATE,
           "a hook's fulfill is refused");
     CHECK(geas_contract_break(e->instance) == GEAS_ERR_STATE, "a hook's break is refused");
     CHECK(geas_contract_free(e->instance) == GEAS_ERR_STATE, "a hook's free is refused");
+}
+
+/* A free that meets a body, a retry wait, or a pass another thread still
+ * carries answers GEAS_ERR_STATE and is tried again, ten seconds at most;
+ * queued tasks never hold it back */
+static GeasStatus free_soon(GeasContract* c) {
+    GeasStatus st = geas_contract_free(c);
+    for (int i = 0; i < 10000 && st == GEAS_ERR_STATE; i++) {
+        struct timespec delay = { 0, 1000000 };
+        nanosleep(&delay, NULL);
+        st = geas_contract_free(c);
+    }
+    return st;
 }
 
 static uint64_t step(uint64_t* s) {
@@ -168,23 +174,23 @@ static void* worker(void* arg) {
     return NULL;
 }
 
-/* Every task queued before this call has finished once it returns */
-static void drain_queue(void) {
-    GeasContract* c[NWORKERS] = { 0 };
-    GeasFuture* f[NWORKERS] = { 0 };
-    atomic_store(&g_drain_in, 0);
-    for (int i = 0; i < NWORKERS; i++) {
-        CHECK(geas_contract_sign(g_rt, "StressDrain", NULL, 0, 0, &c[i]) == GEAS_OK, "sign the drain");
-        if (c[i]) f[i] = geas_pledge_fulfill(c[i], "d", NULL, 0, NULL, 0);
-    }
-    for (int i = 0; i < NWORKERS; i++) {
+/* An instance whose receipts are all queued, broken, released, and freed
+ * at once while the pool is still busy with them */
+static void burst_once(void) {
+    GeasContract* c = NULL;
+    CHECK(geas_contract_sign(g_rt, k_burst_desc.name, NULL, 0, 0, &c) == GEAS_OK, "sign the burst");
+    if (!c) return;
+    GeasFuture* f[NBURST] = { 0 };
+    GeasValue arg = int_val(2);
+    for (int i = 0; i < NBURST; i++) f[i] = geas_pledge_fulfill(c, "p0", &arg, 1, NULL, 0);
+    CHECK(geas_contract_break(c) == GEAS_OK, "the burst breaks");
+    for (int i = 0; i < NBURST; i++) {
         GeasValue out;
-        CHECK(f[i] && geas_future_wait(f[i], &out) == GEAS_OK, "the drain runs");
-        CHECK(f[i] && geas_future_release(f[i]) == GEAS_OK, "the drain releases");
-        if (!c[i]) continue;
-        (void)geas_contract_break(c[i]);
-        CHECK(geas_contract_free(c[i]) == GEAS_OK, "the drain frees");
+        if (!f[i]) continue;
+        (void)geas_future_wait(f[i], &out);
+        CHECK(geas_future_release(f[i]) == GEAS_OK, "a burst receipt releases");
     }
+    CHECK(geas_contract_free(c) == GEAS_OK, "the burst frees at once");
 }
 
 static void round_once(void) {
@@ -203,11 +209,14 @@ static void round_once(void) {
         GeasStatus b = geas_contract_break(g_track[i].c);
         CHECK(b == GEAS_OK || b == GEAS_ERR_STATE, "the closing break");
     }
-    drain_queue();
     for (int i = 0; i < NINST; i++) {
-        CHECK(geas_contract_free(g_track[i].c) == GEAS_OK, "a broken instance frees");
+        CHECK(free_soon(g_track[i].c) == GEAS_OK, "a broken instance frees");
+        pthread_mutex_lock(&g_track_mu);
+        g_track[i].is_freed = 1;
         CHECK(g_track[i].is_reclaimed, "every instance was reclaimed");
+        pthread_mutex_unlock(&g_track_mu);
     }
+    burst_once();
 }
 
 int main(int argc, char** argv) {
@@ -215,7 +224,7 @@ int main(int argc, char** argv) {
     GeasRuntimeConfig cfg = { .max_threads = NWORKERS };
     if (geas_runtime_init(&cfg, &g_rt) != GEAS_OK) return 2;
     CHECK(geas_register_contract(g_rt, &k_desc) == GEAS_OK, "register");
-    CHECK(geas_register_contract(g_rt, &k_drain_desc) == GEAS_OK, "register the drain");
+    CHECK(geas_register_contract(g_rt, &k_burst_desc) == GEAS_OK, "register the burst");
     CHECK(geas_runtime_set_event_hook(g_rt, on_event, NULL) == GEAS_OK, "hook");
     for (int r = 0; r < rounds; r++) round_once();
     geas_runtime_shutdown(g_rt);

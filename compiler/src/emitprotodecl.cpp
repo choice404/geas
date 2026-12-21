@@ -82,10 +82,13 @@ bool ProtoEmitter::buildFieldLines(const std::vector<FieldSig>& fields, std::int
 // once per file under its own name
 std::string ProtoEmitter::ensureRecord(std::string_view name, std::int64_t lo, std::int64_t hi) {
     const std::string record{name};
+    const IRRecord* sig = lookup_.ir().record(record);
+    if (sig != nullptr) {
+        claimMessage(names_, record, joined("the record ", record), sig->lo, sig->hi, true);
+    }
     if (isSeen(record)) {
         return record;
     }
-    const IRRecord* sig = lookup_.ir().record(record);
     if (sig == nullptr) {
         lookup_.unsupported(lo, hi, joined("an undeclared record on the gRPC surface: ", record));
         return "";
@@ -148,12 +151,13 @@ bool ProtoEmitter::emitArmMessages(const IRSum& sum, std::int64_t lo, std::int64
 // message whose oneof carries one message per arm, the payload messages
 // first, the oneof numbered in the same arm order
 std::string ProtoEmitter::ensureSum(const IRSum& sum, std::int64_t lo, std::int64_t hi) {
-    if (isSeen(sum.name)) {
-        return sum.name;
-    }
     bool isPlain = true;
     for (const IRVariant& variant : sum.variants) {
         isPlain = isPlain && variant.fields.empty();
+    }
+    claimSum(sum, isPlain);
+    if (isSeen(sum.name)) {
+        return sum.name;
     }
     seen_.push_back(sum.name);
     if (isPlain) {
@@ -176,6 +180,35 @@ std::string ProtoEmitter::ensureSum(const IRSum& sum, std::int64_t lo, std::int6
     top("}");
     top("");
     return sum.name;
+}
+
+// Claims a sum's names: its own, a payload message per arm when an arm
+// carries fields, and otherwise an enum value per arm in the .proto's
+// package scope and in Go, beside the two maps protoc-gen-go writes
+void ProtoEmitter::claimSum(const IRSum& sum, bool isPlain) {
+    const std::string origin = joined("the sum ", sum.name);
+    claimMessage(names_, sum.name, origin, sum.lo, sum.hi, true);
+    if (!isPlain) {
+        for (const IRVariant& variant : sum.variants) {
+            claimMessage(names_, joined(sum.name, variant.name),
+                         joined("the arm ", variant.name, " of the sum ", sum.name), sum.lo,
+                         sum.hi, true);
+        }
+        return;
+    }
+    const std::string prefix = screamingSnake(sum.name);
+    const std::string goEnum = goCamelCase(sum.name);
+    for (const IRVariant& variant : sum.variants) {
+        const std::string arm = joined("the arm ", variant.name, " of the sum ", sum.name);
+        const std::string value = joined(prefix, "_", screamingSnake(variant.name));
+        names_.push_back(BridgeName{value, arm, BridgeSpace::Proto, sum.lo, sum.hi, true});
+        names_.push_back(
+            BridgeName{joined(goEnum, "_", value), arm, BridgeSpace::Go, sum.lo, sum.hi, true});
+    }
+    for (const std::string_view map : {"_name", "_value"}) {
+        names_.push_back(
+            BridgeName{joined(goEnum, map), origin, BridgeSpace::Go, sum.lo, sum.hi, true});
+    }
 }
 
 }  // namespace geas

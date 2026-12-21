@@ -1853,6 +1853,23 @@ lifting one is a tail addition the stability promise already leaves room for.
 - A pledge value inside a course lives within one expression and never in a
   course local, since the frame rides the park row and a pledge value has no
   encoding there; a clause takes the value further.
+- A pledge called twice in one `together` outside a branch shares its retry
+  state between the two calls, so while one of them waits out a retry delay
+  the other is refused with `GEAS_ERR_STATE` and the course halts on it; give
+  such a pledge no `retry`, or call it from one `branch`.
+- When a step of a course ends its own instance, by a break or a release
+  made from inside a body that step is running, the course's
+  `COURSE_CANCELLED` event arrives after the instance's `RECLAIMED` or
+  `RELEASED`; in every other ending the course's event comes first.
+- A park taken from inside a course step writes the step it stands in, so the
+  resume runs that step again from its start, at least once like every step.
+- `geas emit-proto` keeps the names its .proto, the Go stubs, and the session
+  wrappers write for itself, such as `SessionEnd`, `SessionEndKind`,
+  `PartialReply`, and `<Contract>Session`, every Go name taken in the
+  GoCamelCase spelling protoc's Go generators use, and refuses a record, a
+  sum, a sum arm, or a pledge whose emitted name lands on one of them or
+  meets another source's name in Go, while `geas check` and `geas build` take
+  the same program.
 - A host call that waits out another thread's event delivery waits on that
   delivery's hook, so a host thread holding a lock its hook takes does not
   make a fulfill, signal, park, break, release, free, or tick, nor wait on a

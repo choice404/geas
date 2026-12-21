@@ -50,22 +50,22 @@ void IRBuilder::buildSource() {
 // Records and schema rows in declaration order, the first of a name
 // winning the way the signature tables keep it
 void IRBuilder::buildRecords() {
-    const auto add = [&](const std::string& name) {
+    const auto add = [&](const std::string& name, std::int64_t lo, std::int64_t hi) {
         const RecordSig* sig = checked_.sigs.record(name);
         if (sig == nullptr || ir_.recordsByName.contains(name)) {
             return;
         }
         ir_.recordsByName.emplace(name, static_cast<std::int32_t>(ir_.records.size()));
-        ir_.records.push_back(IRRecord{name, sig->fields});
+        ir_.records.push_back(IRRecord{name, sig->fields, lo, hi});
     };
     for (const Decl& decl : checked_.program.ast.decls) {
         if (const auto* record = std::get_if<RecordDecl>(&decl)) {
-            add(record->name);
+            add(record->name, record->lo, record->hi);
         }
         const auto* contract = std::get_if<ContractDecl>(&decl);
         for (std::size_t i = 0; contract != nullptr && i < contract->members.size(); ++i) {
             if (const auto* schema = std::get_if<SchemaDecl>(&contract->members[i])) {
-                add(schema->name);
+                add(schema->name, schema->lo, schema->hi);
             }
         }
     }
@@ -79,7 +79,7 @@ void IRBuilder::buildSums() {
         if (sum == nullptr || sumIndices_.contains(sum->name)) {
             continue;
         }
-        IRSum lowered{sum->name, {}};
+        IRSum lowered{sum->name, {}, sum->lo, sum->hi};
         for (const Variant& variant : sum->variants) {
             const VariantSig* payload = checked_.sigs.variant(variant.name);
             const bool isOwned = payload != nullptr && payload->owner == sum->name;

@@ -256,16 +256,16 @@ const Ledger_typesShapeHash uint64 = 0x7285415cb88f7295
 // exactly as long as this handle: Close ends the stream, and the server
 // breaks and drops the instance.
 type Ledger_typesSession struct {
-	Signed *Ledger_typesSigned
+	Signed *LedgerTypesSigned
 	cancel context.CancelFunc
-	stream grpc.ServerStreamingClient[Ledger_typesSessionEvent]
+	stream grpc.ServerStreamingClient[LedgerTypesSessionEvent]
 	watch  sessionWatch
 }
 
 // OpenLedger_typesSession signs the contract and holds the session stream.
 // The signature is read off the stream before this returns, so the caller
 // holds a live, addressable instance or an error, never a maybe.
-func OpenLedger_typesSession(ctx context.Context, c Ledger_typesClient, req *Ledger_typesSignRequest) (
+func OpenLedger_typesSession(ctx context.Context, c LedgerTypesClient, req *LedgerTypesSignRequest) (
 	*Ledger_typesSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -290,7 +290,7 @@ func OpenLedger_typesSession(ctx context.Context, c Ledger_typesClient, req *Led
 // ResumeLedger_typesSession stands a parked instance back up and holds its new
 // session stream, the same handle open answers: the signature is read off
 // the stream before this returns, and Close is once again the ending.
-func ResumeLedger_typesSession(ctx context.Context, c Ledger_typesClient, req *Ledger_typesResumeRequest) (
+func ResumeLedger_typesSession(ctx context.Context, c LedgerTypesClient, req *LedgerTypesResumeRequest) (
 	*Ledger_typesSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -341,7 +341,7 @@ func (s *Ledger_typesSession) End() *SessionEnd {
 // server handed over onto the next one, pinned to Ledger_typesShapeHash. An
 // end that carries no park token comes back as the error, its SessionEnd,
 // and nothing is resumed.
-func FollowLedger_typesSession(ctx context.Context, c Ledger_typesClient, s *Ledger_typesSession) (
+func FollowLedger_typesSession(ctx context.Context, c LedgerTypesClient, s *Ledger_typesSession) (
 	*Ledger_typesSession, error,
 ) {
 	select {
@@ -354,7 +354,7 @@ func FollowLedger_typesSession(ctx context.Context, c Ledger_typesClient, s *Led
 	if end.ParkToken == "" {
 		return nil, *end
 	}
-	return ResumeLedger_typesSession(ctx, c, &Ledger_typesResumeRequest{
+	return ResumeLedger_typesSession(ctx, c, &LedgerTypesResumeRequest{
 		ParkToken:    end.ParkToken,
 		ExpectedHash: Ledger_typesShapeHash,
 	})
@@ -369,16 +369,16 @@ const Ledger_itemShapeHash uint64 = 0xc26ad639d0c216f9
 // exactly as long as this handle: Close ends the stream, and the server
 // breaks and drops the instance.
 type Ledger_itemSession struct {
-	Signed *Ledger_itemSigned
+	Signed *LedgerItemSigned
 	cancel context.CancelFunc
-	stream grpc.ServerStreamingClient[Ledger_itemSessionEvent]
+	stream grpc.ServerStreamingClient[LedgerItemSessionEvent]
 	watch  sessionWatch
 }
 
 // OpenLedger_itemSession signs the contract and holds the session stream.
 // The signature is read off the stream before this returns, so the caller
 // holds a live, addressable instance or an error, never a maybe.
-func OpenLedger_itemSession(ctx context.Context, c Ledger_itemClient, req *Ledger_itemSignRequest) (
+func OpenLedger_itemSession(ctx context.Context, c LedgerItemClient, req *LedgerItemSignRequest) (
 	*Ledger_itemSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -403,7 +403,7 @@ func OpenLedger_itemSession(ctx context.Context, c Ledger_itemClient, req *Ledge
 // ResumeLedger_itemSession stands a parked instance back up and holds its new
 // session stream, the same handle open answers: the signature is read off
 // the stream before this returns, and Close is once again the ending.
-func ResumeLedger_itemSession(ctx context.Context, c Ledger_itemClient, req *Ledger_itemResumeRequest) (
+func ResumeLedger_itemSession(ctx context.Context, c LedgerItemClient, req *LedgerItemResumeRequest) (
 	*Ledger_itemSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -454,7 +454,7 @@ func (s *Ledger_itemSession) End() *SessionEnd {
 // server handed over onto the next one, pinned to Ledger_itemShapeHash. An
 // end that carries no park token comes back as the error, its SessionEnd,
 // and nothing is resumed.
-func FollowLedger_itemSession(ctx context.Context, c Ledger_itemClient, s *Ledger_itemSession) (
+func FollowLedger_itemSession(ctx context.Context, c LedgerItemClient, s *Ledger_itemSession) (
 	*Ledger_itemSession, error,
 ) {
 	select {
@@ -467,7 +467,7 @@ func FollowLedger_itemSession(ctx context.Context, c Ledger_itemClient, s *Ledge
 	if end.ParkToken == "" {
 		return nil, *end
 	}
-	return ResumeLedger_itemSession(ctx, c, &Ledger_itemResumeRequest{
+	return ResumeLedger_itemSession(ctx, c, &LedgerItemResumeRequest{
 		ParkToken:    end.ParkToken,
 		ExpectedHash: Ledger_itemShapeHash,
 	})
@@ -482,16 +482,16 @@ const Ledger_noteShapeHash uint64 = 0x4338830f9c5e104c
 // exactly as long as this handle: Close ends the stream, and the server
 // breaks and drops the instance.
 type Ledger_noteSession struct {
-	Signed *Ledger_noteSigned
+	Signed *LedgerNoteSigned
 	cancel context.CancelFunc
-	stream grpc.ServerStreamingClient[Ledger_noteSessionEvent]
+	stream grpc.ServerStreamingClient[LedgerNoteSessionEvent]
 	watch  sessionWatch
 }
 
 // OpenLedger_noteSession signs the contract and holds the session stream.
 // The signature is read off the stream before this returns, so the caller
 // holds a live, addressable instance or an error, never a maybe.
-func OpenLedger_noteSession(ctx context.Context, c Ledger_noteClient, req *Ledger_noteSignRequest) (
+func OpenLedger_noteSession(ctx context.Context, c LedgerNoteClient, req *LedgerNoteSignRequest) (
 	*Ledger_noteSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -516,7 +516,7 @@ func OpenLedger_noteSession(ctx context.Context, c Ledger_noteClient, req *Ledge
 // ResumeLedger_noteSession stands a parked instance back up and holds its new
 // session stream, the same handle open answers: the signature is read off
 // the stream before this returns, and Close is once again the ending.
-func ResumeLedger_noteSession(ctx context.Context, c Ledger_noteClient, req *Ledger_noteResumeRequest) (
+func ResumeLedger_noteSession(ctx context.Context, c LedgerNoteClient, req *LedgerNoteResumeRequest) (
 	*Ledger_noteSession, error,
 ) {
 	sctx, cancel := context.WithCancel(ctx)
@@ -567,7 +567,7 @@ func (s *Ledger_noteSession) End() *SessionEnd {
 // server handed over onto the next one, pinned to Ledger_noteShapeHash. An
 // end that carries no park token comes back as the error, its SessionEnd,
 // and nothing is resumed.
-func FollowLedger_noteSession(ctx context.Context, c Ledger_noteClient, s *Ledger_noteSession) (
+func FollowLedger_noteSession(ctx context.Context, c LedgerNoteClient, s *Ledger_noteSession) (
 	*Ledger_noteSession, error,
 ) {
 	select {
@@ -580,7 +580,7 @@ func FollowLedger_noteSession(ctx context.Context, c Ledger_noteClient, s *Ledge
 	if end.ParkToken == "" {
 		return nil, *end
 	}
-	return ResumeLedger_noteSession(ctx, c, &Ledger_noteResumeRequest{
+	return ResumeLedger_noteSession(ctx, c, &LedgerNoteResumeRequest{
 		ParkToken:    end.ParkToken,
 		ExpectedHash: Ledger_noteShapeHash,
 	})

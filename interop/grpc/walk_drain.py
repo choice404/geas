@@ -191,12 +191,15 @@ def _calls_answered(w, calls):
 
 def _race(w, name, session, b, c):
     """Waits out the session's stream and resumes its token on B and C at
-    once; exactly one claim wins. Answers (server, session) for the winner."""
+    once; exactly one claim wins. Answers (server, session) for the winner.
+    The session whose pass ran was broken by its own requirements, so its
+    released row reads Broken and it ends broken, handed over all the same."""
     code = session.wait_ended(WAIT_S)
     w.check(session.is_handed_over,
             f"{name} stream ended as a hand over, got {code} {session.details!r}")
-    w.check(session.end is not None and session.end.kind == EndKind.HANDED_OVER,
-            f"{name} ended handed over, got {session.end}")
+    kind = EndKind.BROKEN if name == "pass" else EndKind.HANDED_OVER
+    w.check(session.end is not None and session.end.kind == kind,
+            f"{name} ended {kind.value}, got {session.end}")
     if not session.is_handed_over:
         return None
     stubs = {s: _stub_for(w, name, s) for s in (b, c)}

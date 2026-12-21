@@ -1,0 +1,53 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  sum 0 SessionEndKind
+    tag 0 Quick
+    tag 1 Slow
+  sum 1 Partial
+    tag 0 Reply(text: String)
+    tag 1 Silent
+  globals
+    Pace contract 0 package 0
+    Partial sum 1 package 0
+    PartialResult record 0 package 0
+    Quick variant 0 tag 0 package 0
+    Reply variant 1 tag 0 package 0
+    SessionEndKind sum 0 package 0
+    Silent variant 1 tag 1 package 0
+    Slow variant 0 tag 1 package 0
+  contract Pace version 1 package 0
+    shape hash 0x2cef6473c20b4f07
+    shape contract Pace;vow owner:S;pledge pick:(NSessionEndKind)->R(I,NPartial);type Partial=Reply(text:S)|Silent;type SessionEndKind=Quick|Slow;
+    layout Partial =Reply(text:S)|Silent
+    layout SessionEndKind =Quick|Slow
+    vow 0 owner: String
+    pledge row 0 pick(kind: SessionEndKind) -> Result<Int, Partial> loose
+      mangled __geas_ash_4Pace_4pick_ca1e8d545a04529d_v1
+      signature (NSessionEndKind)->R(I,NPartial) hash 0xca1e8d545a04529d
+      lowered
+        param %0 kind
+        return
+          box result tag 0 : Result<Int, Partial>
+            int 1 : Int
+    members
+      owner vow 0 loose
+      pick pledge 0 loose
+    requirements default
+      atom 0 pick fulfilled sub -1 row 0
+      atom 1 pick broken sub -1 row 0
+      fulfill atom 0
+      partial
+      break atom 1
+    types
+      node 0 GEAS_TY_STRING []
+      node 1 GEAS_TY_SUM SessionEndKind []
+        variant Quick []
+        variant Slow []
+      node 2 GEAS_TY_RESULT [3, 4]
+      node 3 GEAS_TY_INT []
+      node 4 GEAS_TY_SUM Partial []
+        variant Reply [0]
+        variant Silent []
+      item [1] -> 2
+      vows [0]
+      course slots []

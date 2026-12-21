@@ -161,6 +161,7 @@ std::string ProtoEmitter::ensureReturn(const IRPledge& pledge, TyId ret) {
     const TyNode node = lookup_.types().node(ret);
     if (node.kind == TyKind::Bytes) {
         const std::string name = returnName(ret);
+        claimMessage(names_, name, "the Bytes return message", pledge.lo, pledge.hi, false);
         if (!isSeen(name)) {
             seen_.push_back(name);
             top("message BytesValue { bytes value = 1; }");
@@ -215,6 +216,10 @@ std::string ProtoEmitter::ensureResult(TyId ret, std::int64_t lo, std::int64_t h
     const std::string ok = ensureType(node.args[0], lo, hi);
     const std::string err = ensureType(node.args[1], lo, hi);
     const std::string name = returnName(ret);
+    if (!ok.empty() && !err.empty() && !name.empty()) {
+        claimMessage(names_, name, joined("the result message for ", lookup_.types().render(ret)),
+                     lo, hi, false);
+    }
     if (ok.empty() || err.empty() || name.empty() || isSeen(name)) {
         return ok.empty() || err.empty() ? std::string{} : name;
     }

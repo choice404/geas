@@ -18,9 +18,10 @@ namespace geas::rt {
 struct Course;
 
 // One lane of a fork. The node rides the pool queue the way a together call
-// does and carries no hold. frame is the lane's own, its slots the course's,
-// and fn, firstStep, and lastStep the lane as the poll named it; a lane a
-// park row brought back has no fn until the course polls the fork again.
+// does, holding its instance's memory and no receipt. frame is the lane's
+// own, its slots the course's, and fn, firstStep, and lastStep the lane as
+// the poll named it; a lane a park row brought back has no fn until the
+// course polls the fork again.
 // state is a GeasCourseLaneState, isQueued says the node is on the pool or
 // on a worker, and canRelease that the call the lane is making runs its
 // body with the instance lock released. hasWaitAnswer says the lane's last

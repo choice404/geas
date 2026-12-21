@@ -1,0 +1,4 @@
+exit 1
+compiler/tests/codegen/src/bridge_names_record.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A record named SessionEnd on the gRPC surface. The Go session wrapper
+  ^
