@@ -58,7 +58,7 @@ The course outline is the lowered course, one row per step in the numbering the 
 - `sleep`, the duration
 - `select`, every arm, `await SIGNAL` or `timeout DURATION`
 - `together`, every call the group runs at once
-- `fork`, a `together` that holds `branch` lanes, its calls listed as steps of their own under the lane that runs them
+- `fork`, a `together` that holds `branch` lanes, its calls, awaits, selects, and sleeps listed as steps of their own under the lane that runs them
 
 and the line it sits on. From `skeleton/order_course.geas`:
 

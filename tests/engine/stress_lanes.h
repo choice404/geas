@@ -24,11 +24,13 @@ void sl_fail(const char* what, const char* file, int line);
 uint32_t sl_fork(void* ctx, GeasCourseFrame* f);
 
 /* Every lane of c's fork read and held to the lane states, the steps its
- * lane owns, and a status only on a stopped lane */
+ * lane owns, a status only on a stopped lane, and a waiting lane only at a
+ * wait of its own */
 void sl_read_lanes(GeasContract* c);
 
-/* Once the pool drained: no lane is inside its function anywhere, and an
- * instance never claimed has no lane left idle or entered */
+/* Once the pool drained: no lane is inside its function anywhere, an
+ * instance never claimed has no lane left idle or entered, and the closing
+ * break left no lane waiting */
 void sl_check_settled(GeasContract* c, int is_claimed);
 
 /* What the lanes did, for the gate's last line */

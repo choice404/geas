@@ -1,0 +1,30 @@
+// Lanes of a together that wait: an await whose binding stays in its lane,
+// a select whose arm names stay in their arms, and a sleep between calls
+contract Waits {
+    pledge reserve(n: Int) -> Result<Int, Int>
+    pledge confirm(n: Int) -> Result<Int, Int>
+    pledge notify(n: Int) -> Option<Int>
+    signal approved(amount: Int)
+    signal cancelled()
+
+    course {
+        let order = 7
+        together {
+            branch {
+                let grant = await approved
+                confirm(grant + order)?
+            }
+            let outcome = branch {
+                let held = reserve(order)?
+                sleep 1s
+                select {
+                    await approved as extra -> held + extra
+                    await cancelled -> 0
+                    timeout 30s -> held
+                }
+            }
+            notify(order)?
+        }
+        notify(outcome)?
+    }
+}

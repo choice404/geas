@@ -23,7 +23,8 @@
  * seeded course contracts and amended rows the same two ways, cross_walks.c,
  * and the fork runs park a course with its fork in flight, take it back,
  * and hold malformed version 6 rows to the same refusals, cross_fork.c and
- * cross_forkrow.c.
+ * cross_forkrow.c, and the same for a fork whose lanes rest at their
+ * waits, cross_forkwait.c.
  *
  *   cross_flow park STORE CASES SEED
  *   cross_flow resume STORE CASES SEED
@@ -31,6 +32,7 @@
  *   cross_flow course-park STORE
  *   cross_flow course-take STORE
  *   cross_flow fork-park|fork-take|fork-rows STORE
+ *   cross_flow wait-park|wait-take|wait-rows STORE
  *   cross_flow courses-park|courses-resume|amend-park|amend-resume STORE CASES SEED */
 #include "cross.h"
 #include "cross_flow.h"
@@ -177,6 +179,7 @@ static int usage(void) {
                     "       cross_flow course-park STORE\n"
                     "       cross_flow course-take STORE\n"
                     "       cross_flow fork-park|fork-take|fork-rows STORE\n"
+                    "       cross_flow wait-park|wait-take|wait-rows STORE\n"
                     "       cross_flow courses-park|courses-resume STORE CASES SEED\n"
                     "       cross_flow amend-park|amend-resume STORE CASES SEED\n");
     return 2;
@@ -194,6 +197,9 @@ int main(int argc, char** argv) {
     if (strcmp(mode, "fork-park") == 0) return cross_fork_park(argv[2]);
     if (strcmp(mode, "fork-take") == 0) return cross_fork_take(argv[2]);
     if (strcmp(mode, "fork-rows") == 0) return cross_fork_rows(argv[2]);
+    if (strcmp(mode, "wait-park") == 0) return cross_wait_park(argv[2]);
+    if (strcmp(mode, "wait-take") == 0) return cross_wait_take(argv[2]);
+    if (strcmp(mode, "wait-rows") == 0) return cross_wait_rows(argv[2]);
     if (argc < 5) return usage();
     if (strcmp(mode, "older") == 0) return cross_downgrade(argv[2], argv[3], atoi(argv[4]));
     uint32_t cases = (uint32_t)strtoul(argv[3], NULL, 10);

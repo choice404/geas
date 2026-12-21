@@ -1,12 +1,14 @@
 // The fork section of a park row, the C runtime's courselanerow.c. A flow
 // blob of version 6 carries it after the together section: the fork's step
-// and each lane's state, step, and status, and two wait fields per lane that
-// are zero for every lane, since a lane never waits. Both readers of the
-// blob take it here, the plain resume in flowread.cpp and the amended one in
-// amendrow.cpp, so the two hold a row to the same rules: a fork stands at
-// the frame's own step, beside no together, every lane in one of its
-// states, and a status only on a lane that stopped. Integers are little
-// endian at fixed widths. No lock, the instance is not published yet
+// and each lane's state, step, status, and the two wait fields of its own
+// frame. Both readers of the blob take it here, the plain resume in
+// flowread.cpp and the amended one in amendrow.cpp, so the two hold a row
+// to the same rules: a fork stands at the frame's own step, beside no
+// together, every lane in one of its states, a status only on a lane that
+// stopped, and wait fields only on a lane that rests at a wait or owes its
+// run from inside one, naming that lane's own step; a waiting lane always
+// names it. Integers are little endian at fixed widths. No lock, the
+// instance is not published yet
 #include "courselane.hpp"
 
 #include <cstring>
@@ -32,18 +34,34 @@ uint64_t readU64(const uint8_t* at) {
     return v;
 }
 
+// Whether a lane in this state may carry wait fields: one resting at a
+// wait, or one entered again at its step that stood inside one
+bool mayHoldWait(uint32_t state) {
+    return state == GEAS_LANE_WAITING || state == GEAS_LANE_ENTERED ||
+           state == GEAS_LANE_CANCELLED;
+}
+
+// The wait fields held to the lane: a deadline needs its step, the step is
+// the lane's own, and a waiting lane always names it
+Status waitCheck(const LaneRow& lane) {
+    if (lane.waitDueMs != 0 && lane.waitStep == 0) return Status::Type;
+    if (lane.state == GEAS_LANE_WAITING && lane.waitStep == 0) return Status::Type;
+    if (lane.waitStep == 0) return Status::Ok;
+    if (!mayHoldWait(lane.state) || lane.waitStep != lane.step) return Status::Type;
+    return Status::Ok;
+}
+
 // One lane's bytes, held to the lane states
 Status laneRead(const uint8_t* at, LaneRow& lane) {
     lane.state = at[0];
     lane.step = readU32(at + 1);
     lane.status = readU32(at + 5);
-    uint64_t waitDue = readU64(at + 9);
-    uint32_t waitStep = readU32(at + 17);
-    if (lane.state > GEAS_LANE_CANCELLED) return Status::Type;
+    lane.waitDueMs = static_cast<int64_t>(readU64(at + 9));
+    lane.waitStep = readU32(at + 17);
+    if (lane.state > GEAS_LANE_WAITING) return Status::Type;
     bool hasStatus = lane.status != GEAS_OK;
     if (hasStatus != (lane.state == GEAS_LANE_STOPPED)) return Status::Type;
-    if (waitDue != 0 || waitStep != 0) return Status::Type;
-    return Status::Ok;
+    return waitCheck(lane);
 }
 
 }  // namespace

@@ -25,7 +25,8 @@
 // geas_course_wait, read the published block under the course's own leaf
 // mutex. Files: course.cpp the run and the hooks, courseops.cpp the waits,
 // coursehost.cpp the host surface and the checkpoint, coursejoin.cpp the
-// together, courselane.cpp the lanes of a fork
+// together, courselane.cpp the lanes of a fork, courselanewait.cpp the
+// lanes that wait
 #pragma once
 
 #include <geas/geas.h>
@@ -92,10 +93,11 @@ struct JoinCall {
 // The fork in flight, at most one, the lanes of a together with branches:
 // fork holds its forkN lanes for the step forkStep. forkInflight counts
 // lanes on the pool or on a worker and forkRunning the lanes inside their
-// function, a lane whose body runs with the lock released among them.
-// isForkRestored marks lanes a park row brought back, whose functions the
-// next poll supplies. The fork is written under the instance lock and mu
-// both, so geas_course_lane_info reads it under mu alone.
+// function, a lane whose body runs with the lock released among them; a
+// waiting lane is in neither count. isForkRestored marks lanes a park row
+// brought back, whose functions the next poll supplies. The fork is written
+// under the instance lock and mu both, so geas_course_lane_info reads it
+// under mu alone.
 //
 // pub is what the readers see, under mu, a leaf: the state, the step, the
 // status, and the deadline. settling counts runs whose events are still

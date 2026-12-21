@@ -2,7 +2,8 @@
 // an await of a signal, a sleep, a select over signals and timeouts, and the
 // clock, in the order of checks of the C runtime's course.c. Every one runs
 // under the run's single instance hold and answers GEAS_ERR_STATE to any
-// caller that is not the course's own function on the thread running it
+// caller that is not the course's own function on the thread running it or
+// a lane of its fork on the lane's own frame
 #include "courseops.hpp"
 
 #include <cstring>
@@ -127,33 +128,27 @@ int64_t readyArm(GeasContract* c, const GeasCourseArm* arms, size_t narms,
     return -1;
 }
 
-}  // namespace
-
-// A step the break cut off, before its body or during its retry wait,
-// cancels the course
-Status courseCall(GeasContract* c, GeasCourseFrame* f, uint32_t pledge, const GeasValue* args,
-                  size_t nargs, GeasValue* out) {
+// A wait's caller is the course function or a lane, each on its own frame
+Status waitBegin(GeasContract* c, GeasCourseFrame* f) {
     if (!courseOf(c, f)) return Status::State;
-    laneBeforeCall(c, pledge);
-    Status st = courseOpBegin(c);
-    if (st != Status::Ok) return st;
-    st = courseFulfill(c, pledge, args, nargs, out);
-    if (st != Status::Ok && courseCut(c)) c->course->isRefused = 1;
+    return courseOpBegin(c);
+}
+
+// A lane notes a wait that answered GEAS_COURSE_WAIT, the answer its
+// SUSPENDED must follow
+Status waitEnd(GeasContract* c, GeasCourseFrame* f, Status st, const uint32_t* ready) {
+    laneNoteWait(c, f, st == Status::Ok && *ready == GEAS_COURSE_WAIT);
     return st;
 }
 
 // A lapsed signal never arrives: an await with no deadline of its own has
 // nothing left to wait for
-Status courseAwait(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool hasWithin,
-                   int64_t withinMs, uint32_t* ready, GeasValue* out) {
-    *ready = GEAS_COURSE_WAIT;
-    if (!courseMainOf(c, f)) return Status::State;
-    Status st = courseOpBegin(c);
-    if (st != Status::Ok) return st;
+Status awaitPoll(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool hasWithin,
+                 int64_t withinMs, uint32_t* ready, GeasValue* out) {
     if (!isSignalIndex(c, signal)) return Status::Type;
     uint8_t latch = c->pledgeState[signal];
     if (latch == PledgeFulfilled) {
-        st = payloadReady(c, signal);
+        Status st = payloadReady(c, signal);
         if (st != Status::Ok) return st;
         if (hasWithin) st = someOf(c, signal, out);
         else *out = c->flow.pledgeOk[signal];
@@ -169,25 +164,11 @@ Status courseAwait(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool ha
     return Status::Ok;
 }
 
-Status courseSleep(GeasContract* c, GeasCourseFrame* f, int64_t durationMs, uint32_t* ready) {
-    *ready = GEAS_COURSE_WAIT;
-    if (!courseMainOf(c, f)) return Status::State;
-    Status st = courseOpBegin(c);
-    if (st != Status::Ok) return st;
-    int64_t due = waitDue(c, f, durationMs);
-    if (runtimeNow(*c->rt) >= due) waitDone(f, ready);
-    return Status::Ok;
-}
-
 // Every arm awaiting a signal that lapsed, with no timeout among them,
 // answers GEAS_ERR_STATE
-Status courseSelect(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* arms, size_t narms,
-                    uint32_t* ready, uint32_t* chosen, GeasValue* payload) {
-    *ready = GEAS_COURSE_WAIT;
-    if (!courseMainOf(c, f)) return Status::State;
-    Status st = courseOpBegin(c);
-    if (st != Status::Ok) return st;
-    st = checkArms(c, arms, narms);
+Status selectPoll(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* arms, size_t narms,
+                  uint32_t* ready, uint32_t* chosen, GeasValue* payload) {
+    Status st = checkArms(c, arms, narms);
     if (st != Status::Ok) return st;
     int64_t shortest = shortestTimeout(arms, narms);
     SelectClock clock = selectClock(c, f, shortest);
@@ -204,6 +185,46 @@ Status courseSelect(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* ar
     *chosen = static_cast<uint32_t>(found);
     waitDone(f, ready);
     return Status::Ok;
+}
+
+}  // namespace
+
+// A step the break cut off, before its body or during its retry wait,
+// cancels the course
+Status courseCall(GeasContract* c, GeasCourseFrame* f, uint32_t pledge, const GeasValue* args,
+                  size_t nargs, GeasValue* out) {
+    if (!courseOf(c, f)) return Status::State;
+    laneBeforeCall(c, pledge);
+    Status st = courseOpBegin(c);
+    if (st != Status::Ok) return st;
+    st = courseFulfill(c, pledge, args, nargs, out);
+    if (st != Status::Ok && courseCut(c)) c->course->isRefused = 1;
+    return st;
+}
+
+Status courseAwait(GeasContract* c, GeasCourseFrame* f, uint32_t signal, bool hasWithin,
+                   int64_t withinMs, uint32_t* ready, GeasValue* out) {
+    *ready = GEAS_COURSE_WAIT;
+    Status st = waitBegin(c, f);
+    if (st == Status::Ok) st = awaitPoll(c, f, signal, hasWithin, withinMs, ready, out);
+    return waitEnd(c, f, st, ready);
+}
+
+Status courseSleep(GeasContract* c, GeasCourseFrame* f, int64_t durationMs, uint32_t* ready) {
+    *ready = GEAS_COURSE_WAIT;
+    Status st = waitBegin(c, f);
+    if (st != Status::Ok) return waitEnd(c, f, st, ready);
+    int64_t due = waitDue(c, f, durationMs);
+    if (runtimeNow(*c->rt) >= due) waitDone(f, ready);
+    return waitEnd(c, f, st, ready);
+}
+
+Status courseSelect(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* arms, size_t narms,
+                    uint32_t* ready, uint32_t* chosen, GeasValue* payload) {
+    *ready = GEAS_COURSE_WAIT;
+    Status st = waitBegin(c, f);
+    if (st == Status::Ok) st = selectPoll(c, f, arms, narms, ready, chosen, payload);
+    return waitEnd(c, f, st, ready);
 }
 
 int64_t courseNow(GeasContract* c) {

@@ -1,0 +1,14 @@
+contract Flow {
+    pledge first(value: Int) -> Option<Int>
+    pledge second(value: Int) -> Option<Int>
+    signal ready(value: Int)
+    course {
+        await ready
+        together {
+            branch {
+                first(1)?
+            }
+            second(2)?
+        }
+    }
+}

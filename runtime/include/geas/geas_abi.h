@@ -419,10 +419,12 @@ typedef struct GeasCourseCall {
  * function over a frame of its own whose slots are the course's, entered at
  * step 0 the first time the way a course is, and the first and last step
  * numbers its checkpoints record, 0 and 0 for a lane with none. A lane
- * function runs to its end without suspending and answers DONE at its end,
- * FIRED when a ? on Err or None ended it, or STOPPED with the frame's status
- * when an operation failed; any other answer stops the lane on
- * GEAS_ERR_TYPE. 16 bytes on LP64. */
+ * function answers DONE at its end, FIRED when a ? on Err or None ended it,
+ * STOPPED with the frame's status when an operation failed, or SUSPENDED
+ * right after an await, sleep, or select on its own frame answered
+ * GEAS_COURSE_WAIT, at a step inside its own first and last; the lane then
+ * waits off the pool and is entered again at that step when it can move.
+ * Any other answer stops the lane on GEAS_ERR_TYPE. 16 bytes on LP64. */
 typedef struct GeasCourseLane {
     GeasCourseFn fn;
     uint32_t     first_step;

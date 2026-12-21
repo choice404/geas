@@ -1,0 +1,28 @@
+// A branch sleeps between its calls, inside a loop too, while the other
+// branches of the together run on
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    signal ready(n: Int)
+    course {
+        let pause = 2s
+        together {
+            branch {
+                value(1)?
+                sleep 1s
+            }
+            let count = branch {
+                let mut tries = 0
+                while tries < 3 {
+                    sleep pause
+                    tries = tries + 1
+                }
+                for step in [1, 2] {
+                    sleep 500ms
+                }
+                other(tries)?
+            }
+        }
+        value(count)?
+    }
+}

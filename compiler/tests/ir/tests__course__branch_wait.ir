@@ -1,0 +1,276 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0x9275c187a2cdf67b
+    shape contract Flow;pledge first:(I)->O(I);pledge second:(I)->O(I);pledge third:(I)->O(I);signal ready:(I)->V;signal stop:()->V;course;
+    course hash 0x4d5bbd8287b5989d
+    pledge row 0 first(value: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5first_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 1 second(value: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_6second_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 2 third(value: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5third_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    signal row 3 ready(value: Int) -> Unit loose
+    signal row 4 stop() -> Unit loose
+    members
+      first pledge 0 loose
+      ready signal 0 loose
+      second pledge 1 loose
+      stop signal 1 loose
+      third pledge 2 loose
+    requirements default
+      atom 0 first fulfilled sub -1 row 0
+      atom 1 second fulfilled sub -1 row 1
+      atom 2 third fulfilled sub -1 row 2
+      atom 3 ready fulfilled sub -1 row 3
+      atom 4 stop fulfilled sub -1 row 4
+      atom 5 first broken sub -1 row 0
+      atom 6 second broken sub -1 row 1
+      atom 7 third broken sub -1 row 2
+      atom 8 ready broken sub -1 row 3
+      atom 9 stop broken sub -1 row 4
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and
+      partial
+      break atom 5 atom 6 and atom 7 and atom 8 and atom 9 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_OPTION [0]
+      node 2 GEAS_TY_UNIT []
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> none
+      item [] -> none
+      vows []
+      course slots [0, 0, 0, 1, 0, 0, 2, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1]
+    course 200 677
+    Course "Flow" {
+        hash: 0x4d5bbd8287b5989d,
+        entry: 0,
+        slots: [
+            Slot(0) "$hidden0": Int (temporary),
+            Slot(1) "n": Int (local),
+            Slot(2) "$hidden2": Int (temporary),
+            Slot(3) "$hidden3": Option<Int> (temporary),
+            Slot(4) "$hidden4": Int (choice),
+            Slot(5) "$hidden5": Int (payload),
+            Slot(6) "$hidden6": Unit (payload),
+            Slot(7) "$hidden7": Int (temporary),
+            Slot(8) "v": Int (local),
+            Slot(9) "chosen": Int (local),
+            Slot(10) "$hidden10": Int (temporary),
+            Slot(11) "$hidden11": Option<Int> (temporary),
+            Slot(12) "$hidden12": Int (temporary),
+            Slot(13) "$hidden13": Option<Int> (temporary),
+            Slot(14) "picked": Int (local),
+            Slot(15) "$hidden15": Int (temporary),
+            Slot(16) "$hidden16": Option<Int> (temporary),
+        ],
+        steps: [
+            Step 1 fork {
+                arguments: [],
+                result: None,
+                question: false,
+                Lane(0),
+                Lane(1),
+                Lane(2),
+            },
+            Step 2 await {
+                signal: 3,
+                arguments: [],
+                result: Slot(0),
+                question: false,
+                within: None,
+            },
+            Step 3 call {
+                pledge: 0,
+                arguments: [Slot(2)],
+                result: Slot(3),
+                question: true,
+            },
+            Step 4 sleep {
+                arguments: [Duration(2000)],
+                result: None,
+                question: false,
+            },
+            Step 5 select {
+                arguments: [],
+                result: Slot(4),
+                question: false,
+                Await(signal: 3, payload: Slot(5)),
+                Await(signal: 4, payload: Slot(6)),
+                Timeout(5000),
+            },
+            Step 6 call {
+                pledge: 1,
+                arguments: [Slot(10)],
+                result: Slot(11),
+                question: true,
+            },
+            Step 7 call {
+                pledge: 2,
+                arguments: [Int(1)],
+                result: Slot(13),
+                question: true,
+            },
+            Step 8 sleep {
+                arguments: [Duration(1000)],
+                result: None,
+                question: false,
+            },
+            Step 9 call {
+                pledge: 0,
+                arguments: [Slot(15)],
+                result: Slot(16),
+                question: true,
+            },
+        ],
+        statements: [
+            Resume 1,
+            Store Slot(14) = Slot(12),
+            Resume 8,
+            Store Slot(15) = Slot(14),
+            Resume 9,
+            Evaluate Question(Slot(16)),
+            Return,
+        ],
+        lanes: [
+            Lane 0 {
+                steps: 2..4,
+                value: None,
+                statements: [
+                    Resume 2,
+                    Store Slot(1) = Slot(0),
+                    Store Slot(2) = Slot(1),
+                    Resume 3,
+                    Evaluate Question(Slot(3)),
+                    Resume 4,
+                    Return,
+                ],
+            },
+            Lane 1 {
+                steps: 5..6,
+                value: Slot(12),
+                statements: [
+                    Resume 5,
+                    Select 5 {
+                        Arm 0 v -> Label(1) [v -> Slot(8)],
+                        Arm 1 _ -> Label(2) [],
+                        Arm 2 _ -> Label(3) [],
+                    },
+                    Label(1):
+                    Store Slot(7) = Slot(8),
+                    Jump Label(0),
+                    Label(2):
+                    Store Slot(7) = Int(0),
+                    Jump Label(0),
+                    Label(3):
+                    Store Slot(7) = Int(1),
+                    Jump Label(0),
+                    Label(0):
+                    Store Slot(9) = Slot(7),
+                    Store Slot(10) = Slot(9),
+                    Resume 6,
+                    Store Slot(12) = Question(Slot(11)),
+                    Return,
+                ],
+            },
+            Lane 2 {
+                steps: 7..7,
+                value: None,
+                statements: [
+                    Resume 7,
+                    Evaluate Question(Slot(13)),
+                    Return,
+                ],
+            },
+        ],
+    },
+    lowered ops
+      step 1 fork
+        lane 0
+        lane 1
+        lane 2
+      store s14
+        slot 12 : Int
+      step 8 sleep
+        int 1000 : Duration
+      store s15
+        slot 14 : Int
+      step 9 call first into s16
+        call row 0 into s16
+          slot 15 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 16 : Option<Int>
+      return
+    lane 0 steps 2..4
+      step 2 await ready into s0
+      store s1
+        slot 0 : Int
+      store s2
+        slot 1 : Int
+      step 3 call first into s3
+        call row 0 into s3
+          slot 2 : Int
+      eval
+        propagate fail tag 0 ends lane : Int
+          slot 3 : Option<Int>
+      step 4 sleep
+        int 2000 : Duration
+      return
+    lane 1 steps 5..6
+      step 5 select into s4
+        arm signal 3 payload s5
+        arm signal 4 payload s6
+        arm timeout 5000ms
+      dispatch select on s4
+        payload
+          slot 5 : Int
+        arm to L1
+          always as %0
+          store s8
+            local %0 : Int
+        arm to L2
+        arm to L3
+      label L1
+      store s7
+        slot 8 : Int
+      jump L0
+      label L2
+      store s7
+        int 0 : Int
+      jump L0
+      label L3
+      store s7
+        int 1 : Int
+      jump L0
+      label L0
+      store s9
+        slot 7 : Int
+      store s10
+        slot 9 : Int
+      step 6 call second into s11
+        call row 1 into s11
+          slot 10 : Int
+      store s12
+        propagate fail tag 0 ends lane : Int
+          slot 11 : Option<Int>
+      return
+    lane 2 steps 7..7
+      step 7 call third into s13
+        call row 2 into s13
+          int 1 : Int
+      eval
+        propagate fail tag 0 ends lane : Int
+          slot 13 : Option<Int>
+      return

@@ -1,0 +1,40 @@
+// Waits inside the branches of a together: an await, a select with a
+// timeout arm, a sleep in a loop, and a branch that waits on one line
+contract Fulfil {
+    pledge reserve(n: Int) -> Result<Int, String>
+    pledge confirm(n: Int) -> Result<Int, String>
+    pledge notify(n: Int) -> Result<Unit, String>
+    signal approved(n: Int)
+    signal cancelled()
+
+    course {
+        let order = 7
+        together {
+            branch {
+                // Wait for the approval first
+                let grant = await approved
+                confirm(grant + order)?
+            }
+            let outcome = branch {
+                select {
+                    await approved as n -> n
+                    await cancelled -> 0
+                    timeout 30s -> {
+                        let fallback = order
+                        fallback * 2
+                    }
+                }
+            }
+            branch {
+                let mut tries = 0
+                while tries < 3 {
+                    sleep 1s
+                    tries = tries + 1
+                }
+            }
+            branch { sleep 5s }
+            notify(order)?
+        }
+        reserve(outcome)?
+    }
+}

@@ -1,7 +1,8 @@
 /* test_course_lanes_edge.c: the edges of a fork, over handwritten course
  * and lane functions in the shape the compiler emits. The gate covers a
- * transactional pledge in a lane, the operations a lane is refused and the
- * malformed forks a course is, the answers a lane function must not give, an
+ * transactional pledge in a lane, the operations a lane may and may not
+ * make, the malformed forks a course is, the answers a lane function must
+ * not give, an
  * allocation that fails, and many forks at once on many workers, checking
  * only what must hold whatever the interleaving. Calloc is wrapped so a
  * course function can make the fork's allocation fail on its own thread */
@@ -259,8 +260,11 @@ static void test_misuse(void) {
     if (!rt) return;
     GeasCourseInfo info = run_misuse(rt, "Misuse", lane_misuse);
     CHECK(info.state == GEAS_COURSE_FINISHED, "a lane that keeps to its operations finishes");
-    for (int i = 0; i < 5; i++)
-        CHECK(atomic_load(&g_misuse[i]) == GEAS_ERR_STATE, "a lane's wait, together, or fork is refused");
+    CHECK(atomic_load(&g_misuse[0]) == GEAS_ERR_TYPE, "a lane's await names a signal");
+    CHECK(atomic_load(&g_misuse[1]) == GEAS_OK, "a lane sleeps on its own frame");
+    CHECK(atomic_load(&g_misuse[2]) == GEAS_OK, "a lane selects on its own frame");
+    for (int i = 3; i < 5; i++)
+        CHECK(atomic_load(&g_misuse[i]) == GEAS_ERR_STATE, "a lane's together or fork is refused");
     CHECK(atomic_load(&g_misuse[5]) == GEAS_OK, "a lane's checkpoint is its own");
     CHECK(atomic_load(&g_misuse[6]) == 1, "every malformed fork is GEAS_ERR_TYPE");
 

@@ -16,8 +16,16 @@
 // course function is. Around each pledge body the lock is given up through
 // the same release and retake a together call uses, so the bodies of
 // different lanes run at once; a pledge of a transactional subcontract keeps
-// the lock across its body. A lane runs to its end without suspending, and
-// every step it finishes is a checkpoint of its own.
+// the lock across its body. Every step a lane finishes is a checkpoint of
+// its own, so a park row carries each lane's step beside the fork's.
+//
+// Waiting. A lane awaits, sleeps, and selects on its own frame the way the
+// course does on its own, and when the wait answers it has to wait the lane
+// function answers SUSPENDED and the lane rests WAITING off the pool, its
+// deadline in its own frame. courselanewait.cpp puts it back on the pool
+// when a signal lands or lapses, when a tick finds its deadline due, and
+// ends it cancelled when the cut comes. The course stays suspended at the
+// fork until no lane is out and none waits, and only then is entered again.
 //
 // The cut. A break, a release, or the contract leaving the live states cuts
 // every lane: a lane meets it at its next operation, a queued lane checks it
@@ -31,7 +39,9 @@
 //
 // Locks. Everything here is under the instance lock except the bodies. The
 // fork array and its published lane views are written under the course's
-// mu as well, so geas_course_lane_info reads them under mu alone
+// mu as well, so geas_course_lane_info reads them under mu alone, and each
+// publication carries the nearest deadline of the waiting lanes to the
+// course's own published block
 #include "courselane.hpp"
 
 #include <cstdlib>
@@ -104,11 +114,13 @@ bool laneRetake(GeasContract* c) {
 // ---- publication ----
 
 void lanePublish(Course* k, Lane* lane) {
+    int64_t due = coursePubDue(k);
     Guard guard(k->mu);
     lane->pub.state = lane->state;
     lane->pub.step = lane->frame.step;
     bool isStopped = lane->state == GEAS_LANE_STOPPED;
     lane->pub.status = isStopped ? lane->frame.status : static_cast<uint32_t>(GEAS_OK);
+    k->pub.wait_due_ms = due;
 }
 
 namespace {
@@ -122,11 +134,16 @@ void forkSet(Course* k, Lane* lanes, uint32_t step, uint32_t n) {
 }
 
 // A lane with a step and nothing else, as the fork opens it or a row
-// brings it back
-void laneInit(Lane& lane, uint32_t state, uint32_t step, uint32_t status) {
+// brings it back, its wait fields as the row carries them
+void laneInit(Lane& lane, const LaneRow& row) {
+    uint32_t state = row.state;
+    uint32_t step = row.step;
+    uint32_t status = row.status;
     lane.state = state;
     lane.frame.step = step;
     lane.frame.status = status;
+    lane.frame.wait_due_ms = row.waitDueMs;
+    lane.frame.wait_step = row.waitStep;
     lane.pub.size = sizeof(GeasCourseLaneInfo);
     lane.pub.state = state;
     lane.pub.step = step;
@@ -155,10 +172,7 @@ Status forkRestore(Course* k, const ForkRow& row) {
     if (row.n == 0) return Status::Ok;
     Lane* lanes = allocZeroedArray<Lane>(row.n);
     if (!lanes) return Status::OOM;
-    for (uint32_t i = 0; i < row.n; i++) {
-        const LaneRow& from = row.lanes[i];
-        laneInit(lanes[i], from.state, from.step, from.status);
-    }
+    for (uint32_t i = 0; i < row.n; i++) laneInit(lanes[i], row.lanes[i]);
     forkSet(k, lanes, row.step, row.n);
     k->isForkRestored = 1;
     return Status::Ok;
@@ -177,10 +191,10 @@ Status checkLanes(const GeasCourseLane* lanes, size_t nlanes) {
 }
 
 // Whether a lane still has to run: never entered, cut off before its end,
-// or brought back by a row in the middle
+// brought back by a row in the middle, or resting at a wait
 bool laneOwed(const Lane& lane) {
     return lane.state == GEAS_LANE_IDLE || lane.state == GEAS_LANE_ENTERED ||
-           lane.state == GEAS_LANE_CANCELLED;
+           lane.state == GEAS_LANE_CANCELLED || lane.state == GEAS_LANE_WAITING;
 }
 
 // Whether the fork in flight is the one polled now: same step, same lanes
@@ -218,38 +232,38 @@ Status forkAdopt(Course* k, const GeasCourseLane* lanes, size_t n) {
 Status forkNew(Course* k, uint32_t step, const GeasCourseLane* lanes, size_t n) {
     Lane* fork = allocZeroedArray<Lane>(n);
     if (!fork) return Status::OOM;
+    const LaneRow idle{};
     for (size_t i = 0; i < n; i++) {
         fork[i].fn = lanes[i].fn;
         fork[i].firstStep = lanes[i].first_step;
         fork[i].lastStep = lanes[i].last_step;
-        laneInit(fork[i], GEAS_LANE_IDLE, 0, GEAS_OK);
+        laneInit(fork[i], idle);
     }
     forkSet(k, fork, step, static_cast<uint32_t>(n));
     return Status::Ok;
 }
 
-void laneLaunch(GeasContract* c, Lane& lane) {
+// Every owed lane not on the pool goes on it. A waiting lane goes only
+// when the fork was just taken back from a row, which re-arms its wait; in
+// flight a waiting lane moves on its wake alone
+void forkLaunch(GeasContract* c, bool isRearm) {
     Course* k = c->course;
-    lane.node.c = c;
-    lane.node.courseNode = CourseNodeLane;
-    lane.frame.slots = k->frame.slots;
-    lane.frame.nslots = k->frame.nslots;
-    lane.frame.wait_due_ms = 0;
-    lane.frame.wait_step = 0;
-    if (lane.state == GEAS_LANE_IDLE) lane.frame.step = 0;
-    lane.isQueued = 1;
-    k->forkInflight++;
-    lanePublish(k, &lane);
-    poolEnqueue(*c->rt, &lane.node);
+    for (uint32_t i = 0; i < k->forkN; i++) {
+        Lane& lane = k->fork[i];
+        if (!laneOwed(lane) || lane.isQueued) continue;
+        if (lane.state == GEAS_LANE_WAITING && !isRearm) continue;
+        laneLaunch(c, lane);
+    }
 }
 
 // Takes the fork of this step in hand: the one in flight when it matches,
 // one a park row brought back once it adopts the lanes polled, a fresh one
-// otherwise. Every owed lane not on the pool goes on it. A fork in flight
-// at another step with a lane still out is GEAS_ERR_STATE
+// otherwise. A fork in flight at another step with a lane still out is
+// GEAS_ERR_STATE
 Status forkOpen(GeasContract* c, uint32_t step, const GeasCourseLane* lanes, size_t n) {
     Course* k = c->course;
-    if (k->fork && k->isForkRestored && k->forkStep == step) {
+    bool isRearm = k->fork && k->isForkRestored && k->forkStep == step;
+    if (isRearm) {
         Status st = forkAdopt(k, lanes, n);
         if (st != Status::Ok) return st;
     }
@@ -261,10 +275,7 @@ Status forkOpen(GeasContract* c, uint32_t step, const GeasCourseLane* lanes, siz
         Status st = forkNew(k, step, lanes, n);
         if (st != Status::Ok) return st;
     }
-    for (uint32_t i = 0; i < k->forkN; i++) {
-        Lane& lane = k->fork[i];
-        if (laneOwed(lane) && !lane.isQueued) laneLaunch(c, lane);
-    }
+    forkLaunch(c, isRearm);
     return Status::Ok;
 }
 
@@ -301,6 +312,36 @@ Status forkClose(GeasContract* c, uint32_t* ready, uint32_t* fired) {
 
 }  // namespace
 
+// A lane that entered keeps its step and its wait fields, so a deadline
+// fixed on its first poll is the one every later poll reads. A waiting lane
+// put back reads ENTERED from here on, on its way back into its function
+void laneLaunch(GeasContract* c, Lane& lane) {
+    Course* k = c->course;
+    lane.node.c = c;
+    lane.node.courseNode = CourseNodeLane;
+    lane.frame.slots = k->frame.slots;
+    lane.frame.nslots = k->frame.nslots;
+    if (lane.state == GEAS_LANE_IDLE) {
+        lane.frame.step = 0;
+        lane.frame.wait_due_ms = 0;
+        lane.frame.wait_step = 0;
+    }
+    if (lane.state == GEAS_LANE_WAITING) lane.state = GEAS_LANE_ENTERED;
+    lane.isQueued = 1;
+    lane.hasRewake = 0;
+    k->forkInflight++;
+    lanePublish(k, &lane);
+    poolEnqueue(*c->rt, &lane.node);
+}
+
+bool forkQuiet(const Course* k) {
+    if (k->forkInflight > 0) return false;
+    for (uint32_t i = 0; i < k->forkN; i++) {
+        if (k->fork[i].state == GEAS_LANE_WAITING) return false;
+    }
+    return true;
+}
+
 Status courseFork(GeasContract* c, GeasCourseFrame* f, const GeasCourseLane* lanes,
                   size_t nlanes, uint32_t* ready, uint32_t* fired) {
     *ready = GEAS_COURSE_WAIT;
@@ -330,7 +371,8 @@ bool laneCut(GeasContract* c) {
 
 // What the lane function's answer makes of the lane. A lane that did not
 // reach its end while the cut stood was cut off and stays owed at its step;
-// an answer outside the three stops it like a type fault
+// SUSPENDED rests it at its wait when its last operation was a wait that
+// answered so, and any other answer stops it like a type fault
 void laneSettle(GeasContract* c, Lane& lane, uint32_t answer) {
     if (answer == GEAS_COURSE_DONE) {
         lane.state = GEAS_LANE_DONE;
@@ -347,6 +389,10 @@ void laneSettle(GeasContract* c, Lane& lane, uint32_t answer) {
         lane.frame.status = GEAS_OK;
         return;
     }
+    if (answer == GEAS_COURSE_SUSPENDED && laneMayWait(lane)) {
+        laneRest(lane);
+        return;
+    }
     if (answer != GEAS_COURSE_STOPPED || lane.frame.status == GEAS_OK)
         lane.frame.status = GEAS_ERR_TYPE;
     lane.state = GEAS_LANE_STOPPED;
@@ -359,7 +405,7 @@ void laneRun(GeasContract* c, Lane& lane) {
     lanePublish(k, &lane);
     k->forkRunning++;
     t_lane = &lane;
-    uint32_t answer = lane.fn(c, &lane.frame);
+    uint32_t answer = laneEnter(c, lane);
     t_lane = nullptr;
     k->forkRunning--;
     laneSettle(c, lane, answer);
@@ -381,7 +427,8 @@ void laneTask(Lane* lane) {
     // A pass or a reclaim held back while lanes ran goes ahead once no lane
     // is inside its function
     if (k->forkRunning == 0) remedyDrive(c);
-    if (k->forkInflight == 0) courseWake(c);
+    // The course is entered again once no lane is out and none waits
+    if (forkQuiet(k)) courseWake(c);
     // Nothing past this point touches the lane: the course may drop the
     // fork the moment the lock is free
     unlockInstance(c);
@@ -413,6 +460,7 @@ void laneBeforeCall(GeasContract* c, uint32_t pledge) {
     if (!lane || lane->node.c != c) return;
     bool isTxn = pledge < c->desc->npledges && pledgeInTxn(*c->desc, pledge);
     lane->canRelease = pledge < c->desc->npledges && !isTxn ? 1 : 0;
+    lane->hasWaitAnswer = 0;
     laneDrain(c);
 }
 

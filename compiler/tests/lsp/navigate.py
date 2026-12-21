@@ -21,6 +21,7 @@ NAV = os.path.join(HERE, "nav")
 SHOP = os.path.join(NAV, "shop.geas")
 PARTS = os.path.join(NAV, "parts.geas")
 LANES = os.path.join(NAV, "lane", "lanes.geas")
+WAITS = os.path.join(NAV, "lane", "waits.geas")
 BLESS = os.environ.get("BLESS") == "1"
 HOVER_GOLDENS = [SHOP, PARTS, LANES, os.path.join(ROOT, "skeleton/saga.geas"),
                  os.path.join(ROOT, "skeleton/order_course_v2.geas")]
@@ -263,6 +264,49 @@ LANE_DEFINITIONS = [
 ]
 
 
+# A use inside the lanes of a together that wait, the same three columns
+WAIT_DEFINITIONS = [
+    ("await binding read in its lane", "confirm(grant", "grant", "let grant"),
+    ("select arm name read in its arm", "held + extra", "extra", "as extra"),
+    ("lane let read in a select arm", "held + extra", "held", "let held"),
+    ("binding before the together read after an await", "grant + order", "order", "let order"),
+    ("bound lane that selects used after the together", "notify(outcome)", "outcome",
+     "let outcome"),
+]
+
+
+def case_wait_definitions(encoding):
+    """Definitions across lanes that wait: an await's binding and a select
+    arm's name stay local to their lane, and the lane's value lands on its
+    let after the together."""
+    client = Client(GEAS, [encoding], cwd=ROOT)
+    client.initialize()
+    uri = client.open(WAITS)
+    client.barrier()
+    text = read(WAITS)
+    for label, needle, name, target in WAIT_DEFINITIONS:
+        index = spot(text, needle, 0, name) + len(name) // 2
+        got = client.definition(uri, position_of(text, index, encoding))
+        want = {"uri": uri, "range": span(text, spot(text, target, 0, name), len(name), encoding)}
+        expect(f"{encoding} definition {label}", got == want, f"{got} against {want}")
+    client.close_document(uri)
+    client.barrier()
+    for label, old, new, name in [
+            ("await binding after the together", "notify(outcome)?\n    }",
+             "notify(grant)?\n    }", "grant"),
+            ("select arm name outside its arm", "timeout 30s -> held",
+             "timeout 30s -> extra", "extra")]:
+        changed = text.replace(old, new, 1)
+        changed_uri = client.open(WAITS, changed)
+        client.barrier()
+        index = spot(changed, new, 0, name) + len(name) // 2
+        got = client.definition(changed_uri, position_of(changed, index, encoding))
+        expect(f"{encoding} wait local unseen {label}", got is None, str(got))
+        client.close_document(changed_uri)
+        client.barrier()
+    expect(f"{encoding} waits exit", client.stop() == 0, "exit after shutdown was not 0")
+
+
 def case_lane_definitions(encoding):
     """Definitions across the lanes of a together: a lane's lets stay in
     its lane, a bound lane's name lands on its let, and what the course
@@ -423,6 +467,7 @@ def main():
              lambda: case_definitions("utf-8"), lambda: case_hover_range("utf-16"),
              lambda: case_hover_range("utf-8"), case_hover_goldens, case_references,
              lambda: case_lane_definitions("utf-16"), lambda: case_lane_definitions("utf-8"),
+             lambda: case_wait_definitions("utf-16"), lambda: case_wait_definitions("utf-8"),
              case_lane_scopes, case_lane_references, case_lane_hover, case_overlay, case_broken, case_edges]
     for case in cases:
         try:

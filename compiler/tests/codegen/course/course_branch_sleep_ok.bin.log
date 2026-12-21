@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_branch_sleep_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A branch sleeps between its calls, inside a loop too, while the other
+  ^

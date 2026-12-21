@@ -295,7 +295,6 @@ private:
     bool refuseSiblingRead(const Expr& expr, const std::string& name);
     void refuseLaneAssign(ExprId target);
     void refuseInLane(std::string_view word);
-    void refuseLaneWait(std::int64_t lo, std::int64_t hi, std::string_view word);
     void noteLanePledge(const Expr& expr, const std::string& name, const PledgeDecl& pledge);
 
     // Terms and ordering, checkterms.cpp

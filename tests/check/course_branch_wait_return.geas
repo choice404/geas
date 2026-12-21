@@ -1,12 +1,14 @@
 contract Flow {
     pledge value(n: Int) -> Option<Int>
-    pledge other(n: Int) -> Option<Int>
     signal ready(n: Int)
     course {
         together {
             branch {
-                value(1)?
-                sleep 1s
+                let n = await ready
+                if n > 1 {
+                    return
+                }
+                value(n)?
             }
         }
     }

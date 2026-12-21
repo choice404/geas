@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_branch_select_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A branch selects over signals and a timeout, each arm's name bound only
+  ^

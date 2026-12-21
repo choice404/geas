@@ -894,8 +894,41 @@ on is what `let receipt = branch` hands out once the whole `together` is done,
 which is why `ship` can take `held` right after. A branch reads anything bound
 before the `together`, however it never reads what a sibling binds and never
 assigns to a name from outside, the two run at the same time so there is no
-order to read them in. And a branch never waits, `await`, `sleep`, and
-`select` belong before or after the `together`, not inside it.
+order to read them in.
+
+And since a branch is a little course, it waits like one too. Say the bank
+holds any order over a thousand for a fraud review, and the contract gets a
+`signal reviewed()` the reviewer hands in. The review only holds up the
+payment, the stock has no reason to sit around for it, so the wait goes
+inside the payment branch:
+
+```text
+together {
+    let receipt = branch {
+        let auth = authorize(Card { number: card })?
+        if amount > 1000 {
+            await reviewed
+        }
+        capture(auth)?
+    }
+    let held = branch {
+        let window = plan(hold)?
+        reserve(sku, window)?
+    }
+}
+let tracking = ship(held)?
+```
+
+So while the payment branch sits at its `await`, the stock branch goes right
+on planning and reserving, and the waiting branch costs you nothing in the
+meantime, it is a step number on the instance, off the pool, holding no
+worker, the same as a course at an `await`. `sleep` and `select` work in a
+branch the same way, a `select` with a `timeout` arm included, and the
+deadline is fixed the first time the step runs, so a park never moves it.
+Now the `together` still finishes only when every branch has, so `ship`
+waits on the review here, which is exactly right, you do not ship an order
+you have not been paid for. Two branches can even await the same signal, it
+latches once and both of them get its payload.
 
 The `?`s are where it gets interesting. If `plan` says the hold is longer than
 the warehouse gives, its `?` ends the stock branch, and only that branch: the
@@ -908,12 +941,14 @@ receipt. A failure the requirements do see is louder: if `reserve` answers
 `OutOfStock`, the break line fires the moment it latches, and a break cuts
 every branch at once, a capture already running finishes and latches, nothing
 new starts, and the remedy pass undoes whatever landed, the same as a break
-anywhere in the course.
+anywhere in the course. A break drops a branch sitting at its `await` right
+away too, there is no body there to wait out.
 
 Each branch also keeps its own step count, so a saga parked or killed mid
 `together` comes back with a finished branch left finished and the other one
 picking up at the step it was on, its call in flight running again, still at
-least once, just per branch.
+least once, just per branch. A branch parked at its `await` comes back
+waiting at that `await`, any deadline it had riding the row with it.
 
 ### From C
 

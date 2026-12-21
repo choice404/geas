@@ -1,0 +1,399 @@
+module
+  record 0 PartialResult { state: String, fulfilled: List<String>, pending: List<String>, broken: List<String> }
+  globals
+    Flow contract 0 package 0
+    PartialResult record 0 package 0
+  contract Flow version 1 package 0
+    shape hash 0x872099e9f022049d
+    shape contract Flow;pledge reserve:(I)->R(I,I);pledge confirm:(I)->R(I,I);pledge quote:(I)->O(I);pledge notify:(I)->O(I);pledge audit:(I)->O(I);signal approved:(I)->V;signal cancelled:()->V;course;
+    course hash 0xd09d757a5327c7a4
+    pledge row 0 reserve(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Flow_7reserve_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      abstract
+    pledge row 1 confirm(n: Int) -> Result<Int, Int> loose
+      mangled __geas_ash_4Flow_7confirm_a7c9229487606e8b_v1
+      signature (I)->R(I,I) hash 0xa7c9229487606e8b
+      abstract
+    pledge row 2 quote(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5quote_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 3 notify(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_6notify_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    pledge row 4 audit(n: Int) -> Option<Int> loose
+      mangled __geas_ash_4Flow_5audit_1da73ef4d721fbeb_v1
+      signature (I)->O(I) hash 0x1da73ef4d721fbeb
+      abstract
+    signal row 5 approved(n: Int) -> Unit loose
+    signal row 6 cancelled() -> Unit loose
+    members
+      approved signal 0 loose
+      audit pledge 4 loose
+      cancelled signal 1 loose
+      confirm pledge 1 loose
+      notify pledge 3 loose
+      quote pledge 2 loose
+      reserve pledge 0 loose
+    requirements default
+      atom 0 reserve fulfilled sub -1 row 0
+      atom 1 confirm fulfilled sub -1 row 1
+      atom 2 quote fulfilled sub -1 row 2
+      atom 3 notify fulfilled sub -1 row 3
+      atom 4 audit fulfilled sub -1 row 4
+      atom 5 approved fulfilled sub -1 row 5
+      atom 6 cancelled fulfilled sub -1 row 6
+      atom 7 reserve broken sub -1 row 0
+      atom 8 confirm broken sub -1 row 1
+      atom 9 quote broken sub -1 row 2
+      atom 10 notify broken sub -1 row 3
+      atom 11 audit broken sub -1 row 4
+      atom 12 approved broken sub -1 row 5
+      atom 13 cancelled broken sub -1 row 6
+      fulfill atom 0 atom 1 and atom 2 and atom 3 and atom 4 and atom 5 and atom 6 and
+      partial
+      break atom 7 atom 8 and atom 9 and atom 10 and atom 11 and atom 12 and atom 13 and
+    types
+      node 0 GEAS_TY_INT []
+      node 1 GEAS_TY_RESULT [0, 0]
+      node 2 GEAS_TY_OPTION [0]
+      node 3 GEAS_TY_UNIT []
+      node 4 GEAS_TY_LIST [0]
+      item [0] -> 1
+      item [0] -> 1
+      item [0] -> 2
+      item [0] -> 2
+      item [0] -> 2
+      item [0] -> none
+      item [] -> none
+      vows []
+      course slots [0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0, 2, 0, 2, 0, 0, 0, 2]
+    course 496 1357
+    Course "Flow" {
+        hash: 0xd09d757a5327c7a4,
+        entry: 0,
+        slots: [
+            Slot(0) "order": Int (local),
+            Slot(1) "$hidden1": Int (temporary),
+            Slot(2) "$hidden2": Result<Int, Int> (temporary),
+            Slot(3) "held": Int (local),
+            Slot(4) "$hidden4": Int (temporary),
+            Slot(5) "grant": Int (local),
+            Slot(6) "$hidden6": Int (temporary),
+            Slot(7) "$hidden7": Result<Int, Int> (temporary),
+            Slot(8) "$hidden8": Int (temporary),
+            Slot(9) "$hidden9": Int (temporary),
+            Slot(10) "grant": Int (local),
+            Slot(11) "$hidden11": Int (temporary),
+            Slot(12) "$hidden12": Option<Int> (temporary),
+            Slot(13) "price": Int (local),
+            Slot(14) "$hidden14": Int (choice),
+            Slot(15) "$hidden15": Unit (payload),
+            Slot(16) "$hidden16": Int (temporary),
+            Slot(17) "outcome": Int (local),
+            Slot(18) "$hidden18": Int (temporary),
+            Slot(19) "$hidden19": List<Int> (collection),
+            Slot(20) "$hidden20": Int (position),
+            Slot(21) "item": Int (local),
+            Slot(22) "$hidden22": Int (temporary),
+            Slot(23) "$hidden23": Option<Int> (temporary),
+            Slot(24) "$hidden24": Int (temporary),
+            Slot(25) "$hidden25": Option<Int> (temporary),
+            Slot(26) "first": Int (local),
+            Slot(27) "second": Int (local),
+            Slot(28) "$hidden28": Int (temporary),
+            Slot(29) "$hidden29": Option<Int> (temporary),
+        ],
+        steps: [
+            Step 1 fork {
+                arguments: [],
+                result: None,
+                question: false,
+                Lane(0),
+                Lane(1),
+                Lane(2),
+                Lane(3),
+            },
+            Step 2 call {
+                pledge: 0,
+                arguments: [Slot(1)],
+                result: Slot(2),
+                question: true,
+            },
+            Step 3 await {
+                signal: 5,
+                arguments: [],
+                result: Slot(4),
+                question: false,
+                within: None,
+            },
+            Step 4 call {
+                pledge: 1,
+                arguments: [Slot(6)],
+                result: Slot(7),
+                question: true,
+            },
+            Step 5 await {
+                signal: 5,
+                arguments: [],
+                result: Slot(9),
+                question: false,
+                within: None,
+            },
+            Step 6 call {
+                pledge: 2,
+                arguments: [Slot(11)],
+                result: Slot(12),
+                question: true,
+            },
+            Step 7 sleep {
+                arguments: [Duration(1000)],
+                result: None,
+                question: false,
+            },
+            Step 8 select {
+                arguments: [],
+                result: Slot(14),
+                question: false,
+                Await(signal: 6, payload: Slot(15)),
+                Timeout(30000),
+            },
+            Step 9 sleep {
+                arguments: [Duration(100)],
+                result: None,
+                question: false,
+            },
+            Step 10 call {
+                pledge: 4,
+                arguments: [Slot(22)],
+                result: Slot(23),
+                question: true,
+            },
+            Step 11 call {
+                pledge: 3,
+                arguments: [Slot(24)],
+                result: Slot(25),
+                question: true,
+            },
+            Step 12 call {
+                pledge: 3,
+                arguments: [Slot(28)],
+                result: Slot(29),
+                question: true,
+            },
+        ],
+        statements: [
+            Store Slot(0) = Int(7),
+            Resume 1,
+            Store Slot(26) = Slot(8),
+            Store Slot(27) = Slot(18),
+            Store Slot(28) = Add(Slot(26), Slot(27)),
+            Resume 12,
+            Evaluate Question(Slot(29)),
+            Return,
+        ],
+        lanes: [
+            Lane 0 {
+                steps: 2..4,
+                value: Slot(8),
+                statements: [
+                    Store Slot(1) = Slot(0),
+                    Resume 2,
+                    Store Slot(3) = Question(Slot(2)),
+                    Resume 3,
+                    Store Slot(5) = Slot(4),
+                    Store Slot(6) = Add(Slot(3), Slot(5)),
+                    Resume 4,
+                    Store Slot(8) = Question(Slot(7)),
+                    Return,
+                ],
+            },
+            Lane 1 {
+                steps: 5..8,
+                value: Slot(18),
+                statements: [
+                    Resume 5,
+                    Store Slot(10) = Slot(9),
+                    Store Slot(11) = Slot(10),
+                    Resume 6,
+                    Store Slot(13) = Question(Slot(12)),
+                    Resume 7,
+                    Resume 8,
+                    Select 8 {
+                        Arm 0 _ -> Label(1) [],
+                        Arm 1 _ -> Label(2) [],
+                    },
+                    Label(1):
+                    Store Slot(16) = Int(0),
+                    Jump Label(0),
+                    Label(2):
+                    Store Slot(16) = Slot(13),
+                    Jump Label(0),
+                    Label(0):
+                    Store Slot(17) = Slot(16),
+                    Store Slot(18) = Slot(17),
+                    Return,
+                ],
+            },
+            Lane 2 {
+                steps: 9..10,
+                value: None,
+                statements: [
+                    Store Slot(19) = List([Int(1), Int(2), Int(3)]),
+                    Store Slot(20) = Int(0),
+                    Label(3):
+                    ForNext(collection: Slot(19), position: Slot(20), variable: Slot(21), body: Label(4), done: Label(5)),
+                    Label(4):
+                    Branch Gt(Slot(21), Int(2)) ? Label(6) : Label(7),
+                    Label(6):
+                    Jump Label(5),
+                    Jump Label(8),
+                    Label(7):
+                    Label(8):
+                    Resume 9,
+                    Store Slot(22) = Slot(21),
+                    Resume 10,
+                    Evaluate Question(Slot(23)),
+                    Jump Label(3),
+                    Label(5):
+                    Return,
+                ],
+            },
+            Lane 3 {
+                steps: 11..11,
+                value: None,
+                statements: [
+                    Store Slot(24) = Slot(0),
+                    Resume 11,
+                    Evaluate Question(Slot(25)),
+                    Return,
+                ],
+            },
+        ],
+    },
+    lowered ops
+      store s0
+        int 7 : Int
+      step 1 fork
+        lane 0
+        lane 1
+        lane 2
+        lane 3
+      store s26
+        slot 8 : Int
+      store s27
+        slot 18 : Int
+      store s28
+        checked add : Int
+          slot 26 : Int
+          slot 27 : Int
+      step 12 call notify into s29
+        call row 3 into s29
+          slot 28 : Int
+      eval
+        propagate fail tag 0 ends course : Int
+          slot 29 : Option<Int>
+      return
+    lane 0 steps 2..4
+      store s1
+        slot 0 : Int
+      step 2 call reserve into s2
+        call row 0 into s2
+          slot 1 : Int
+      store s3
+        propagate fail tag 1 ends lane : Int
+          slot 2 : Result<Int, Int>
+      step 3 await approved into s4
+      store s5
+        slot 4 : Int
+      store s6
+        checked add : Int
+          slot 3 : Int
+          slot 5 : Int
+      step 4 call confirm into s7
+        call row 1 into s7
+          slot 6 : Int
+      store s8
+        propagate fail tag 1 ends lane : Int
+          slot 7 : Result<Int, Int>
+      return
+    lane 1 steps 5..8
+      step 5 await approved into s9
+      store s10
+        slot 9 : Int
+      store s11
+        slot 10 : Int
+      step 6 call quote into s12
+        call row 2 into s12
+          slot 11 : Int
+      store s13
+        propagate fail tag 0 ends lane : Int
+          slot 12 : Option<Int>
+      step 7 sleep
+        int 1000 : Duration
+      step 8 select into s14
+        arm signal 6 payload s15
+        arm timeout 30000ms
+      dispatch select on s14
+        arm to L1
+        arm to L2
+      label L1
+      store s16
+        int 0 : Int
+      jump L0
+      label L2
+      store s16
+        slot 13 : Int
+      jump L0
+      label L0
+      store s17
+        slot 16 : Int
+      store s18
+        slot 17 : Int
+      return
+    lane 2 steps 9..10
+      store s19
+        deep copy : List<Int>
+          list new tag Int : List<Int>
+            int 1 : Int
+            int 2 : Int
+            int 3 : Int
+      store s20
+        int 0 : Int
+      label L3
+      for next list s19 at s20 into s21 body L4 done L5
+      label L4
+      branch L6 else L7
+        compare gt on Int : Bool
+          slot 21 : Int
+          int 2 : Int
+      label L6
+      jump L5
+      jump L8
+      label L7
+      label L8
+      step 9 sleep
+        int 100 : Duration
+      store s22
+        slot 21 : Int
+      step 10 call audit into s23
+        call row 4 into s23
+          slot 22 : Int
+      eval
+        propagate fail tag 0 ends lane : Int
+          slot 23 : Option<Int>
+      jump L3
+      label L5
+      return
+    lane 3 steps 11..11
+      store s24
+        slot 0 : Int
+      step 11 call notify into s25
+        call row 3 into s25
+          slot 24 : Int
+      eval
+        propagate fail tag 0 ends lane : Int
+          slot 25 : Option<Int>
+      return

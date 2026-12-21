@@ -1,0 +1,13 @@
+contract Flow {
+    pledge first(value: Int) -> Option<Int>
+    signal ready(value: Int)
+    course {
+        together {
+            branch {
+                let payload = await ready
+                sleep 1s
+                first(payload)?
+            }
+        }
+    }
+}

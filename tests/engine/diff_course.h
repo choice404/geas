@@ -164,6 +164,24 @@ void dc_print_lanes(GeasContract* c);
 /* Whether a lane's call is under way, so its body counts as a lane's */
 int dc_lane_calling(void);
 
+/* ---- the scripted lane waits, diff_courselanewait.c ---- */
+
+struct CourseHost;
+
+/* Registers the contract whose lanes wait, and runs every scripted walk of
+ * it on h, parking under dsn. ops runs one script on the handle c, NULL
+ * before its first sign or take, and answers the handle it leaves, NULL
+ * once let go; close prints and lets go what is left. An op is a signal,
+ * r, g, or s, a clock step of 1 to 9 tens with a runtime tick, n a sign,
+ * p a park, R a resume and C a claim of key on a fresh handle, k the row
+ * printed, b a break, x a cancel request, a an autopark armed, e a
+ * release, and i the course and its lanes printed */
+void dc_lane_wait_register(GeasRuntime* rt);
+void dc_lane_wait_walks(struct CourseHost* h, const char* dsn);
+GeasContract* dc_lane_wait_ops(struct CourseHost* h, GeasContract* c, const char* dsn,
+                               const char* key, const char* ops);
+void dc_lane_wait_close(struct CourseHost* h, GeasContract* c);
+
 /* ---- the host, diff_coursehost.c ---- */
 
 /* One runtime with one worker on the walk's clock and event hook, and the

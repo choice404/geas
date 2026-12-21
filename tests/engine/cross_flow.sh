@@ -15,7 +15,8 @@
 # course parked by the C engine is resumed and claimed under each engine,
 # the two texts compared, the row in the store afterwards, and one contract
 # whose course forks is parked mid fork under each engine, taken back under
-# each, and its malformed version 6 rows held to the same refusals by both.
+# each, and its malformed version 6 rows held to the same refusals by both,
+# and the same again for a fork whose lanes rest at their waits.
 #
 #   tests/engine/cross_flow.sh HOST C_DIR CXX_DIR WORK CASES SEEDS WALK_CASES
 set -eu
@@ -158,25 +159,28 @@ course_check() {
 # The fork contract parked mid fork under each engine, the two texts and
 # rows the same bytes; every parked store then taken, and its malformed
 # version 6 rows taken, under each engine, the texts of one kind the same
+# fork_check KIND: KIND is fork, the fork caught mid flight, or wait, the
+# fork whose lanes rest at their waits
 fork_check() {
+    kind=$1
     for engine in c cxx; do
-        run $engine fork-park "$work/fork.$engine.db" > "$work/fork.park.$engine.txt" ||
-            fail "fork park under $engine"
+        run $engine $kind-park "$work/$kind.$engine.db" > "$work/$kind.park.$engine.txt" ||
+            fail "$kind park under $engine"
     done
-    same "$work/fork.park.c.txt" "$work/fork.park.cxx.txt"
+    same "$work/$kind.park.c.txt" "$work/$kind.park.cxx.txt"
     for parked in c cxx; do
         for engine in c cxx; do
             for mode in take rows; do
-                cp "$work/fork.$parked.db" "$work/fork.$mode.$parked.$engine.db"
-                run $engine fork-$mode "$work/fork.$mode.$parked.$engine.db" \
-                    > "$work/fork.$mode.$parked.$engine.txt" || fail "fork $mode of $parked under $engine"
+                cp "$work/$kind.$parked.db" "$work/$kind.$mode.$parked.$engine.db"
+                run $engine $kind-$mode "$work/$kind.$mode.$parked.$engine.db" \
+                    > "$work/$kind.$mode.$parked.$engine.txt" || fail "$kind $mode of $parked under $engine"
             done
         done
     done
     for parked in c cxx; do
         for engine in c cxx; do
-            same "$work/fork.take.c.c.txt" "$work/fork.take.$parked.$engine.txt"
-            same "$work/fork.rows.c.c.txt" "$work/fork.rows.$parked.$engine.txt"
+            same "$work/$kind.take.c.c.txt" "$work/$kind.take.$parked.$engine.txt"
+            same "$work/$kind.rows.c.c.txt" "$work/$kind.rows.$parked.$engine.txt"
         done
     done
 }
@@ -195,7 +199,8 @@ for pid in $seed_pids; do
     wait $pid || fail "a seed failed"
 done
 course_check
-fork_check
+fork_check fork
+fork_check wait
 
 count() {
     pattern=$1
@@ -242,3 +247,9 @@ echo "[engine-cross] fork: $(count '^scenario' "$work"/fork.park.c.txt) scenario
     "$(count '^  course fork: [1-9]' "$work"/fork.rows.c.c.txt) refused at the fork's poll;" \
     "$(count '^  step [0-9]* fork' "$work"/*/courses.resume.c.c.txt "$work"/*/amend.resume.c.c.txt) fork polls" \
     "and $(count ' blob v6$' "$work"/*/courses.park.c.txt "$work"/*/amend.park.c.txt) version 6 rows in the course walks"
+echo "[engine-cross] lane waits: $(count '^scenario' "$work"/wait.park.c.txt) scenarios parked under each engine," \
+    "$(sed -n '/^done$/,$p' "$work"/wait.park.c.txt | grep -c 'blob v6$') rows of version 6 left," \
+    "$(count ' 6:[0-9]*:0' "$work"/wait.take.c.c.txt) reads of a lane resting after a take;" \
+    "$(count '^variant' "$work"/wait.rows.c.c.txt) rows of wait fields," \
+    "$(count '^ resume [1-9]' "$work"/wait.rows.c.c.txt) refused at resume," \
+    "$(count '^  course fork: [1-9]' "$work"/wait.rows.c.c.txt) refused at the fork's poll"

@@ -33,3 +33,19 @@ int cross_fork_finish(void);
  * up, written from a good row of the park run and taken by the engine under
  * test; answers the exit status */
 int cross_fork_rows(const char* dsn);
+
+/* Writes count variants of the version 6 row under source, the variant i
+ * under prefix and two digits of i, each with mutate applied to its fork
+ * section of three lanes, 8 bytes and then 21 for each lane; answers 1 once
+ * every one is written */
+typedef void (*CrossForkMutate)(uint8_t* fork, int which);
+int cross_fork_write_rows(const char* dsn, const char* source, const char* prefix, int count,
+                          CrossForkMutate mutate);
+
+/* The lanes that wait, cross_forkwait.c: the park run leaves a row for each
+ * way lanes rest, the take run resumes and claims every one, and the rows
+ * run holds wait fields that do not hold up to the same refusals; each
+ * answers the exit status */
+int cross_wait_park(const char* dsn);
+int cross_wait_take(const char* dsn);
+int cross_wait_rows(const char* dsn);

@@ -3,10 +3,11 @@
 // GeasCourseFrame* f), with its own dispatch switch over its own steps. The
 // runtime hands a lane a frame of its own whose slots are the course's, so
 // a lane reads and writes the same slots through the same f->slots and
-// calls its pledges and checkpoints through the same operations. A lane
-// answers GEAS_COURSE_DONE at its end, GEAS_COURSE_FIRED when a '?' in it
-// fires, and GEAS_COURSE_STOPPED with f->status when an operation fails;
-// it never suspends.
+// calls its pledges, waits, and checkpoints through the same operations. A
+// lane answers GEAS_COURSE_DONE at its end, GEAS_COURSE_FIRED when a '?' in
+// it fires, GEAS_COURSE_STOPPED with f->status when an operation fails, and
+// GEAS_COURSE_SUSPENDED when an await, select, or sleep on its own frame is
+// not ready, f->step then naming the wait it re-enters at.
 //
 // The fork step hands the runtime the lane table, each lane's function and
 // its first and last step, and polls the way a together does: the first

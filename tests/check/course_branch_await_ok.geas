@@ -1,0 +1,27 @@
+// A branch awaits a signal and runs on with its payload while the
+// together's other statements run beside it; the await's binding stays in
+// its branch
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    signal ready(n: Int)
+    signal opened()
+    course {
+        together {
+            branch {
+                let n = await ready
+                value(n)?
+            }
+            let late = branch {
+                await opened
+                let seen = await ready within 2s
+                match seen {
+                    Some(n) -> n
+                    None -> 0
+                }
+            }
+            other(1)?
+        }
+        value(late)?
+    }
+}

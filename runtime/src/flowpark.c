@@ -15,7 +15,7 @@
  * a together in flight already has. Version 5 spells an item not eligible
  * yet as GEAS_NOT_ELIGIBLE instead of a negative stamp, so a clock that
  * reads below zero stamps like any other. Version 6 is version 5 with the
- * fork in flight at the tail, each lane's state and step, and is written
+ * fork in flight at the tail, each lane's state, step, and wait, and is written
  * only while a fork is in flight, every other blob staying version 5 byte
  * for byte. Version 1 is
  * the row with no blob at all, the row every runtime before the workflow
@@ -178,19 +178,29 @@ static GeasStatus encode_join(const GeasCourse* k, FlowOut* o) {
     return GEAS_OK;
 }
 
+/* Whether a lane's wait fields go into the row: a lane resting at a wait,
+ * or one owed at a step whose wait it already polled */
+static int lane_keeps_wait(const GeasLane* lane) {
+    uint32_t state = lane->state;
+    if (state != GEAS_LANE_WAITING && state != GEAS_LANE_ENTERED &&
+        state != GEAS_LANE_CANCELLED) return 0;
+    return lane->frame.wait_step != 0 && lane->frame.wait_step == lane->frame.step;
+}
+
 /* The fork in flight, written only when there is one: its step, then each
- * lane's state, step, and status, and the two wait fields no lane uses */
+ * lane's state, step, status, and wait fields */
 static void encode_fork(const GeasCourse* k, FlowOut* o) {
     out_u32(o, k->fork_step);
     out_u32(o, k->fork_n);
     for (uint32_t i = 0; i < k->fork_n; i++) {
         const GeasLane* lane = &k->fork[i];
         int is_stopped = lane->state == GEAS_LANE_STOPPED;
+        int keeps_wait = lane_keeps_wait(lane);
         out_u8(o, (uint8_t)lane->state);
         out_u32(o, lane->frame.step);
         out_u32(o, is_stopped ? lane->frame.status : GEAS_OK);
-        out_i64(o, 0);
-        out_u32(o, 0);
+        out_i64(o, keeps_wait ? lane->frame.wait_due_ms : 0);
+        out_u32(o, keeps_wait ? lane->frame.wait_step : 0);
     }
 }
 

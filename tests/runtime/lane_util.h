@@ -9,6 +9,9 @@
 #include <stddef.h>
 #include <unistd.h>
 
+/* The state lane_of reads when the lane read is refused, past every state */
+#define LANE_REFUSED (GEAS_LANE_WAITING + 1)
+
 /* Real time a gate waits on a course before calling it lost */
 #define LANE_WAIT_MS 5000
 
@@ -30,7 +33,8 @@ _Static_assert(offsetof(GeasCourseLaneInfo, state) == 4, "state at 4");
 _Static_assert(offsetof(GeasCourseLaneInfo, step) == 8, "step at 8");
 _Static_assert(offsetof(GeasCourseLaneInfo, status) == 12, "status at 12");
 _Static_assert(GEAS_COURSE_FIRED == 3, "FIRED follows STOPPED");
-_Static_assert(GEAS_LANE_CANCELLED == 5, "six lane states");
+_Static_assert(GEAS_LANE_CANCELLED == 5, "CANCELLED keeps its number");
+_Static_assert(GEAS_LANE_WAITING == 6, "WAITING follows CANCELLED");
 
 /* The ? on a Result slot: Err ends the lane, Ok unwraps in place */
 UNUSED_OK static int unwrap_ok(GeasValue* slot) {
@@ -48,13 +52,13 @@ UNUSED_OK static GeasCourseInfo info_of(GeasContract* c) {
     return info;
 }
 
-/* One lane of the fork in flight, state GEAS_LANE_CANCELLED + 1 when the
- * read is refused */
+/* One lane of the fork in flight, state LANE_REFUSED when the read is
+ * refused */
 UNUSED_OK static GeasCourseLaneInfo lane_of(GeasContract* c, uint32_t lane) {
     GeasCourseLaneInfo info;
     memset(&info, 0, sizeof(info));
     info.size = sizeof(info);
-    if (geas_course_lane_info(c, lane, &info) != GEAS_OK) info.state = GEAS_LANE_CANCELLED + 1;
+    if (geas_course_lane_info(c, lane, &info) != GEAS_OK) info.state = LANE_REFUSED;
     return info;
 }
 

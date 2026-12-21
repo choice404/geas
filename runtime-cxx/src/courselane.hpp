@@ -23,8 +23,12 @@ struct Course;
 // park row brought back has no fn until the course polls the fork again.
 // state is a GeasCourseLaneState, isQueued says the node is on the pool or
 // on a worker, and canRelease that the call the lane is making runs its
-// body with the instance lock released. pub is what geas_course_lane_info
-// reads, under the course's mu. Everything else is under the instance lock
+// body with the instance lock released. hasWaitAnswer says the lane's last
+// operation was a wait that answered GEAS_COURSE_WAIT, the one moment its
+// function may answer SUSPENDED, and hasRewake that a reason to poll its
+// wait again arrived while it was on the pool or on a worker. pub is what
+// geas_course_lane_info reads, under the course's mu. Everything else is
+// under the instance lock
 struct Lane {
     GeasFuture node;
     GeasCourseFrame frame;
@@ -34,6 +38,8 @@ struct Lane {
     uint32_t state;
     uint8_t isQueued;
     uint8_t canRelease;
+    uint8_t hasWaitAnswer;
+    uint8_t hasRewake;
     GeasCourseLaneInfo pub;
 };
 
@@ -43,6 +49,8 @@ struct LaneRow {
     uint8_t state;
     uint32_t step;
     uint32_t status;
+    int64_t waitDueMs;
+    uint32_t waitStep;
 };
 
 struct ForkRow {
@@ -90,6 +98,33 @@ Status courseFork(GeasContract* c, GeasCourseFrame* f, const GeasCourseLane* lan
                   size_t nlanes, uint32_t* ready, uint32_t* fired);
 Status laneInfo(GeasContract* c, uint32_t lane, GeasCourseLaneInfo* out);
 bool laneInfoFits(const GeasCourseLaneInfo* out);
+
+// Puts one lane on the pool, entered at its step, or at 0 when it never
+// entered, and whether nothing of the fork in flight is out: no lane on the
+// pool or on a worker and none waiting. Under the instance lock
+void laneLaunch(GeasContract* c, Lane& lane);
+bool forkQuiet(const Course* k);
+
+// ---- the lanes that wait, courselanewait.cpp ----
+
+// noteWait records whether the operation a lane just made on f was a wait
+// that answered GEAS_COURSE_WAIT; elsewhere it does nothing. mayWait says
+// the lane's SUSPENDED answer is one it may give, and rest puts it at its
+// wait. enter calls a lane's function until it ends or rests with nothing
+// new to see. wake puts every waiting lane back on the pool and answers
+// true while the fork still has a lane out or waiting, so the course stays
+// where it is; tick does it for a lane whose deadline is due, cut ends
+// every waiting lane cancelled, and pubDue answers the deadline a reader of
+// the course is shown, the frame's own or the nearest among waiting lanes,
+// 0 when none. All under the instance lock
+void laneNoteWait(GeasContract* c, GeasCourseFrame* f, bool isWaiting);
+bool laneMayWait(const Lane& lane);
+void laneRest(Lane& lane);
+uint32_t laneEnter(GeasContract* c, Lane& lane);
+bool forkWake(GeasContract* c);
+void forkTick(GeasContract* c);
+void forkCut(GeasContract* c);
+int64_t coursePubDue(const Course* k);
 
 // ---- the row, courselanerow.cpp ----
 

@@ -34,7 +34,7 @@ void coursePublish(Course* k) {
     k->pub.state = k->state;
     k->pub.step = k->frame.step;
     k->pub.status = k->frame.status;
-    k->pub.wait_due_ms = k->frame.wait_due_ms;
+    k->pub.wait_due_ms = coursePubDue(k);
     if (!pubBusy(k)) k->cv.broadcast();
 }
 
@@ -177,9 +177,11 @@ void courseStart(GeasContract* c) {
     courseSchedule(c);
 }
 
+// A fork in flight takes the wake to its waiting lanes, and the course
+// stays where it is until the fork has nothing out
 void courseWake(GeasContract* c) {
     Course* k = c->course;
-    if (!k) return;
+    if (!k || forkWake(c)) return;
     if (k->isExecuting) {
         k->isWake = 1;
         return;
@@ -189,13 +191,18 @@ void courseWake(GeasContract* c) {
 
 void courseTick(GeasContract* c) {
     Course* k = c->course;
-    if (!k || k->state != GEAS_COURSE_WAITING) return;
-    if (courseDue(c)) courseSchedule(c);
+    if (!k) return;
+    forkTick(c);
+    if (k->state == GEAS_COURSE_WAITING && courseDue(c)) courseSchedule(c);
 }
 
+// Waiting lanes end cancelled whatever the course is doing; a course inside
+// its function meets the cut at its next operation
 void courseStop(GeasContract* c) {
     Course* k = c->course;
-    if (!k || k->isExecuting) return;
+    if (!k) return;
+    forkCut(c);
+    if (k->isExecuting) return;
     if (k->state != GEAS_COURSE_RUNNING && k->state != GEAS_COURSE_WAITING) return;
     courseLand(c, GEAS_COURSE_CANCELLED);
 }

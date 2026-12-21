@@ -53,6 +53,7 @@ GOLDENS=(
     "foreign tests/runtime/foreign.geas"
     "course_ok tests/check/course_ok.geas"
     "course_branch_ok tests/check/course_branch_ok.geas"
+    "course_branch_wait_ok tests/check/course_branch_wait_ok.geas"
 )
 
 if [ "${BLESS:-0}" = "1" ]; then

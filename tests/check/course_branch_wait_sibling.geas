@@ -4,12 +4,12 @@ contract Flow {
     signal ready(n: Int)
     course {
         together {
+            let seen = branch {
+                await ready
+            }
             branch {
-                let n = select {
-                    await ready as n -> n
-                    timeout 1s -> 0
-                }
-                value(n)?
+                sleep 1s
+                other(seen)?
             }
         }
     }

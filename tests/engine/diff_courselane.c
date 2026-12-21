@@ -4,10 +4,13 @@
  * a lane entered at step 0 stores its first step and checkpoints before it,
  * a lane entered again at a saved step runs that step again, and a lane of
  * no steps reads the clock into the fork's own slot and ends. A lane step
- * calls a pledge, a ? on its Err firing the lane, reads the clock, stops on
- * a status or on an answer no lane gives, or tries an operation a lane is
- * refused. Every lane prints where it entered, each step what it answered,
- * and how the lane ended; the fork step prints what the poll answered */
+ * calls a pledge, a ? on its Err firing the lane, reads the clock, awaits a
+ * signal, sleeps, or selects on the lane's own frame and answers SUSPENDED
+ * while the wait has to wait, stops on a status or on an answer no lane
+ * gives, SUSPENDED with no wait behind it among them, or makes a call off
+ * the lane's own rules. Every lane prints where it entered, each step what
+ * it answered, and how the lane ended; the fork step prints what the poll
+ * answered */
 #include "diff_course.h"
 
 #include <inttypes.h>
@@ -61,7 +64,7 @@ void dc_print_lanes(GeasContract* c) {
     }
 }
 
-/* ---- the operations a lane is refused ---- */
+/* ---- the calls off a lane's rules ---- */
 
 static GeasStatus lane_fault(const CourseShape* s, void* ctx, GeasCourseFrame* f, const CourseStep* p) {
     GeasCourseFrame copy = *f;
@@ -83,6 +86,46 @@ static GeasStatus lane_fault(const CourseShape* s, void* ctx, GeasCourseFrame* f
     case 6: return geas_course_call(ctx, f, 99, NULL, 0, &out);
     default: return geas_course_call(ctx, &copy, p->parts[0], NULL, 0, &out);
     }
+}
+
+/* ---- the waits of a lane ---- */
+
+static uint32_t lane_select(uint32_t j, void* ctx, GeasCourseFrame* f, const CourseStep* p) {
+    GeasCourseArm arms[DC_PARTS];
+    for (uint32_t i = 0; i < p->nparts; i++) {
+        arms[i] = (GeasCourseArm){ p->is_timeout[i], p->parts[i], p->part_ms[i] };
+    }
+    uint32_t ready = 7;
+    uint32_t chosen = 9;
+    GeasValue payload;
+    memset(&payload, 0, sizeof(payload));
+    GeasStatus st = geas_course_select(ctx, f, arms, p->nparts, &ready, &chosen, &payload);
+    printf("  lane %u step %u select %u: %d ready %u chosen %u", j, f->step, p->nparts, st, ready,
+           chosen);
+    if (st == GEAS_OK && ready == GEAS_COURSE_READY) dc_print_value(&payload);
+    printf(" due %" PRId64 " wait %u at %lld\n", f->wait_due_ms, f->wait_step, dc_now());
+    if (st != GEAS_OK) return stop(f, st);
+    if (ready != GEAS_COURSE_READY) return GEAS_COURSE_SUSPENDED;
+    f->slots[f->step * DC_STEP_SLOTS] = int_val(chosen);
+    f->slots[f->step * DC_STEP_SLOTS + 1] = payload;
+    return DC_ADVANCE;
+}
+
+static uint32_t lane_wait(uint32_t j, void* ctx, GeasCourseFrame* f, const CourseStep* p) {
+    uint32_t ready = 7;
+    GeasValue out;
+    memset(&out, 0, sizeof(out));
+    int is_sleep = p->kind == DC_SLEEP;
+    GeasStatus st = is_sleep ? geas_course_sleep(ctx, f, p->ms, &ready)
+                             : geas_course_await(ctx, f, p->item, p->has_within, p->ms, &ready, &out);
+    printf("  lane %u step %u %s %u within %d: %d ready %u", j, f->step, is_sleep ? "sleep" : "await",
+           p->item, p->has_within, st, ready);
+    if (st == GEAS_OK && ready == GEAS_COURSE_READY && !is_sleep) dc_print_value(&out);
+    printf(" due %" PRId64 " wait %u at %lld\n", f->wait_due_ms, f->wait_step, dc_now());
+    if (st != GEAS_OK) return stop(f, st);
+    if (ready != GEAS_COURSE_READY) return GEAS_COURSE_SUSPENDED;
+    if (!is_sleep) f->slots[f->step * DC_STEP_SLOTS] = out;
+    return DC_ADVANCE;
 }
 
 /* ---- one lane step ---- */
@@ -111,14 +154,16 @@ static uint32_t lane_call(const CourseShape* s, uint32_t j, void* ctx, GeasCours
 static uint32_t lane_step(const CourseShape* s, uint32_t j, void* ctx, GeasCourseFrame* f,
                           const CourseStep* p) {
     if (p->kind == DC_CALL) return lane_call(s, j, ctx, f, p);
+    if (p->kind == DC_SELECT) return lane_select(j, ctx, f, p);
+    if (p->kind == DC_SLEEP || p->kind == DC_AWAIT) return lane_wait(j, ctx, f, p);
     if (p->kind == DC_NOW) {
         f->slots[f->step * DC_STEP_SLOTS] = int_val(geas_course_now(ctx));
         printf("  lane %u step %u now %lld\n", j, f->step, (long long)geas_course_now(ctx));
         return DC_ADVANCE;
     }
     if (p->kind == DC_HALT) {
-        printf("  lane %u step %u halt %u\n", j, f->step, p->status);
-        if (p->status == 0) return 7;
+        printf("  lane %u step %u halt %u.%u\n", j, f->step, p->status, p->item);
+        if (p->status == 0) return p->item ? GEAS_COURSE_SUSPENDED : 7;
         return stop(f, (GeasStatus)p->status);
     }
     GeasStatus st = lane_fault(s, ctx, f, p);

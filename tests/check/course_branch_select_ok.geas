@@ -1,0 +1,28 @@
+// A branch selects over signals and a timeout, each arm's name bound only
+// inside that arm, and hands the chosen value on as the branch's value
+contract Flow {
+    pledge value(n: Int) -> Option<Int>
+    pledge other(n: Int) -> Option<Int>
+    signal ready(n: Int)
+    signal halted()
+    course {
+        together {
+            let picked = branch {
+                let n = select {
+                    await ready as n -> n
+                    await halted -> 0
+                    timeout 1s -> {
+                        let fallback = 3
+                        fallback + 1
+                    }
+                }
+                value(n)?
+                n
+            }
+            branch {
+                other(2)?
+            }
+        }
+        other(picked)?
+    }
+}

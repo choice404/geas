@@ -116,6 +116,7 @@ GeasStatus geas_course_checkpoint(void* ctx, GeasCourseFrame* f) {
     GeasCourse* k = geas_rt_course_of(c, f);
     if (!k) return GEAS_ERR_STATE;
     GeasLane* lane = geas_rt_lane_of(c, f);
+    geas_rt_lane_note_wait(c, f, 0);
     if (lane) geas_rt_lane_publish(k, lane);
     else geas_rt_course_publish_step(k);
     if (k->held != GEAS_OK) return k->held;

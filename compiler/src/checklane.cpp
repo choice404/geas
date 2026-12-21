@@ -1,14 +1,15 @@
 // The lanes of a together. A branch block runs as a lane of its own beside
 // the together's other statements: its lets stay inside it, it may read
 // what was bound before the together, and it runs calls of the contract's
-// own pledges in sequence, clauses, and every form of control flow that
-// stays inside it. It never waits, so await, select, sleep, and a nested
-// together are refused, and it ends at its closing brace, so return and a
-// break or continue that would leave it are refused too. Siblings run side
-// by side, so a lane neither reads a name a sibling binds nor assigns a name
-// bound outside it, two lanes never call one pledge, and the pledges of one
-// transactional subcontract stay in one lane. let NAME = branch binds the
-// block's final expression once the together ends
+// own pledges in sequence, clauses, every form of control flow that stays
+// inside it, and await, select, and sleep, which hold the lane alone while
+// its siblings run on. A nested together is refused, and a branch ends at
+// its closing brace, so return and a break or continue that would leave it
+// are refused too. Siblings run side by side, so a lane neither reads a
+// name a sibling binds nor assigns a name bound outside it, two lanes never
+// call one pledge, and the pledges of one transactional subcontract stay in
+// one lane. let NAME = branch binds the block's final expression once the
+// together ends
 #include "checker.hpp"
 
 namespace geas {
@@ -170,15 +171,6 @@ void Checker::refuseInLane(std::string_view word) {
     }
     emit(laneLo_, laneHi_, quoted(word) + " cannot leave a branch; a branch ends at its closing "
                            "brace, so only a loop inside it can be left early");
-}
-
-// await, select, and sleep, none of which a lane waits on
-void Checker::refuseLaneWait(std::int64_t lo, std::int64_t hi, std::string_view word) {
-    if (!isInLane_) {
-        return;
-    }
-    emit(lo, hi, quoted(word) + " cannot appear in a branch; a branch runs its calls through "
-                 "without waiting, so " + std::string{word} + " before or after the together");
 }
 
 // One pledge called from two statements of a fork, or two pledges of one

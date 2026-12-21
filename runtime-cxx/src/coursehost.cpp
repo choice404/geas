@@ -128,6 +128,7 @@ Status courseCheckpoint(GeasContract* c, GeasCourseFrame* f) {
     Course* k = courseOf(c, f);
     if (!k) return Status::State;
     Lane* lane = laneOf(c, f);
+    laneNoteWait(c, f, false);
     if (lane) lanePublish(k, lane);
     else coursePublishStep(k);
     if (k->held != GEAS_OK) return fromC(k->held);

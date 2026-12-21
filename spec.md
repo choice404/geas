@@ -684,7 +684,9 @@ A `select` holds at least one arm, an empty one is a compile error.
 
 *Suspend and wake.* At an `await`, a `sleep`, a `select`, or a `together`
 that cannot finish yet, the function returns to the runtime, the course reads
-WAITING, and its worker goes back to the pool. A signal's first delivery, a
+WAITING, and its worker goes back to the pool; a branch of a `together`
+waits the same way at its own `await`, `sleep`, or `select`, see Branches
+below. A signal's first delivery, a
 tick that finds the wait's deadline due, or the last call or branch of a
 `together` finishing schedules the next entry, which jumps straight to the saved step.
 A wait's deadline is fixed the first time its step runs and travels with the
@@ -744,13 +746,12 @@ at the head of a statement directly inside a `together` and after
 inside a branch you write ordinary course code: `let` and `let mut` bindings
 that stay local to the branch, `if`, `match`, `while`, `for`, calls of the
 contract's own pledges in sequence, the members of its subcontracts by bare
-name included, clause calls, `now()`, and `?`. A branch reads every binding
-made before the `together`. What a branch cannot do is wait or leave, since
-it runs its calls straight through: `await`, `sleep`, and `select` are
-refused in it and belong before or after the `together`, a nested `together`
-is refused and its calls become sibling statements of the outer one,
-`return` is refused, and a `break` or a `continue` only leaves a loop inside
-the branch, never the branch itself. A branch cannot assign a binding made
+name included, clause calls, `now()`, `?`, and the waits, `await`, `sleep`,
+and `select`. A branch reads every binding made before the `together`. What
+a branch cannot do is leave, or fork again: a nested `together` is refused
+and its calls become sibling statements of the outer one, `return` is
+refused, and a `break` or a `continue` only leaves a loop inside the branch,
+never the branch itself. A branch cannot assign a binding made
 outside it and cannot read one a sibling statement of the same `together`
 makes, the siblings run side by side, so the value a branch has to hand on
 goes out through `let x = branch { ... }`. That binds `x` once the whole
@@ -758,6 +759,46 @@ goes out through `let x = branch { ... }`. That binds `x` once the whole
 `Unit` when the block ends with anything else, the same way `let` on a single
 call binds after the block; a bound branch's value never holds a pledge
 value, since it is a course local like any other.
+
+A wait inside a branch holds that branch alone. So `await`, `sleep`, and
+`select` mean in a branch exactly what they mean in the course body, the
+payload, the `within` that turns it into an `Option`, the first ready arm in
+source order, and while one branch waits its siblings run on. An `await`
+binding and the names a `select` arm binds are locals of the branch they sit
+in, like any of its `let`s. A waiting branch is a step number and a deadline,
+the way a waiting course is: it leaves the pool and holds no worker, so a
+branch waiting three days on an approval costs the pool nothing while the
+branch beside it runs its calls. A signal's first delivery wakes every branch
+waiting in the fork, in the order they are written, and each polls its wait
+again, so two branches may await the same signal and both see its payload,
+since a signal latches once and every waiter reads what it latched. A tick
+looks at the deadlines of the waiting branches beside the course's own, and
+wakes each branch whose deadline is due. A wait's deadline is fixed the first
+time its step runs and travels with the row, the same rule as the course's,
+so neither a re-entry nor a park moves it. The fork, and with it the course,
+moves past the `together` only once every branch has ended, so a fork whose
+branches wait leaves the course suspended at the fork until the last of them
+is done.
+
+```text
+together {
+    let receipt = branch {
+        let auth = authorize(Card { number: card })?
+        if amount > 1000 {
+            await reviewed
+        }
+        capture(auth)?
+    }
+    let held = branch {
+        let window = plan(hold)?
+        reserve(sku, window)?
+    }
+}
+```
+
+There the payment waits on a `reviewed` signal for a large order while the stock goes
+ahead and plans and reserves, and the course reaches `ship` once both chains
+are done.
 
 Two branches never share a pledge, a pledge named in two branches of one
 `together` is refused, since a pledge runs in one place at a time. And the
@@ -785,9 +826,19 @@ comes back at its saved step, its call in flight running again from its start,
 and a branch never entered starts at its first step. A park while a branch's
 body runs is put off to the next point the park rules allow, the way a
 together call's is, and the row it writes carries each branch's state and
-step. The course's own step reads the fork's while the branches run, and a
-host reads where each branch stands through `geas_course_lane_info`, see
-[docs/abi.md](docs/abi.md).
+step, and a waiting branch's deadline with it. A fork whose branches all wait,
+with no body in flight, is a fork at rest, and it parks as it stands, an
+armed autopark writing the row the moment the last branch comes to rest. A
+resume or a claim arms each waiting branch again at its step with the
+deadline the row carried, held to that wait's own duration from now the way a
+waiting course's is, and a release while branches wait writes its last row
+with them waiting, so the process that claims it picks the waits back up.
+The course's own step reads the fork's while the branches run or wait, and
+while branches wait, `geas_course_info` and `geas_course_wait` read the course
+waiting at the fork's step with the nearest deadline among them, so a host
+sees one deadline for the whole fork. A host reads where each branch stands
+through `geas_course_lane_info`, which reports a resting branch as waiting at
+the step of its wait, see [docs/abi.md](docs/abi.md).
 
 The branches share the instance the way the calls of a `together` do: branch
 code runs one branch at a time under the instance lock, and the bodies of
@@ -806,7 +857,13 @@ the contract Remedying while the calls still run; they finish and latch, and
 the last one back runs the remedy pass, so whatever landed is undone with the
 rest. A break or a lapse during a fork cuts every branch the same way: a
 branch meets the cut at its next operation, one still waiting for a worker
-never starts, and the last branch to leave runs the remedy pass.
+never starts, and the last branch to leave runs the remedy pass. A branch
+resting at a wait is dropped at once, the way a waiting course is, by a
+break, an automatic Broken, a lapse that breaks the contract, or a release,
+and since it holds no worker and no body, a break or a release while branches
+only wait goes ahead at once. A cancel request alone moves a waiting branch
+no more than it moves a waiting course, the branch meets the cut the next
+time something wakes it.
 
 *The course's end is not the contract's state.* A course finishes when it
 falls off its end, runs `return`, or meets an `Err` or a `None` at a `?`; it
@@ -1791,9 +1848,8 @@ lifting one is a tail addition the stability promise already leaves room for.
 - A `together` runs the contract's own pledges, its subcontracts' members
   among them, and never a pledge of another contract, signed or held as a
   value.
-- A branch of a `together` runs its calls straight through, so `await`,
-  `sleep`, `select`, and a nested `together` are refused inside it; the
-  course waits before or after the `together`.
+- A branch of a `together` holds no nested `together`; the calls it would
+  fork become sibling statements of the outer one.
 - A pledge value inside a course lives within one expression and never in a
   course local, since the frame rides the park row and a pledge value has no
   encoding there; a clause takes the value further.

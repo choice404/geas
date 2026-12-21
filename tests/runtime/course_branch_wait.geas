@@ -1,0 +1,31 @@
+// Branches that wait: one awaits a signal, calls, and sleeps, one selects
+// between that signal, another, and a timeout before its call, and a plain
+// call stands beside them. The value the select branch makes reaches the
+// call after the together
+contract BranchWait {
+    pledge first(value: Int) -> Option<Int>
+    pledge second(value: Int) -> Option<Int>
+    pledge third(value: Int) -> Option<Int>
+    pledge settle(value: Int) -> Option<Int>
+    signal ready(value: Int)
+    signal stop()
+    course {
+        together {
+            branch {
+                let n = await ready
+                first(n)?
+                sleep 2s
+            }
+            let picked = branch {
+                let chosen = select {
+                    await ready as v -> v
+                    await stop -> 0
+                    timeout 5s -> 1
+                }
+                second(chosen)?
+            }
+            third(1)?
+        }
+        settle(picked)?
+    }
+}

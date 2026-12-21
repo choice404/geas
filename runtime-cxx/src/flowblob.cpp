@@ -159,19 +159,29 @@ Status putJoin(const Course& k, FlowOut& o) {
     return Status::Ok;
 }
 
+// Whether a lane's wait fields go into the row: a lane resting at a wait,
+// or one owed at a step whose wait it already polled
+bool laneKeepsWait(const Lane& lane) {
+    uint32_t state = lane.state;
+    if (state != GEAS_LANE_WAITING && state != GEAS_LANE_ENTERED &&
+        state != GEAS_LANE_CANCELLED) return false;
+    return lane.frame.wait_step != 0 && lane.frame.wait_step == lane.frame.step;
+}
+
 // The fork in flight, written only when there is one: its step, then each
-// lane's state, step, and status, and the two wait fields no lane uses
+// lane's state, step, status, and wait fields
 void putFork(const Course& k, FlowOut& o) {
     o.u32(k.forkStep);
     o.u32(k.forkN);
     for (uint32_t i = 0; i < k.forkN; i++) {
         const Lane& lane = k.fork[i];
         bool isStopped = lane.state == GEAS_LANE_STOPPED;
+        bool keepsWait = laneKeepsWait(lane);
         o.u8(static_cast<uint8_t>(lane.state));
         o.u32(lane.frame.step);
         o.u32(isStopped ? lane.frame.status : static_cast<uint32_t>(GEAS_OK));
-        o.i64(0);
-        o.u32(0);
+        o.i64(keepsWait ? lane.frame.wait_due_ms : 0);
+        o.u32(keepsWait ? lane.frame.wait_step : 0);
     }
 }
 

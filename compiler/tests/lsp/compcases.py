@@ -22,6 +22,7 @@ BLESS = os.environ.get("BLESS") == "1"
 SHOP = os.path.join(HERE, "nav", "shop.geas")
 PARTS = os.path.join(HERE, "nav", "parts.geas")
 LANES = os.path.join(HERE, "nav", "lane", "lanes.geas")
+WAITS = os.path.join(HERE, "nav", "lane", "waits.geas")
 SKELETON = os.path.join(ROOT, "skeleton")
 COURSE = os.path.join(SKELETON, "order_course.geas")
 AMENDED = os.path.join(SKELETON, "order_course_v2.geas")
@@ -164,6 +165,14 @@ CASES = [
      {"let", "order", "total", "count", "now"}, {"branch", "held", "base", "seen"}),
     ("course statement start before the together", LANES, at("        |together {"),
      {"let", "together", "order"}, {"branch", "total", "count"}),
+    ("lane body statement start beside an await", WAITS, at("                |confirm(grant"),
+     {"await", "select", "sleep", "let", "grant", "order"}, {"branch", "held", "extra"}),
+    ("lane await operand", WAITS, at("let grant = |await approved"),
+     {"await", "select", "order"}, {"branch", "held"}),
+    ("lane select arm", WAITS, at("                    |await cancelled"),
+     {"await", "timeout"}, set()),
+    ("lane select arm body", WAITS, at("as extra -> |held + extra"),
+     {"held", "extra", "order"}, {"grant"}),
     ("select arm", COURSE, at("            |await delivered as parcel"),
      {"await", "timeout"}, set()),
     ("import line", SHOP, at("import |parts"), {"parts", "shop"}, {"Card"}),

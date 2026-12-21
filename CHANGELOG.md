@@ -4,6 +4,27 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.20.0] the patient branch
+
+A branch can wait. `await`, `sleep`, and `select` mean inside a `branch` what they mean in the body of a course, so one branch of a `together` can sit on a signal, a timer, or the first of several while its siblings go on calling. A waiting branch leaves the pool and holds no worker. A signal wakes every branch that waits, in the order they are written, so two branches may await the same signal and both read its payload, and the tick weighs a branch's deadline beside the course's own. A `together` whose branches all rest parks as it stands, each wait's deadline riding the row, and a resume or a claim arms them again, on either engine and across the two. The frozen surface grows by one enum value at its tail, `GEAS_LANE_WAITING`: no call, struct, or blob version was added, a version 6 row written by 1.19.0 reads as it did, and the text and hash of every course without a wait in a branch are what they were.
+
+- accept `await`, `select`, and `sleep` in a branch with the types and scope they have in the course body, an await's binding and a select arm's names local to the branch
+- keep refusing in a branch a nested `together`, a `return`, a `break` or `continue` that leaves it, an outer assignment, and a sibling's binding, an awaited one among them
+- emit a wait in a lane the way the course body emits it, the lane's function answering `GEAS_COURSE_SUSPENDED` at a wait that is not ready and entered again at the same step
+- take `geas_course_await`, `geas_course_sleep`, and `geas_course_select` on a lane's own frame, and honour a lane's suspend only straight after a wait that answered wait, any other one stopping the lane on `GEAS_ERR_TYPE`
+- add `GEAS_LANE_WAITING` at the tail of `GeasCourseLaneState`, a resting lane keeping its wait step and its deadline in the version 6 fields that were there for it
+- hand a signal's wake to the fork first, every waiting lane back on the pool in lane order, the course entered again only once no lane is out or waiting
+- check lane deadlines on the tick before the course's own, and fix a wait's deadline the first time its step runs
+- end every resting lane at a break, an automatic Broken, a lapse that breaks the contract, or a release, and leave it resting at a cancel request until its next wake, as a waiting course is left
+- park, release, and break while lanes only wait, write the autopark row when the last lane comes to rest, and arm every waiting lane again at the first poll after a resume or a claim, its deadline held to the wait's own length
+- report a course waiting at its fork step with the nearest lane deadline from `geas_course_info` and `geas_course_wait`, and a resting lane as waiting from `geas_course_lane_info`
+- refuse a row whose lane state is past waiting, whose deadline has no wait step, whose wait step is not the lane's own, or whose waiting lane has none
+- move the course ticker and its monotonic clock into `courseticker.c`
+- add `test-course-lane-waits`, `test-course-lane-waits-park`, and `test-course-branch-wait` with their ThreadSanitizer parts, the last compiled from a `.geas` source whose child parks at rest for its parent to resume
+- grow `test-engine-diff` with 13 scripted lane wait walks and `test-engine-cross` with forks parked at rest under one engine and taken under the other, 13 rows with altered wait fields answered alike by both
+- bring `make check` to 84 gates and 28 ThreadSanitizer parts on either engine
+- answer `serverInfo` version 1.20.0, the VS Code extension at 1.20.0
+
 ## [v1.19.0] the parted road
 
 A `together` now holds branches. A `branch` is a block of its own inside a `together`, with its own locals, its own `if`, `match`, and loops, and as many calls of the contract's pledges as it needs one after another, and the branches of one `together` run side by side the way its single calls always have. `let x = branch { ... }` binds what the block ends on once the `together` is through. A `?` that fires ends its own branch and no other, the siblings run to their own ends, and then the course weighs them in the order they were written. Each branch keeps its own count of steps on the park row, so after a resume or a claim a branch that ended stays ended, one that had started picks up at the step it saved, and one that never started begins at its top. Both engines carry it, and a fork parked under one resumes and claims under the other. The frozen surface grows at its tails and nowhere else: two calls and two structs join `geas.h`, the flow blob gains version 6 for a row parked with a fork in flight, every other row is the version 5 row byte for byte, and no existing call, header field, hash, mangled name, or golden output changed.

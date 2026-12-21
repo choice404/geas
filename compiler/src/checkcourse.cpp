@@ -54,7 +54,6 @@ TyId Checker::inferAwait(const Expr& expr, const AwaitExpr& await) {
         emitAt(expr, "'await' appears outside a course");
         return unknown();
     }
-    refuseLaneWait(expr.lo, expr.hi, "await");
     const SignalDecl* signal = awaitedSignal(expr, await.signal);
     if (signal == nullptr) {
         return unknown();
@@ -73,7 +72,6 @@ TyId Checker::checkSelect(const Expr& expr, const SelectExpr& select, TyId want)
     if (select.arms.empty()) {
         emitAt(expr, "a select needs at least one arm");
     }
-    refuseLaneWait(expr.lo, expr.hi, "select");
     TyId first;
     for (const SelectArm& arm : select.arms) {
         const TyId armWant = want.isSet() ? want : first;
@@ -109,7 +107,6 @@ void Checker::checkSleep(const SleepStmt& sleep) {
     if (!isInCourse_) {
         emitAt(duration, "'sleep' appears outside a course");
     }
-    refuseLaneWait(duration.lo, duration.hi, "sleep");
     const TyId wanted = scalar(TyKind::Duration);
     const TyId actual = inferExpr(sleep.duration, wanted);
     if (!isCompatible(wanted, actual)) {

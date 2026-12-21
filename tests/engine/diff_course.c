@@ -19,6 +19,8 @@
  * (diff_courseamend.c) resumes or claims the row, parks what it built under
  * a key of its own so every mapped column is printed, and walks it to the
  * end. The path is a file of this run alone, so no two runs share a row.
+ * The run of seed 0 with a store goes on to the scripted walks of a
+ * contract whose lanes wait (diff_courselanewait.c).
  *
  *   diff_course [cases] [seed] [store] */
 #include "cross.h"
@@ -136,6 +138,7 @@ static int start(void) {
     }
     for (uint32_t k = 0; k < COURSE_SHAPES; k++) dc_register(g_first.rt, &g_shapes[k]);
     for (uint32_t k = 0; k < AMEND_SHAPES; k++) dc_register(g_first.rt, &g_prior[k]);
+    dc_lane_wait_register(g_first.rt);
     if (!dc_ready(&g_first) || !dc_start(&g_second)) return 0;
     for (uint32_t k = 0; k < AMEND_SHAPES; k++) dc_register(g_second.rt, &g_next[k]);
     return dc_ready(&g_second);
@@ -151,6 +154,7 @@ int main(int argc, char** argv) {
     for (uint32_t i = 0; i < cases; i++) run_case(i);
     for (uint32_t i = 0; dsn && i < cases / 2; i++) run_park_case(i, dsn);
     for (uint32_t i = 0; dsn && i < cases / 2; i++) run_amend_case(i, dsn);
+    if (dsn && seed == 0) dc_lane_wait_walks(&g_first, dsn);
     dc_stop(&g_second);
     dc_stop(&g_first);
     printf("done\n");

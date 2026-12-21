@@ -1,0 +1,44 @@
+// Waits and calls mixed across the branches of one together: two branches
+// await the same signal and each sees its payload, a branch calls, waits,
+// and calls again, and a single call runs beside them all
+contract Flow {
+    pledge reserve(n: Int) -> Result<Int, Int>
+    pledge confirm(n: Int) -> Result<Int, Int>
+    pledge quote(n: Int) -> Option<Int>
+    pledge notify(n: Int) -> Option<Int>
+    pledge audit(n: Int) -> Option<Int>
+    signal approved(n: Int)
+    signal cancelled()
+
+    course {
+        let order = 7
+        together {
+            let first = branch {
+                let held = reserve(order)?
+                let grant = await approved
+                confirm(held + grant)?
+            }
+            let second = branch {
+                let grant = await approved
+                let price = quote(grant)?
+                sleep 1s
+                let outcome = select {
+                    await cancelled -> 0
+                    timeout 30s -> price
+                }
+                outcome
+            }
+            branch {
+                for item in [1, 2, 3] {
+                    if item > 2 {
+                        break
+                    }
+                    sleep 100ms
+                    audit(item)?
+                }
+            }
+            notify(order)?
+        }
+        notify(first + second)?
+    }
+}

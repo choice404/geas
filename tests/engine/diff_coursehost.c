@@ -11,8 +11,9 @@
  * it, and counts what the pool did meanwhile: every course entry, body,
  * wait, and event is noted, and the pool is at rest once two drains in a
  * row saw nothing noted. A wait on the course follows, since a wait ticks
- * and a tick may start the course again, and the settle goes round until
- * that wait saw nothing either. Until then the host never ticks, so a body
+ * and a tick may start the course again or put a resting lane back on the
+ * pool, then another drain, and the settle goes round until the wait and
+ * that drain saw nothing either. Until then the host never ticks, so a body
  * or a retry wait on the worker moves the clock with no other thread
  * reading it, and every deadline lapses on the worker.
  *
@@ -181,6 +182,10 @@ void dc_settle(CourseHost* h, GeasContract* c) {
         GeasCourseInfo info = { .size = sizeof(info) };
         GeasStatus st = geas_course_wait(c, -1, &info);
         if (st != GEAS_OK) printf("settle wait %d\n", st);
+        /* The wait's tick may put a resting lane whose deadline fell due on
+         * the pool while the course stays waiting, so the pool is drained
+         * once more before the settle trusts the count */
+        drain_quiet(h);
         if (atomic_load(&g_noted) == before) return;
     }
 }

@@ -281,8 +281,11 @@ GeasStatus geas_course_together(void* ctx, GeasCourseFrame* f, const GeasCourseC
  * step 0 on its first entry and slots the course's own, and gives
  * the lock up around each pledge body the way a together call does, so
  * lane code is serialized and bodies run at once. Inside a lane
- * geas_course_call, geas_course_checkpoint, and geas_course_now take the
- * lane's frame; every other course operation answers GEAS_ERR_STATE. Once
+ * geas_course_call, geas_course_await, geas_course_sleep,
+ * geas_course_select, geas_course_checkpoint, and geas_course_now take the
+ * lane's frame; together and fork answer GEAS_ERR_STATE. A lane that waits
+ * leaves the pool and is entered again at its step on a signal's first
+ * delivery or lapse, a tick that finds its deadline due, or the cut. Once
  * every lane ended the course is entered again at the same step, and that
  * poll answers the status of the first lane in lane order that stopped, the
  * course stopping on it, or else GEAS_OK with *ready GEAS_COURSE_READY and
@@ -353,15 +356,17 @@ GeasStatus geas_course_wait(GeasContract* c, int64_t timeout_ms, GeasCourseInfo*
 
 /* Where one lane of the fork in flight stands. IDLE has not entered its
  * function yet, ENTERED is inside it, DONE, FIRED, and STOPPED are its three
- * ends, and CANCELLED was cut off by a break, a release, or the contract
- * breaking, at the step it stood at */
+ * ends, CANCELLED was cut off by a break, a release, or the contract
+ * breaking, at the step it stood at, and WAITING rests at the wait of its
+ * step until a signal, its deadline, or the cut moves it */
 typedef enum GeasCourseLaneState {
     GEAS_LANE_IDLE = 0,
     GEAS_LANE_ENTERED,
     GEAS_LANE_DONE,
     GEAS_LANE_FIRED,
     GEAS_LANE_STOPPED,
-    GEAS_LANE_CANCELLED
+    GEAS_LANE_CANCELLED,
+    GEAS_LANE_WAITING
 } GeasCourseLaneState;
 
 /* size is set by the caller to sizeof(GeasCourseLaneInfo) of its header;

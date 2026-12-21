@@ -4,7 +4,7 @@
  * running, round after round, against one engine. The course calls a
  * pledge that retries, runs a together of three calls, one of them inside a
  * transactional subcontract, forks three lanes whose bodies run at once
- * (stress_lanes.c), selects over a signal and a timeout, sleeps,
+ * and two of which wait (stress_lanes.c), selects over a signal and a timeout, sleeps,
  * awaits the signal with a within, and calls once more, so entries, waits,
  * joined calls, lapses, and remedy passes land while other threads call in.
  * A claimer that wins a row signals and waits on the course it got, then
@@ -24,9 +24,10 @@
  *   - a hook reads the course and its lanes and its wait on the course is
  *     refused
  *   - a lane enters at 0 or a step of its own, every read of a lane holds
- *     to the lane states, its own steps, and a status only when stopped, no
- *     lane is inside its function once the pool drained, and an instance
- *     never claimed has every lane it launched ended
+ *     to the lane states, its own steps, and a status only when stopped, a
+ *     lane waits only at a wait of its own, no lane is inside its function
+ *     once the pool drained, an instance never claimed has every lane it
+ *     launched ended, and the closing break leaves no lane waiting
  *   - a park answers OK or the refusal of a running course, a claim OK,
  *     GEAS_ERR_NAME, or GEAS_ERR_STATE, a course read and a wait GEAS_OK
  *   - an ended instance frees once its course settled and the pool drained

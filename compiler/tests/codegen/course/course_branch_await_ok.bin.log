@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_branch_await_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // A branch awaits a signal and runs on with its payload while the
+  ^

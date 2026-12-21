@@ -1,0 +1,4 @@
+exit 1
+tests/check/course_branch_wait_ok.geas: 1:1: error: a --bin build needs exactly one Main contract
+  // Waits and calls mixed across the branches of one together: two branches
+  ^

@@ -37,13 +37,14 @@
  * geas_course_wait, read a published copy under the course's own mutex, a
  * leaf taken below the instance lock or alone; the step is published there
  * at every checkpoint and the rest at every landing. The pool's queue lock
- * is a leaf as well, so an entry is queued with the instance lock held. The
- * ticker thread's mutex is a leaf taken alone or below the runtime lock.
+ * is a leaf as well, so an entry is queued with the instance lock held.
  *
  * coursejoin.c runs the calls of a together on the pool beside the course,
- * courselane.c runs the lanes of a fork the same way, and coursepark.c
- * writes the park row an armed autopark keeps; all three work over the
- * engine state here under the same instance lock. */
+ * courselane.c runs the lanes of a fork the same way, courselanewait.c
+ * rests and wakes the lanes that wait, and coursepark.c writes the park row
+ * an armed autopark keeps; all of them work over the engine state here
+ * under the same instance lock. courseticker.c holds the monotonic clock and
+ * the ticker thread. */
 
 #include "runtime_internal.h"
 
@@ -65,42 +66,6 @@ static int64_t due_after(int64_t start, int64_t ms) {
     return start + ms;
 }
 
-/* An absolute CLOCK_MONOTONIC time ms from now, for a condition variable
- * built on that clock. A negative ms is now */
-struct timespec geas_rt_monotonic_after(int64_t ms) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    if (ms < 0) ms = 0;
-    /* A wait past the far end of time_t waits until that end instead */
-    int64_t secs = ms / 1000;
-    if (secs > INT64_MAX - 1 - (int64_t)ts.tv_sec) {
-        ts.tv_sec = (time_t)(INT64_MAX - 1);
-        return ts;
-    }
-    ts.tv_sec += (time_t)secs;
-    ts.tv_nsec += (long)(ms % 1000) * 1000000L;
-    ts.tv_sec += ts.tv_nsec / 1000000000L;
-    ts.tv_nsec %= 1000000000L;
-    return ts;
-}
-
-int geas_rt_cond_init_monotonic(pthread_cond_t* cv) {
-    pthread_condattr_t attr;
-    if (pthread_condattr_init(&attr) != 0) return -1;
-    int rc = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
-    if (rc == 0) rc = pthread_cond_init(cv, &attr);
-    pthread_condattr_destroy(&attr);
-    return rc;
-}
-
-static struct timespec monotonic_after(int64_t ms) {
-    return geas_rt_monotonic_after(ms);
-}
-
-static int cond_init_monotonic(pthread_cond_t* cv) {
-    return geas_rt_cond_init_monotonic(cv);
-}
-
 /* ---- publication ---- */
 
 /* Whether a reader should still call the course RUNNING: an entry scheduled
@@ -116,7 +81,7 @@ static void course_publish(GeasCourse* k) {
     k->pub.state = k->state;
     k->pub.step = k->frame.step;
     k->pub.status = k->frame.status;
-    k->pub.wait_due_ms = k->frame.wait_due_ms;
+    k->pub.wait_due_ms = geas_rt_course_pub_due(k);
     if (!pub_busy(k)) pthread_cond_broadcast(&k->cv);
     pthread_mutex_unlock(&k->mu);
 }
@@ -220,7 +185,7 @@ GeasStatus geas_rt_course_init(GeasContract* c) {
         free(k);
         return GEAS_ERR_OOM;
     }
-    if (cond_init_monotonic(&k->cv) != 0) {
+    if (geas_rt_cond_init_monotonic(&k->cv) != 0) {
         pthread_mutex_destroy(&k->mu);
         free(k);
         return GEAS_ERR_OOM;
@@ -275,9 +240,11 @@ void geas_rt_course_start(GeasContract* c) {
     course_schedule(c);
 }
 
+/* A fork in flight takes the wake to its waiting lanes, and the course
+ * stays where it is until the fork has nothing out */
 void geas_rt_course_wake(GeasContract* c) {
     GeasCourse* k = c->course;
-    if (!k) return;
+    if (!k || geas_rt_fork_wake(c)) return;
     if (k->executing) {
         k->wake = 1;
         return;
@@ -287,13 +254,18 @@ void geas_rt_course_wake(GeasContract* c) {
 
 void geas_rt_course_tick(GeasContract* c) {
     GeasCourse* k = c->course;
-    if (!k || k->state != GEAS_COURSE_WAITING) return;
-    if (course_due(c)) course_schedule(c);
+    if (!k) return;
+    geas_rt_fork_tick(c);
+    if (k->state == GEAS_COURSE_WAITING && course_due(c)) course_schedule(c);
 }
 
+/* Waiting lanes end cancelled whatever the course is doing; a course inside
+ * its function meets the cut at its next operation */
 void geas_rt_course_stop(GeasContract* c) {
     GeasCourse* k = c->course;
-    if (!k || k->executing) return;
+    if (!k) return;
+    geas_rt_fork_cut(c);
+    if (k->executing) return;
     if (k->state != GEAS_COURSE_RUNNING && k->state != GEAS_COURSE_WAITING) return;
     course_land(c, GEAS_COURSE_CANCELLED);
 }
@@ -472,10 +444,6 @@ GeasCourse* geas_rt_course_of(GeasContract* c, GeasCourseFrame* f) {
     return geas_rt_course_main_of(c, f);
 }
 
-static GeasCourse* course_of(GeasContract* c, GeasCourseFrame* f) {
-    return geas_rt_course_main_of(c, f);
-}
-
 int geas_rt_course_running_here(const GeasContract* c) {
     return t_course == c && c->course && c->course->executing;
 }
@@ -502,6 +470,20 @@ GeasStatus geas_rt_course_op_begin(GeasContract* c) {
 
 static GeasStatus course_op_begin(GeasContract* c) {
     return geas_rt_course_op_begin(c);
+}
+
+/* A wait's caller is the course function or a lane, each on its own frame */
+static GeasStatus wait_begin(GeasContract* c, GeasCourseFrame* f) {
+    if (!geas_rt_course_of(c, f)) return GEAS_ERR_STATE;
+    return course_op_begin(c);
+}
+
+/* A lane notes a wait that answered GEAS_COURSE_WAIT, the answer its
+ * SUSPENDED must follow */
+static GeasStatus wait_end(GeasContract* c, GeasCourseFrame* f, GeasStatus st,
+                           const uint32_t* ready) {
+    geas_rt_lane_note_wait(c, f, st == GEAS_OK && *ready == GEAS_COURSE_WAIT);
+    return st;
 }
 
 /* The deadline of the wait at the frame's step, fixed on its first poll and
@@ -580,19 +562,13 @@ static void none_of(GeasValue* out) {
     out->ty = GEAS_TY_OPTION;
 }
 
-GeasStatus geas_course_await(void* ctx, GeasCourseFrame* f, uint32_t signal,
+static GeasStatus await_poll(GeasContract* c, GeasCourseFrame* f, uint32_t signal,
                              int has_within, int64_t within_ms,
                              uint32_t* ready, GeasValue* out) {
-    if (!ctx || !f || !ready || !out) return GEAS_ERR_TYPE;
-    *ready = GEAS_COURSE_WAIT;
-    GeasContract* c = ctx;
-    if (!course_of(c, f)) return GEAS_ERR_STATE;
-    GeasStatus st = course_op_begin(c);
-    if (st != GEAS_OK) return st;
     if (!is_signal_index(c, signal)) return GEAS_ERR_TYPE;
     uint8_t latch = c->pledge_state[signal];
     if (latch == PLEDGE_FULFILLED) {
-        st = payload_ready(c, signal);
+        GeasStatus st = payload_ready(c, signal);
         if (st != GEAS_OK) return st;
         if (has_within) st = some_of(c, signal, out);
         else *out = signal_payload(c, signal);
@@ -610,17 +586,27 @@ GeasStatus geas_course_await(void* ctx, GeasCourseFrame* f, uint32_t signal,
     return GEAS_OK;
 }
 
+GeasStatus geas_course_await(void* ctx, GeasCourseFrame* f, uint32_t signal,
+                             int has_within, int64_t within_ms,
+                             uint32_t* ready, GeasValue* out) {
+    if (!ctx || !f || !ready || !out) return GEAS_ERR_TYPE;
+    *ready = GEAS_COURSE_WAIT;
+    GeasContract* c = ctx;
+    GeasStatus st = wait_begin(c, f);
+    if (st == GEAS_OK) st = await_poll(c, f, signal, has_within, within_ms, ready, out);
+    return wait_end(c, f, st, ready);
+}
+
 GeasStatus geas_course_sleep(void* ctx, GeasCourseFrame* f, int64_t duration_ms,
                              uint32_t* ready) {
     if (!ctx || !f || !ready) return GEAS_ERR_TYPE;
     *ready = GEAS_COURSE_WAIT;
     GeasContract* c = ctx;
-    if (!course_of(c, f)) return GEAS_ERR_STATE;
-    GeasStatus st = course_op_begin(c);
-    if (st != GEAS_OK) return st;
+    GeasStatus st = wait_begin(c, f);
+    if (st != GEAS_OK) return wait_end(c, f, st, ready);
     int64_t due = wait_due(c, f, duration_ms);
     if (geas_rt_now(c->rt) >= due) wait_done(f, ready);
-    return GEAS_OK;
+    return wait_end(c, f, st, ready);
 }
 
 /* Every arm a timeout or a signal of this contract */
@@ -646,16 +632,10 @@ static int64_t shortest_timeout(const GeasCourseArm* arms, size_t narms) {
 
 /* The select keeps one deadline in the frame, its shortest timeout's, and
  * reads every timeout arm off the first poll's time that deadline implies */
-GeasStatus geas_course_select(void* ctx, GeasCourseFrame* f, const GeasCourseArm* arms,
+static GeasStatus select_poll(GeasContract* c, GeasCourseFrame* f, const GeasCourseArm* arms,
                               size_t narms, uint32_t* ready, uint32_t* chosen,
                               GeasValue* payload) {
-    if (!ctx || !f || !ready || !chosen || !payload) return GEAS_ERR_TYPE;
-    *ready = GEAS_COURSE_WAIT;
-    GeasContract* c = ctx;
-    if (!course_of(c, f)) return GEAS_ERR_STATE;
-    GeasStatus st = course_op_begin(c);
-    if (st != GEAS_OK) return st;
-    st = check_arms(c, arms, narms);
+    GeasStatus st = check_arms(c, arms, narms);
     if (st != GEAS_OK) return st;
     int64_t shortest = shortest_timeout(arms, narms);
     int64_t start = 0;
@@ -688,6 +668,17 @@ GeasStatus geas_course_select(void* ctx, GeasCourseFrame* f, const GeasCourseArm
     }
     /* Every arm awaits a signal that lapsed */
     return can_arrive ? GEAS_OK : GEAS_ERR_STATE;
+}
+
+GeasStatus geas_course_select(void* ctx, GeasCourseFrame* f, const GeasCourseArm* arms,
+                              size_t narms, uint32_t* ready, uint32_t* chosen,
+                              GeasValue* payload) {
+    if (!ctx || !f || !ready || !chosen || !payload) return GEAS_ERR_TYPE;
+    *ready = GEAS_COURSE_WAIT;
+    GeasContract* c = ctx;
+    GeasStatus st = wait_begin(c, f);
+    if (st == GEAS_OK) st = select_poll(c, f, arms, narms, ready, chosen, payload);
+    return wait_end(c, f, st, ready);
 }
 
 int64_t geas_course_now(void* ctx) {
@@ -740,7 +731,7 @@ GeasStatus geas_course_info(GeasContract* c, GeasCourseInfo* out) {
  * state. A timed wait that fails for any reason but its deadline is
  * reported and answers GEAS_ERR_STATE. Under k->mu */
 static GeasStatus wait_settled(GeasCourse* k, int64_t timeout_ms) {
-    struct timespec until = monotonic_after(timeout_ms > 0 ? timeout_ms : 0);
+    struct timespec until = geas_rt_monotonic_after(timeout_ms > 0 ? timeout_ms : 0);
     while (pub_busy(k)) {
         if (timeout_ms < 0) {
             pthread_cond_wait(&k->cv, &k->mu);
@@ -779,103 +770,4 @@ GeasStatus geas_course_wait(GeasContract* c, int64_t timeout_ms, GeasCourseInfo*
     pthread_mutex_unlock(&k->mu);
     info_copy(out, &view);
     return st;
-}
-
-/* ---- the ticker ---- */
-
-static void* ticker_main(void* arg) {
-    GeasRuntime* rt = arg;
-    pthread_mutex_lock(&rt->ticker_mu);
-    while (!rt->ticker_stop) {
-        struct timespec until = monotonic_after(rt->ticker_ms);
-        int rc = 0;
-        while (!rt->ticker_stop && rc == 0)
-            rc = pthread_cond_timedwait(&rt->ticker_cv, &rt->ticker_mu, &until);
-        if (rt->ticker_stop) break;
-        if (rc != ETIMEDOUT)
-            fprintf(stderr, "[libgeasrt] ticker wait failed: %s\n", strerror(rc));
-        pthread_mutex_unlock(&rt->ticker_mu);
-        GeasStatus st = geas_runtime_tick(rt);
-        if (st != GEAS_OK) fprintf(stderr, "[libgeasrt] ticker tick failed: %d\n", st);
-        pthread_mutex_lock(&rt->ticker_mu);
-    }
-    pthread_mutex_unlock(&rt->ticker_mu);
-    return NULL;
-}
-
-/* Builds the ticker's lock pair and thread. Under the runtime lock, which
- * the new thread never takes while it holds ticker_mu */
-static GeasStatus ticker_spawn(GeasRuntime* rt, uint32_t interval_ms) {
-    if (pthread_mutex_init(&rt->ticker_mu, NULL) != 0) return GEAS_ERR_OOM;
-    if (cond_init_monotonic(&rt->ticker_cv) != 0) {
-        pthread_mutex_destroy(&rt->ticker_mu);
-        return GEAS_ERR_OOM;
-    }
-    rt->ticker_ms = interval_ms;
-    rt->ticker_stop = 0;
-    if (pthread_create(&rt->ticker, NULL, ticker_main, rt) != 0) {
-        pthread_cond_destroy(&rt->ticker_cv);
-        pthread_mutex_destroy(&rt->ticker_mu);
-        return GEAS_ERR_OOM;
-    }
-    return GEAS_OK;
-}
-
-GeasStatus geas_runtime_start_ticker(GeasRuntime* rt, uint32_t interval_ms) {
-    if (!rt || interval_ms == 0) return GEAS_ERR_TYPE;
-    pthread_mutex_lock(&rt->lock);
-    GeasStatus st = GEAS_ERR_STATE;
-    if (!rt->ticker_running && !rt->ticker_stopping) st = ticker_spawn(rt, interval_ms);
-    if (st == GEAS_OK) rt->ticker_running = 1;
-    pthread_mutex_unlock(&rt->lock);
-    return st;
-}
-
-/* The stop joins the ticker thread, so it is refused before anything moves
- * on that thread itself, from a hook or a remedy a tick ran, and on a thread
- * holding an instance lock, which a tick in progress may be waiting for. The
- * lock pair is destroyed only once the join succeeded */
-GeasStatus geas_runtime_stop_ticker(GeasRuntime* rt) {
-    if (!rt) return GEAS_ERR_TYPE;
-    if (geas_rt_holds_instance()) return GEAS_ERR_STATE;
-    pthread_mutex_lock(&rt->lock);
-    if (!rt->ticker_running || rt->ticker_stopping ||
-        pthread_equal(rt->ticker, pthread_self())) {
-        pthread_mutex_unlock(&rt->lock);
-        return GEAS_ERR_STATE;
-    }
-    rt->ticker_stopping = 1;
-    pthread_mutex_lock(&rt->ticker_mu);
-    rt->ticker_stop = 1;
-    pthread_cond_broadcast(&rt->ticker_cv);
-    pthread_mutex_unlock(&rt->ticker_mu);
-    pthread_t thread = rt->ticker;
-    pthread_mutex_unlock(&rt->lock);
-    /* The thread may be inside a tick, which takes the runtime lock */
-    int rc = pthread_join(thread, NULL);
-    if (rc != 0) {
-        fprintf(stderr, "[libgeasrt] ticker join failed: %s\n", strerror(rc));
-        return GEAS_ERR_STATE;
-    }
-    pthread_mutex_lock(&rt->lock);
-    pthread_cond_destroy(&rt->ticker_cv);
-    pthread_mutex_destroy(&rt->ticker_mu);
-    rt->ticker_running = 0;
-    rt->ticker_stopping = 0;
-    pthread_mutex_unlock(&rt->lock);
-    return GEAS_OK;
-}
-
-int geas_rt_on_ticker(GeasRuntime* rt) {
-    pthread_mutex_lock(&rt->lock);
-    int is_ticker = rt->ticker_running && pthread_equal(rt->ticker, pthread_self());
-    pthread_mutex_unlock(&rt->lock);
-    return is_ticker;
-}
-
-void geas_rt_ticker_shutdown(GeasRuntime* rt) {
-    pthread_mutex_lock(&rt->lock);
-    int is_running = rt->ticker_running;
-    pthread_mutex_unlock(&rt->lock);
-    if (is_running) geas_runtime_stop_ticker(rt);
 }

@@ -91,7 +91,7 @@ static void mutate(Blob* b, int which) {
 }
 
 static const char* const k_names[] = {
-    "state past cancelled", "status on a done lane", "stopped with no status", "wait due",
+    "waiting with no wait step", "status on a done lane", "stopped with no status", "wait due",
     "wait step", "fork off the frame step", "fork beside a together", "no lanes at a step",
     "lanes at no step", "one byte short", "lane count past the bytes", "two lanes for three",
     "lane step past its lane", "version 7", "version 5 with a fork", "version 6 with no fork",
@@ -101,11 +101,11 @@ enum { VARIANTS = sizeof(k_names) / sizeof(k_names[0]) };
 
 /* ---- the store ---- */
 
-static int read_flow(sqlite3* db, Blob* b) {
+static int read_flow(sqlite3* db, const char* source, Blob* b) {
     sqlite3_stmt* stmt = NULL;
     const char* sql = "SELECT flow FROM geas_park WHERE pkey = ?";
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
-    sqlite3_bind_blob(stmt, 1, k_source, (int)strlen(k_source), SQLITE_STATIC);
+    sqlite3_bind_blob(stmt, 1, source, (int)strlen(source), SQLITE_STATIC);
     int is_read = 0;
     if (sqlite3_step(stmt) == SQLITE_ROW) {
         int n = sqlite3_column_bytes(stmt, 0);
@@ -120,38 +120,52 @@ static int read_flow(sqlite3* db, Blob* b) {
 }
 
 /* The source row under key with its flow column swapped for b */
-static int write_variant(sqlite3* db, const char* key, const Blob* b) {
+static int write_variant(sqlite3* db, const char* source, const char* key, const Blob* b) {
     sqlite3_stmt* stmt = NULL;
     const char* sql = "INSERT OR REPLACE INTO geas_park SELECT ?, contract, version, shape_hash, state, "
                       "signed_at, vows, latches, errs, subtxn, ?, gen FROM geas_park WHERE pkey = ?";
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) return 0;
     sqlite3_bind_blob(stmt, 1, key, (int)strlen(key), SQLITE_TRANSIENT);
     sqlite3_bind_blob(stmt, 2, b->bytes, (int)b->len, SQLITE_TRANSIENT);
-    sqlite3_bind_blob(stmt, 3, k_source, (int)strlen(k_source), SQLITE_STATIC);
+    sqlite3_bind_blob(stmt, 3, source, (int)strlen(source), SQLITE_STATIC);
     int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
     return rc == SQLITE_DONE;
 }
 
-static int write_variants(const char* dsn) {
+/* count variants of the row under source, variant i under prefix and i,
+ * each the source with mutate applied, or with lane_mutate applied to its
+ * fork section when mutate is NULL */
+static int write_rows(const char* dsn, const char* source, const char* prefix, int count,
+                      void (*mutate)(Blob*, int), CrossForkMutate lane_mutate) {
     sqlite3* db = NULL;
-    static Blob source;
+    static Blob from;
     static Blob b;
-    if (sqlite3_open(dsn, &db) != SQLITE_OK || !read_flow(db, &source)) {
-        printf("fork rows: no %s row in %s\n", k_source, dsn);
+    if (sqlite3_open(dsn, &db) != SQLITE_OK || !read_flow(db, source, &from)) {
+        printf("fork rows: no %s row in %s\n", source, dsn);
         sqlite3_close(db);
         return 0;
     }
     int is_written = 1;
-    for (int i = 0; i < VARIANTS && is_written; i++) {
+    for (int i = 0; i < count && is_written; i++) {
         char key[16];
-        snprintf(key, sizeof(key), "bad%02d", i);
-        b = source;
-        mutate(&b, i);
-        is_written = write_variant(db, key, &b);
+        snprintf(key, sizeof(key), "%s%02d", prefix, i);
+        b = from;
+        if (mutate) mutate(&b, i);
+        else lane_mutate(fork_at(&b), i);
+        is_written = write_variant(db, source, key, &b);
     }
     sqlite3_close(db);
     return is_written;
+}
+
+int cross_fork_write_rows(const char* dsn, const char* source, const char* prefix, int count,
+                          CrossForkMutate mutate) {
+    return write_rows(dsn, source, prefix, count, NULL, mutate);
+}
+
+static int write_variants(const char* dsn) {
+    return write_rows(dsn, k_source, "bad", VARIANTS, mutate, NULL);
 }
 
 int cross_fork_rows(const char* dsn) {

@@ -352,8 +352,11 @@ typedef struct GeasJoinCall {
  * park row brought back has no fn until the course polls the fork again.
  * state is a GeasCourseLaneState, queued says the node is on the pool or on
  * a worker, and can_release that the call the lane is making runs its body
- * with the instance lock released. pub is what geas_course_lane_info reads,
- * under the course's mu. Everything else is under the instance lock */
+ * with the instance lock released. waits says the lane's last operation was
+ * a wait that answered GEAS_COURSE_WAIT, the one moment its function may
+ * answer SUSPENDED, and rewake that a reason to poll its wait again arrived
+ * while it was on the pool or on a worker. pub is what geas_course_lane_info
+ * reads, under the course's mu. Everything else is under the instance lock */
 typedef struct GeasLane {
     struct GeasFuture  node;
     GeasCourseFrame    frame;
@@ -363,6 +366,8 @@ typedef struct GeasLane {
     uint32_t           state;
     uint8_t            queued;
     uint8_t            can_release;
+    uint8_t            waits;
+    uint8_t            rewake;
     GeasCourseLaneInfo pub;
 } GeasLane;
 
@@ -371,6 +376,8 @@ typedef struct GeasLaneRow {
     uint8_t  state;
     uint32_t step;
     uint32_t status;
+    int64_t  wait_due_ms;
+    uint32_t wait_step;
 } GeasLaneRow;
 
 typedef struct GeasForkRow {
@@ -415,10 +422,10 @@ typedef struct GeasForkRow {
  * fork holds its lanes, fork_n of them, for the step fork_step.
  * fork_inflight counts lanes on the pool or on a worker and fork_running the
  * lanes inside their function, a lane whose body runs with the lock released
- * among them. fork_restored marks lanes a park row brought back, whose
- * functions the next poll supplies. The fork is written under the instance
- * lock and the course's mu both, so geas_course_lane_info reads it under mu
- * alone */
+ * among them; a waiting lane is in neither count. fork_restored marks lanes
+ * a park row brought back, whose functions the next poll supplies. The fork
+ * is written under the instance lock and the course's mu both, so
+ * geas_course_lane_info reads it under mu alone */
 typedef struct GeasCourse {
     GeasCourseFrame   frame;
     uint32_t          state;
@@ -706,6 +713,35 @@ GEAS_INTERNAL void geas_rt_lane_publish(GeasCourse* k, GeasLane* lane);
 GEAS_INTERNAL void geas_rt_fork_reclaimed(GeasCourse* k);
 GEAS_INTERNAL void geas_rt_fork_clear(GeasCourse* k);
 GEAS_INTERNAL GeasStatus geas_rt_fork_restore(GeasCourse* k, const GeasForkRow* row);
+
+/* Puts one lane on the pool, entered at its step, or at 0 when it never
+ * entered. Under the instance lock */
+GEAS_INTERNAL void geas_rt_lane_launch(GeasContract* c, GeasLane* lane);
+
+/* Whether nothing of the fork in flight is out: no lane on the pool or on a
+ * worker and none waiting. Under the instance lock */
+GEAS_INTERNAL int geas_rt_fork_quiet(const GeasCourse* k);
+
+/* ---- courselanewait.c ---- */
+
+/* The waits of lanes. note records whether the operation a lane just made on
+ * f was a wait that answered GEAS_COURSE_WAIT; elsewhere it does nothing.
+ * may_wait says the lane's SUSPENDED answer is one it may give, and rest
+ * puts it at its wait. enter calls a lane's function until it ends or rests
+ * with nothing new to see. wake puts every waiting lane back on the pool and
+ * answers 1 while the fork still has a lane out or waiting, so the course
+ * stays where it is; tick does it for a lane whose deadline is due, cut ends
+ * every waiting lane cancelled, and pub_due answers the deadline a reader
+ * of the course is shown, the frame's own or the nearest among waiting
+ * lanes, 0 when none. All under the instance lock */
+GEAS_INTERNAL void geas_rt_lane_note_wait(GeasContract* c, GeasCourseFrame* f, int is_waiting);
+GEAS_INTERNAL int geas_rt_lane_may_wait(const GeasLane* lane);
+GEAS_INTERNAL void geas_rt_lane_rest(GeasLane* lane);
+GEAS_INTERNAL uint32_t geas_rt_lane_enter(GeasContract* c, GeasLane* lane);
+GEAS_INTERNAL int geas_rt_fork_wake(GeasContract* c);
+GEAS_INTERNAL void geas_rt_fork_tick(GeasContract* c);
+GEAS_INTERNAL void geas_rt_fork_cut(GeasContract* c);
+GEAS_INTERNAL int64_t geas_rt_course_pub_due(const GeasCourse* k);
 
 /* The fork section of a flow blob of version 6, read at *off and moved past
  * it: the fork's step and its lanes into out, whose lanes array is plain

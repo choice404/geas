@@ -25,9 +25,9 @@ opens it through `GEAS_RUNTIME_LIB`. The smoke walk, the soname gate, the
 standalone program, and the Python gates run with
 `tests/engine/engine_probe.c` preloaded, which fails the process at exit
 unless every `libgeasrt` it mapped came from `target/geas-out/cxx`.
-`CXX_GATES` in the Makefile names every one of the 81 gates, the four
-gates of a fork's lanes among them, and all 25 rounds of `tsan-workflow` run
-beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
+`CXX_GATES` in the Makefile names every one of the 84 gates, the seven
+gates of a fork's lanes and the lanes that wait among them, and all 28
+rounds of `tsan-workflow` run beside them. [docs/engine.md](../docs/engine.md) says how a host picks an engine.
 
 `test-engine-diff` runs one host, `tests/engine/diff_values`, against both
 engines and compares the text byte for byte: thousands of seeded random value
@@ -54,13 +54,17 @@ under ASan with UBSan and under TSan, where `stress_core`, `stress_flow`,
 and `stress_park` race host threads, the last two with the ticker running,
 the third over park, claim, release, and break. `tests/engine/diff_course`
 walks contracts with a course on the same hand moved clock, calls with
-retries, togethers, forks whose lanes call, fire, stop, and try what a lane
-is refused, selects, sleeps, awaits, checkpoints, and calls made from inside
-a body, a retry wait, a remedy, a course step, a lane step, and a lane's
-body, every lane read after every step, then the park segment over course
-rows, version 6 rows among them, and version 1 rows taken as version 2
-through an amends block, and `stress_course` races the host over running
-courses and their forks on many workers.
+retries, togethers, forks whose lanes call, fire, stop, await, sleep, and
+select and rest at their waits, and make calls off a lane's rules,
+selects, sleeps, awaits, checkpoints, and calls made from inside a body, a
+retry wait, a remedy, a course step, a lane step, and a lane's body, every
+lane read after every step, then the park segment over course rows,
+version 6 rows among them, and version 1 rows taken as version 2 through an
+amends block, then the scripted walks of `diff_courselanewait.c`, whose
+lanes wait on one signal, a within, a sleep, and both arms of a select
+through signals, ticks, parks, resumes, claims, and every cut, and
+`stress_course` races the host over running courses and their forks on many
+workers, two of the lanes resting at a sleep and a select.
 
 `test-engine-cross`, `tests/engine/cross_flow`, parks seeded workflow walks
 under each engine and compares the texts and every park row, `gen` aside,
@@ -75,7 +79,12 @@ after a lane ended, fired, or stopped, with a release or an autopark from a
 lane, and around the fork, under each engine, the version 6 and version 5
 rows the same bytes, then resumes and claims every one under each, and
 `tests/engine/cross_forkrow.c` holds both engines to the same answer for
-every malformed version 6 row. The park stores live under `/dev/shm` when the
+every malformed version 6 row. `tests/engine/cross_forkwait.c` parks lanes
+resting at their waits under each engine, the rows of version 6 with their
+wait fields the same bytes, resumes and claims every one under each and
+drives it to the end, and holds both engines to the same answer for wait
+fields that do and do not hold up, a row with every wait field 0 among
+them. The park stores live under `/dev/shm` when the
 system has it, `ENGINE_STORE_DIR` in the Makefile.
 
 ## Rules of the code
@@ -146,10 +155,11 @@ of order.
 | `future.hpp` | `GeasFuture` skeleton | core |
 | `store.hpp` `storeinst.hpp` `storeseam.cpp` `storecalls.cpp` `storecore.cpp` `storeschema.cpp` `storesqlite.cpp` `storepark.cpp` `storesql.cpp` `storeops.cpp` `storeagg.cpp` `abi_store.cpp` `abi_storeinst.cpp` | `GeasStore`, the seam and the scheme table, SQLite, the park row, the SQL text, and every Store call an instance makes | store |
 | `course.hpp` `course.cpp` | `Course`: the run loop on the pool, the published block, and the hooks sign, resume, the tick, a signal, a lapse, a state change, a release, and the free call | course |
-| `courseops.hpp` `courseops.cpp` | the operations a course function makes: a pledge call, an await, a sleep, a select, and the clock | course |
+| `courseops.hpp` `courseops.cpp` | the operations a course function or a lane makes: a pledge call, an await, a sleep, a select, and the clock | course |
 | `coursejoin.cpp` | together, its calls on the pool beside the course, and the course's own wait for another thread's delivery | course |
 | `courselane.hpp` `courselane.cpp` | the fork, the branches of a together: its lanes on the pool beside the course, each over a frame of its own whose slots are the course's, the cut, the drain barrier, and `geas_course_lane_info` | course |
-| `courselanerow.cpp` | the fork section of a version 6 flow blob, read alike by a plain resume and an amended one | course |
+| `courselanewait.cpp` | the lanes that wait: a lane at rest off the pool, put back by a signal, a lapse, or a due deadline, cut where it stands, and the nearest deadline a reader sees | course |
+| `courselanerow.cpp` | the fork section of a version 6 flow blob with each lane's wait fields, read alike by a plain resume and an amended one | course |
 | `coursehost.cpp` | `geas_course_info`, `geas_course_wait`, and the checkpoint, the course's or a lane's, where an armed autopark writes | course |
 | `abi_course.cpp` | shims for the eleven course calls | course |
 | `abi_probe.cpp` | the hidden probes `tests/runtime/rt_probe.h` reads the engine's insides through, linked from the static archives and left out of the shared library | tests |
@@ -194,13 +204,18 @@ resume it until it finishes, halts, or is cancelled by a break, a request,
 or a state past the live ones. The lanes of a fork run on the pool, each
 under one instance hold with the lock given up around its pledge bodies,
 a lane that fires or stops ending only itself, and the first stopped lane,
-or else the first fired one, deciding the step once every lane ended; a
-break or a release cuts every lane and waits for the ones inside their
-function before the pass and the reclaim run. The frame rides the flow
-blob, so a course parks while it waits, inside a retry wait, with a
-together in flight, or with a fork in flight, each lane at its own step,
-and a resume, a claim, or a release's last row enters it again where it
-stood. A row of
+or else the first fired one, deciding the step once every lane ended. A
+lane awaits, sleeps, and selects on its own frame and rests WAITING off the
+pool while its wait has to wait, put back on the pool in lane order by a
+signal's delivery or lapse and alone by a tick that finds its deadline due,
+the course entered again only once no lane is out and none rests; a break,
+a release, or the contract leaving the live states cuts every lane, a
+resting one where it stands, and waits for the ones inside their function
+before the pass and the reclaim run. The frame rides the flow blob, so a
+course parks while it waits, inside a retry wait, with a together in
+flight, or with a fork in flight, each lane at its own step with its wait
+fields, and a resume, a claim, or a release's last row enters it again
+where it stood, every resting lane polling its wait again. A row of
 an earlier version that one of the contract's amends blocks names resumes
 and claims through that block, the vows, items, subcontracts, remedies,
 seeds, and course frame mapped in the C runtime's order.

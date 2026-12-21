@@ -7,8 +7,8 @@
  * back to an earlier step, a read of the clock, a stop on a status or on an
  * answer no course gives, a call the runtime refuses outright, and in
  * about half the courses one fork of two or three lanes, each of up to two
- * steps that call, read the clock, stop, or try an operation a lane is
- * refused */
+ * steps that call, read the clock, await, sleep, select, stop, or make a
+ * call off a lane's rules */
 #include "diff_course.h"
 
 #include <stdio.h>
@@ -252,21 +252,29 @@ static void gen_step(CourseStep* st, Pool* p, uint32_t k) {
     }
 }
 
-/* A step inside a lane: a call, a now, a stop, or an operation a lane is
- * refused */
+/* A step inside a lane: a call, a now, a wait on the lane's own frame, a
+ * stop, which with no status answers SUSPENDED or a value no lane gives, or
+ * a call off a lane's rules */
 static void gen_lane_step(CourseStep* st, Pool* p) {
     static const uint32_t k_stops[] = { 0, GEAS_ERR_STATE, GEAS_ERR_TYPE, GEAS_ERR_NAME };
     uint32_t pick = dc_below(100);
     memset(st, 0, sizeof(*st));
-    if (pick < 64) {
+    if (pick < 46) {
         st->kind = DC_CALL;
         st->item = next_pledge(p);
         st->is_question = dc_chance(45);
-    } else if (pick < 76) {
+    } else if (pick < 54) {
         st->kind = DC_NOW;
-    } else if (pick < 84) {
+    } else if (pick < 62) {
+        gen_select(st, p);
+    } else if (pick < 70) {
+        gen_wait(st, p, 0);
+    } else if (pick < 82) {
+        gen_wait(st, p, 1);
+    } else if (pick < 89) {
         st->kind = DC_HALT;
         st->status = k_stops[dc_below(4)];
+        st->item = dc_below(2);
     } else {
         st->kind = DC_FAULT;
         st->item = dc_below(8);
