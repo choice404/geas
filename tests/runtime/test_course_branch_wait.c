@@ -120,6 +120,8 @@ static void test_through(void) {
     CHECK(c && lane_reaches(c, 1, GEAS_LANE_WAITING), "the select branch rests");
     CHECK(lane_of(c, 0).step == STEP_AWAIT && lane_of(c, 1).step == STEP_SELECT,
           "each at its own wait's step");
+    /* The branches rest a moment ahead of the course function's own return */
+    CHECK(c && settle(c) == GEAS_COURSE_WAITING, "the course settles");
     GeasCourseInfo info = info_of(c);
     CHECK(info.state == GEAS_COURSE_WAITING && info.step == STEP_FORK, "the course waits at the fork");
     CHECK(info.wait_due_ms == 6000, "showing the select's timeout");

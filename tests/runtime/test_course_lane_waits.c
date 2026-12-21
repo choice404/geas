@@ -43,6 +43,8 @@ static void test_await_late(void) {
     GeasCourseLaneInfo b = lane_of(c, 1);
     CHECK(a.state == GEAS_LANE_WAITING && a.step == W_AWAIT, "lane 0 reads waiting at its await");
     CHECK(b.state == GEAS_LANE_WAITING && b.step == W_AWAIT2, "lane 1 reads waiting at its await");
+    /* The lanes rest a moment ahead of the course function's own return */
+    CHECK(settle(c) == GEAS_COURSE_WAITING, "the course settles");
     GeasCourseInfo info = info_of(c);
     CHECK(info.state == GEAS_COURSE_WAITING && info.step == W_FORK, "the course waits at the fork");
     CHECK(info.wait_due_ms == 0, "no lane keeps a deadline");
@@ -155,7 +157,7 @@ static void test_body_beside_wait(void) {
     CHECK(lane_of(c, 1).state == GEAS_LANE_DONE, "the hold lane ran its body to its end");
     CHECK(atomic_load(&g_seen_state) == GEAS_LANE_WAITING &&
           atomic_load(&g_seen_step) == W_AWAIT, "its body read lane 0 waiting");
-    CHECK(info_of(c).state == GEAS_COURSE_WAITING, "the course stays at the fork");
+    CHECK(settle(c) == GEAS_COURSE_WAITING, "the course stays at the fork");
     CHECK(signal_go(c, 2) == GEAS_OK, "go delivered");
     CHECK(settle_end(c) == GEAS_COURSE_FINISHED, "the fork ends");
     g_hold_hook = NULL;
@@ -190,7 +192,7 @@ static void test_cuts(void) {
 
     c = resting_pair(rt, "LaneWaits");
     CHECK(geas_contract_request_cancel(c) == GEAS_OK, "a cancel request");
-    CHECK(info_of(c).state == GEAS_COURSE_WAITING, "a request alone moves no waiting lane");
+    CHECK(settle(c) == GEAS_COURSE_WAITING, "a request alone moves no waiting lane");
     CHECK(signal_go(c, 1) == GEAS_OK, "go wakes the lanes into the cut");
     CHECK(settle_end(c) == GEAS_COURSE_CANCELLED, "a cancel request cancels the course");
     CHECK(lane_of(c, 0).state == GEAS_LANE_CANCELLED, "the woken lane met the cut");

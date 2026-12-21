@@ -179,8 +179,10 @@ Each tagged release also carries `geas-lang-<version>-x86_64-linux.tar.gz` and i
 
 From a checkout you need a C++23 compiler, gcc or clang, CMake, cc, and make. `make compiler` builds `geas` with CMake into `target/bin/geas`, and `make runtime` builds the runtime, `libgeasrt.so`, from `runtime/` into `target/geas-out/`. `make install` lays the toolchain out under a prefix: the `geas` binary, `libgeasrt.so`, the C ABI headers, and the std modules. The default prefix is `/usr/local`.
 
+The compiler build takes its job count from make. Under `make -jN` CMake joins make's own jobs, so the compiler's C++23 units and the runtime share the same N at once, and with no `-j` the compiler builds `nproc` units at a time; `make compiler COMPILER_JOBS=2` sets that count on a machine short on memory, since each unit holds a few hundred megabytes while it compiles.
+
 ```sh
-make compiler runtime
+make -j$(nproc) compiler runtime
 sudo make install                   # PREFIX=/usr/local
 make install PREFIX=$HOME/.local    # a user install
 make DESTDIR=./stage install        # a staged install for packaging

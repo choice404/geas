@@ -4,6 +4,15 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.23.1] the measured build
+
+The compiler build takes its job count from the make that drives it. Under `make -jN` the CMake build joins that make's jobserver, so the compiler's 184 units, the runtime's, and every gate share the one N, and with no `-j` it compiles as many units at a time as the machine has processors, `COMPILER_JOBS` naming another count for a machine short on memory. The release tarball builds in under two gigabytes on four cores. Nothing else moved: the compiler, the runtime, and every byte they write are what 1.23.0 wrote.
+
+- run `cmake --build` for the compiler and its ASan build under the driving make's jobserver, and with `--parallel $(COMPILER_JOBS)` where there is none
+- say in the README's build section how the job count is taken
+- read the course's state in the lane wait tests once the course function has returned, through `geas_course_wait`
+- answer `serverInfo` version 1.23.1, the VS Code extension at 1.23.1
+
 ## [v1.23.0] the settled account
 
 A host may free an instance the moment it has broken it. Whatever the pool still holds for that instance, a queued receipt, a course entry, a call of a `together`, a branch, keeps the instance's memory alive until the worker reaches it, finds the instance ended, and lets go, so the free answers at once and nothing runs on freed memory. `geas emit-proto` refuses a program whose names would land on the names the bridge writes, at the declaration, and the Go session wrapper spells every generated name the way protoc's Go generators spell it, so a contract with an underscore in its name gets Go that compiles. A contract its own requirements broke ends broken and handed over on a drain. The frozen surface does not move: no call, header, row byte, hash, or mangled name changed, and the runtime still matches every byte recorded from the C build of 1.21.0.

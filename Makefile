@@ -327,6 +327,15 @@ $(eval $(call rt_test,test_dispatch_tsan,$(T)/test_dispatch.c,tsan,-rdynamic))
 # target/bin-asan over target/build-asan instead, so the plain binary is
 # never silently swapped for the instrumented one. CMake decides what needs
 # recompiling; the touch keeps make from asking again when nothing did.
+
+# The compiler build takes its job count from the make that drives it. Under
+# make -jN the CMake build joins that make's jobserver, so the compiler's
+# translation units and every other rule share the same N slots, and with
+# no -j it runs COMPILER_JOBS at a time, the machine's width unless told
+# otherwise. Each C++23 unit holds a few hundred megabytes while it
+# compiles, so the count is always a bound and never left open
+COMPILER_JOBS ?= $(shell nproc 2>/dev/null || echo 4)
+COMPILER_PARALLEL = $(if $(findstring jobserver,$(MAKEFLAGS)),,--parallel $(COMPILER_JOBS))
 SANITIZE ?= OFF
 GEAS_PLAIN := target/bin/geas
 GEAS_ASAN  := target/bin-asan/geas
@@ -341,13 +350,13 @@ endif
 $(GEAS_PLAIN): $(COMPILER_SRC)
 	cmake -S compiler -B target/build -DGEAS_SANITIZE=OFF \
 	    -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$(abspath target/bin)
-	cmake --build target/build --parallel
+	+cmake --build target/build $(COMPILER_PARALLEL)
 	@touch $@
 
 $(GEAS_ASAN): $(COMPILER_SRC)
 	cmake -S compiler -B target/build-asan -DGEAS_SANITIZE=ON \
 	    -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=$(abspath target/bin-asan)
-	cmake --build target/build-asan --parallel
+	+cmake --build target/build-asan $(COMPILER_PARALLEL)
 	@touch $@
 
 # ---- the compiled modules ----
