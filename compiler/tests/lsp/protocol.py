@@ -70,7 +70,7 @@ def case_handshake():
     client = Client(GEAS, ["utf-8", "utf-16"], cwd=ROOT)
     result = client.initialize()["result"]
     caps = result["capabilities"]
-    expect("initialize serverInfo", result["serverInfo"] == {"name": "geas", "version": "1.21.0"},
+    expect("initialize serverInfo", result["serverInfo"] == {"name": "geas", "version": "1.22.0"},
            str(result.get("serverInfo")))
     expect("initialize encoding", caps["positionEncoding"] == "utf-8", caps["positionEncoding"])
     sync = caps["textDocumentSync"]

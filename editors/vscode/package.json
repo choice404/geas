@@ -2,7 +2,7 @@
   "name": "geas",
   "displayName": "Geas",
   "description": "Syntax highlighting, brackets, and comments for Geas contracts",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "publisher": "geas",
   "license": "MIT",
   "engines": {

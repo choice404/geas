@@ -11,7 +11,7 @@ no system dependency.
 - SHA of the pin lives in the file's own `SQLITE_VERSION` define.
 
 The amalgamation compiles into `libashrt.so` as one translation unit. The store
-driver in `runtime-cxx/src/storecore.cpp` and `storeschema.cpp` is the only code that speaks to `sqlite3_*`
+driver in `runtime/src/storecore.cpp` and `storeschema.cpp` is the only code that speaks to `sqlite3_*`
 directly; everything else reaches storage through the `AshStore` vtable in
 `runtime/include/ash/ash_store.h`. Replacing the pin is a deliberate act: drop
 the new amalgamation here and update this note.

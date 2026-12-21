@@ -2090,7 +2090,7 @@ The persistent formats follow the same rule. The flow blob takes a new version w
 
 **What was never part of it.** Some of what the runtime and the compiler expose is there for the tests, the tools, or the build, and none of it is promised:
 
-- The runtime's insides: the headers under `runtime-cxx/src`, every `geas_rt_*` name, and the probes `tests/runtime/rt_probe.h` reaches. They are hidden from the shared object to begin with, and the language the runtime is written in is no part of the ABI either.
+- The runtime's insides: the headers under `runtime/src`, every `geas_rt_*` name, and the probes `tests/runtime/rt_probe.h` reaches. They are hidden from the shared object to begin with, and the language the runtime is written in is no part of the ABI either.
 - Every symbol the emitted C defines other than `geas_module_register`, the one it exports: the `k{len}_{Contract}` table stems, the `geas_clause...` functions, the labels and slots of a course function, and the emitted C's text. The mangled names are frozen as the strings the descriptors carry and the iname table keys, not as C symbols, since every thunk is `static`.
 - The layout of a `GEAS_TY_PLEDGE_REF` value inside compiled code, the handle in `as.box` and the name address in `as.list.len`, which no boundary carries and only the module that built the value reads.
 - The text `geas_value_render` writes, which is for reading and for logs. Its size protocol and its NUL are frozen, its spelling is not.

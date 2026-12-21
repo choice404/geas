@@ -3,7 +3,7 @@
  * or that calls one of the runtime's hidden functions, does it through the
  * rt_probe_* calls here and includes no runtime header of its own.
  *
- * Each probe is a function runtime-cxx/src/abi_probe.cpp defines with hidden
+ * Each probe is a function runtime/src/abi_probe.cpp defines with hidden
  * visibility, reachable from a gate that links a flavour's static archive
  * and absent from the shared library.
  *

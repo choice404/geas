@@ -36,12 +36,12 @@ CC      ?= cc
 CFLAGS  ?= -Wall -Wextra -fPIC
 OUT     := target/geas-out
 
-# The runtime every gate binary links: libgeasrt as runtime-cxx/src writes it
+# The runtime every gate binary links: libgeasrt as runtime/src writes it
 # in C++23, its shared library and gate binaries in target/geas-out. It has
 # the one build, so ENGINE names no choice: the value cxx is taken as that
 # build and any other value stops the make
 ifneq ($(filter-out cxx,$(ENGINE)),)
-$(error ENGINE=$(ENGINE): libgeasrt has one build, the C++23 runtime in runtime-cxx/src)
+$(error ENGINE=$(ENGINE): libgeasrt has one build, the C++23 runtime in runtime/src)
 endif
 BIN := $(OUT)
 
@@ -123,46 +123,45 @@ RT_FLAGS_tsan-ckpt := $(TSAN_SAN) $(COURSE_SAGA_WRAP) -g
 RT_FLAVOURS := plain asan asan-ub asan-ub-events asan-ub-ckpt asan-ub-registrar \
     tsan tsan-events tsan-ckpt
 
-# The archive of one flavour a gate links
-rt_archive = $(call cxx_archive,$(1))
 rt_link = -Wl,--whole-archive $(call rt_archive,$(1)) -Wl,--no-whole-archive $(SQLITE_OBJ)
 
-# The runtime's units are every .cpp under runtime-cxx/src, compiled with
+# The runtime's units are every .cpp under runtime/src, compiled with
 # $(CXX) under the flavour's own sanitizer and define flags. The runtime uses
 # no exceptions, no RTTI, and no part of the C++ library that needs linking,
 # so its shared library and the gate binaries link with $(CC) and need
 # nothing past libc. Every flavour but plain checks the lock order on each
 # acquisition. The library's own assertions call into libstdc++ at -O0, so
 # they stay off
-CXX_UNITS := $(wildcard runtime-cxx/src/*.cpp)
+RT_UNITS := $(wildcard runtime/src/*.cpp)
 RT_DIR := $(OUT)/rt
-CXX_ENGINE_FLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
+RT_CXXFLAGS := -std=c++23 -fno-exceptions -fno-rtti -fno-threadsafe-statics \
     -fvisibility=hidden -D_GLIBCXX_NO_ASSERTIONS -Wall -Wextra -fPIC
-CXX_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
-cxx_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(CXX_UNITS)))))
-cxx_archive = $(RT_DIR)/$(1)/libgeasrt_$(1).a
-cxx_flags = $(RT_FLAGS_$(1)) $(if $(filter plain,$(1)),-O2,$(CXX_DEBUG_LOCKS))
+RT_DEBUG_LOCKS := -DGEAS_DEBUG_LOCKS
+rt_objs = $(addprefix $(RT_DIR)/$(1)/,$(addsuffix .o,$(basename $(notdir $(RT_UNITS)))))
+# The archive of one flavour, the one a gate links
+rt_archive = $(RT_DIR)/$(1)/libgeasrt_$(1).a
+rt_flags = $(RT_FLAGS_$(1)) $(if $(filter plain,$(1)),-O2,$(RT_DEBUG_LOCKS))
 
 # One flavour's objects, each with the headers it read recorded beside it,
-# and the archive over them, written aside and moved in so a reader never
-# sees half of one
-define cxx_flavour
-$(RT_DIR)/$(1)/%.o: runtime-cxx/src/%.cpp
+# and the archive over them, written aside and put in place with mv so a
+# reader never sees half of one
+define rt_flavour
+$(RT_DIR)/$(1)/%.o: runtime/src/%.cpp
 	@mkdir -p $$(@D)
-	$$(CXX) $$(CXX_ENGINE_FLAGS) $$(call cxx_flags,$(1)) -pthread -I runtime/include -MMD -MP \
+	$$(CXX) $$(RT_CXXFLAGS) $$(call rt_flags,$(1)) -pthread -I runtime/include -MMD -MP \
 	    -c $$< -o $$@
 
-$(call cxx_archive,$(1)): $(call cxx_objs,$(1))
+$(call rt_archive,$(1)): $(call rt_objs,$(1))
 	rm -f $$@.tmp
 	ar rcs $$@.tmp $$^
 	mv $$@.tmp $$@
 endef
-$(foreach flavour,$(RT_FLAVOURS),$(eval $(call cxx_flavour,$(flavour))))
+$(foreach flavour,$(RT_FLAVOURS),$(eval $(call rt_flavour,$(flavour))))
 
 # The shared library links every unit but abi_probe, the probe surface a gate
 # reads the runtime through, tests/runtime/rt_probe.h, which only a flavour
 # archive carries
-RT_SO_OBJS := $(filter-out %/abi_probe.o,$(call cxx_objs,plain))
+RT_SO_OBJS := $(filter-out %/abi_probe.o,$(call rt_objs,plain))
 
 $(RT_VERSIONED): $(RT_SO_OBJS) $(SQLITE_OBJ)
 	@mkdir -p $(@D)
@@ -497,10 +496,10 @@ endef
 
 # engine_san NAME SOURCES FLAGS FLAVOUR: the host with one flavour linked whole
 define engine_san
-$(ENGINE_DIR)/$(1)_$(4): $(2) $(ENGINE_HDRS) $(call cxx_archive,$(4)) $(SQLITE_OBJ)
+$(ENGINE_DIR)/$(1)_$(4): $(2) $(ENGINE_HDRS) $(call rt_archive,$(4)) $(SQLITE_OBJ)
 	@mkdir -p $$(@D)
 	$$(CC) $$(CFLAGS) $$(RT_FLAGS_$(4)) -pthread -I runtime/include $(3) $(2) \
-	    -Wl,--whole-archive $(call cxx_archive,$(4)) -Wl,--no-whole-archive $(SQLITE_OBJ) \
+	    -Wl,--whole-archive $(call rt_archive,$(4)) -Wl,--no-whole-archive $(SQLITE_OBJ) \
 	    -ldl -o $$@
 endef
 

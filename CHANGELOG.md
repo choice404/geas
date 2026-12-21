@@ -4,6 +4,20 @@ Every released version of Geas, newest first. The language was named
 Ashford through v0.6.8; entries below the rename keep the names they
 shipped with, because a changelog that rewrites its own past is not one.
 
+## [v1.22.0] the runtime's own home
+
+libgeasrt has one build, the C++23 runtime, and it lives where the runtime has always lived, `runtime/src`, with its notes in `runtime/README.md`. What keeps it honest is on the page with it: before the C build of 1.21.0 left the tree, every text the two builds were compared on, every name the library exports, and 31 park stores that build wrote were recorded, and `make check-bytes` holds the runtime to them, to the checksum of each text in the plain, ASan, and TSan builds, to each recorded row column by column with `gen` aside, and to resuming, claiming, and going on from every recorded store, rows of every version since 2 among them. So a row parked by any 1.x still resumes, a module or host built against any 1.x still loads, and the surface is what it was: the same headers, the same 141 `geas_*` symbols, the same soname, libc and the loader its only needs.
+
+- build libgeasrt from `runtime/src` alone, `ENGINE=c` stopping the make with one line and `ENGINE=cxx` read as the default it is
+- record from the C build of 1.21.0 into `tests/engine/golden` a manifest of 75 texts by line count and sha256, the 51 of a megabyte or less kept whole beside it, and the 141 `geas_*` and 270 `sqlite3_*` exported names, and into `tests/engine/fixtures` 31 park stores, flow blobs of versions 2 to 6, the format 1 table, courses, amended rows, forks, and waiting lanes among them
+- add `make check-bytes`, `check-engines` and `check-cxx` still naming it: `test-engine-link` against the recorded names, `test-engine-diff` against the manifest in three builds, `test-engine-cross` against the recorded stores and rows, the stress walks, and the `GEAS_RUNTIME_LIB` seam against a copy of the library, about ten seconds in all
+- add `make record-bytes` over `tests/engine/record.sh`, for the day a change is meant to move the bytes
+- read the runtime's insides in the ten probing gates through the one set of probes in `tests/runtime/rt_probe.h`
+- name the build's variables plainly, `RT_UNITS`, `RT_CXXFLAGS`, `rt_objs`, `rt_archive`, `rt_flags`
+- describe each unit of the runtime on its own terms, the library byte for byte what it was before the words changed
+- say in the README and docs/engine.md what the runtime is, where it lives, and what holds it
+- answer `serverInfo` version 1.22.0, the VS Code extension at 1.22.0
+
 ## [v1.21.0] the one runtime
 
 libgeasrt is written in C++23. `make`, `make check`, and `make install` build it from `runtime-cxx/src` into `target/geas-out/libgeasrt.so.0`, and that is the library every gate, every compiled module, every `--bin` program, the Python package, the bridge, the dusk binding, and the packages run on, with nothing to set. It is the same library a host has always loaded: the same headers, the same 141 `geas_*` symbols, the same soname, the same row bytes, depending on libc and the loader alone, so a module or a host built against an earlier 1.x runs on it without a rebuild and a row parked by any earlier 1.x resumes under it. The C build of the runtime stays one `ENGINE=c` away for this release, into `target/geas-out/c`, and `make check-engines` holds the two to each other byte for byte.
